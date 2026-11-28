@@ -193,7 +193,7 @@ static func bake_group(entries: Array, res: int) -> Dictionary:
 	return out
 
 
-## {ok, pos, nrm, res, tris, covered, dilated, overlapped, ms, error}
+## {ok, pos, nrm, res, tris, covered, dilated, overlapped, tiny, ms, error}. tiny: сколько треугольников меньше текселя получили тексель под центроидом
 static func bake(surfaces: Array, res: int) -> Dictionary:
 	var t0 := Time.get_ticks_msec()
 	var n := res * res
@@ -209,6 +209,7 @@ static func bake(surfaces: Array, res: int) -> Dictionary:
 	var tris := 0
 	var covered := 0
 	var overlapped := 0
+	var tiny := 0                       # треугольников меньше текселя: тексель им выдан под центроидом
 
 	for surf in surfaces:
 		var vs: PackedVector3Array = surf["verts"]
@@ -248,6 +249,7 @@ static func bake(surfaces: Array, res: int) -> Dictionary:
 			var x1 := clampi(int(ceil(maxf(a.x, maxf(b.x, c.x)) * res)), 0, res - 1)
 			var y0 := clampi(int(floor(minf(a.y, minf(b.y, c.y)) * res)), 0, res - 1)
 			var y1 := clampi(int(ceil(maxf(a.y, maxf(b.y, c.y)) * res)), 0, res - 1)
+			var got := 0                # тексели, отданные этому треугольнику
 			for y in range(y0, y1 + 1):
 				var py := (y + 0.5) / res
 				for x in range(x0, x1 + 1):
@@ -269,6 +271,7 @@ static func bake(surfaces: Array, res: int) -> Dictionary:
 						covered += 1
 					own[i] = tris
 					inner[i] = is_inner
+					got += 1
 					var p := pa * w0 + pb * w1 + pc * w2
 					var nn := (na * w0 + nb * w1 + nc * w2).normalized()
 					var o := i * 4
@@ -280,6 +283,27 @@ static func bake(surfaces: Array, res: int) -> Dictionary:
 					nrm[o + 1] = nn.y
 					nrm[o + 2] = nn.z
 					nrm[o + 3] = 1.0
+			if got == 0:
+				# Треугольник меньше текселя (или тонкая щепка): центры текселей мимо него, и кисть не нашла бы его поверхность.
+				# Отдаём ему тексель под центроидом, если тот свободен. Мелкие грани бывают у UV2 из Lightmap Pack и у скруглений
+				var ctr := (a + b + c) / 3.0
+				var ci := clampi(int(floor(ctr.y * res)), 0, res - 1) * res + clampi(int(floor(ctr.x * res)), 0, res - 1)
+				if own[ci] == -1:
+					own[ci] = tris
+					inner[ci] = 0
+					covered += 1
+					tiny += 1
+					var pcen := (pa + pb + pc) / 3.0
+					var ncen := ((na + nb + nc) / 3.0).normalized()
+					var oc := ci * 4
+					pos[oc] = pcen.x
+					pos[oc + 1] = pcen.y
+					pos[oc + 2] = pcen.z
+					pos[oc + 3] = 1.0
+					nrm[oc] = ncen.x
+					nrm[oc + 1] = ncen.y
+					nrm[oc + 2] = ncen.z
+					nrm[oc + 3] = 1.0
 
 	# dilation: пустой тексель рядом с покрытым копирует его позицию и нормаль
 	var dilated := 0
@@ -308,6 +332,6 @@ static func bake(surfaces: Array, res: int) -> Dictionary:
 
 	return {
 		"ok": covered > 0, "pos": pos, "nrm": nrm, "res": res, "tris": tris, "covered": covered,
-		"dilated": dilated, "overlapped": overlapped, "ms": Time.get_ticks_msec() - t0,
+		"dilated": dilated, "overlapped": overlapped, "tiny": tiny, "ms": Time.get_ticks_msec() - t0,
 		"error": "" if covered > 0 else "ни одного покрытого текселя: нет UV2 или все треугольники вырождены",
 	}
