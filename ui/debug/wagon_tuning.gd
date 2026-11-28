@@ -19,6 +19,8 @@ const TAB_SUSPENSION := "suspension"
 const TAB_LAYOUT := "layout"
 ## Сколько тележек поддерживает вкладка Layout (у вагонов 1-2, у сочлененных больше)
 const BOGIE_SLOTS := 4
+## Допуски узла (BogieConfig / UnitTuning): в паспорт пишутся в UnitTuning, если тележки собраны из модели (ModelRig)
+const _TOL_PROPS := ["lateral_play", "axle_balance", "yaw_limit_deg"]
 
 ## Группы по вкладкам в порядке показа. id, tab, title (как категория в инспекторе паспорта)
 const GROUPS: Array[Dictionary] = [
@@ -135,6 +137,7 @@ const _TIPS := {
 static var _params: Array[Dictionary] = []
 static var _index: Dictionary = {}
 static var _default_susp: SuspensionConfig
+static var _default_tuning: UnitTuning
 
 
 ## Все ручки: {key, group, tab, kind, label, tip, min, max, step, owner, dest, field}
@@ -171,11 +174,18 @@ static func _add_layout_params() -> void:
 				"label": it[1], "tip": "Пишется во все тележки сразу. " + it[2], "min": it[3], "max": it[4], "step": 0.005,
 				"owner": "layout", "dest": "", "field": it[5], "bogie": -2, "prop": it[0]})
 	items.push_front(["b_offset_z", "Смещение тележки по Z, м", "b_offset_z. После правки перепоставьте вагон на рельс: расстановка тележек по траку считается при посадке", -30.0, 30.0, "b_offset_z"])
+	# Допуски узла: только для отдельных тележек (поперечный ход опорного узла длинного локо)
+	items.append_array([
+		["lateral_play", "Поперечный ход узла, м", "lateral_play. 0: узел жёстко по оси кузова. Больше нуля: узел сдвигается поперёк к рельсу, не дальше этого значения (ведущие оси длинного локо)", 0.0, 2.0, "lateral_play"],
+		["axle_balance", "Центровка осей (0 хорда, 1 рельс)", "axle_balance, работает при ходе больше нуля. 0: центр узла по хорде крайних осей, 1: центр на рельсе, 0.5 делит ошибку поровну", 0.0, 1.0, "axle_balance"],
+		["yaw_limit_deg", "Предел курса узла, °", "yaw_limit_deg. Больше 179: без ограничения. Жёсткая рама ведущих осей: около 3", 0.5, 180.0, "yaw_limit_deg"],
+	])
 	for i in BOGIE_SLOTS:
 		for it in items:
+			var dest := ("tol:%d" if it[0] in _TOL_PROPS else "bogie:%d") % i
 			_params.append({"key": "bogie%d_%s" % [i, it[0]], "group": "bogie%d" % i, "tab": TAB_LAYOUT, "kind": Kind.SPIN,
 					"label": it[1], "tip": it[2], "min": it[3], "max": it[4], "step": 0.005, "owner": "layout",
-					"dest": "bogie:%d" % i, "field": it[5], "bogie": i, "prop": it[0]})
+					"dest": dest, "field": it[5], "bogie": i, "prop": it[0]})
 
 
 static func _def(key: String) -> Dictionary:
@@ -285,6 +295,9 @@ static func _read_layout(entity: Entity, p: Dictionary) -> Variant:
 		"b_offset_z": return cfg.b_offset_z
 		"wheel_y": return cfg.wheel_pair_position.y
 		"wheel_z": return cfg.wheel_pair_position.z
+		"lateral_play": return cfg.lateral_play
+		"axle_balance": return cfg.axle_balance
+		"yaw_limit_deg": return cfg.yaw_limit_deg
 	return null
 
 
@@ -312,6 +325,9 @@ static func _write_layout(entity: Entity, p: Dictionary, value: float) -> void:
 			"b_offset_z": cfg.b_offset_z = value
 			"wheel_y": cfg.wheel_pair_position.y = value
 			"wheel_z": cfg.wheel_pair_position.z = value
+			"lateral_play": cfg.lateral_play = value
+			"axle_balance": cfg.axle_balance = value
+			"yaw_limit_deg": cfg.yaw_limit_deg = value
 		vis.apply_bogie_layout(i, cfg)
 
 
@@ -378,6 +394,8 @@ static func _passport_source(entity: Entity, which: String, create := false) -> 
 	if which.begins_with("bogie:"):
 		var i := int(which.get_slice(":", 1))
 		return cfg.bogie_configs[i] if i < cfg.bogie_configs.size() else null
+	if which.begins_with("tol:"):
+		return _tuning_source(entity, cfg, int(which.get_slice(":", 1)), create)
 	if cfg.suspension == null:
 		if not create:
 			if _default_susp == null:
@@ -385,6 +403,28 @@ static func _passport_source(entity: Entity, which: String, create := false) -> 
 			return _default_susp
 		cfg.suspension = SuspensionConfig.new()
 	return cfg.suspension
+
+
+## Допуски узла i в паспорте. Тележки из модели (ModelRig): UnitTuning с номером из роли unit_<n> (create: заводится, если нет;
+## иначе для сравнения отдаётся запись по умолчанию). Тележки из паспорта: BogieConfig
+static func _tuning_source(entity: Entity, cfg: WagonConfig, i: int, create: bool) -> Object:
+	var vis := entity.get_comp(C_TrainVisual) as C_TrainVisual
+	if vis == null or vis.rig == null:
+		return cfg.bogie_configs[i] if i < cfg.bogie_configs.size() else null
+	if i >= vis.rig.units.size():
+		return null
+	var number: int = vis.rig.units[i].number
+	for t in cfg.unit_tuning:
+		if t != null and t.unit == number:
+			return t
+	if not create:
+		if _default_tuning == null:
+			_default_tuning = UnitTuning.new()
+		return _default_tuning
+	var nt := UnitTuning.new()
+	nt.unit = number
+	cfg.unit_tuning.append(nt)
+	return nt
 
 
 ## Чем вагон отличается от паспорта на вкладке tab: [{key, dest, field, old, value}]
