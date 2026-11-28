@@ -841,7 +841,7 @@ def main():
             if nonlin:
                 rep.add("WARN", "Цикл привода '%s': интерполяция не Linear (в Blender кнопка «Ключи → Linear»)." % aname)
             rep.add("INFO", "Цикл привода '%s': узлов %d, %d кадров на оборот колеса. Заготовка MechanismConfig: actuator = ANIM, anim_name = &\"%s\", "
-                            "источник фазы колесо (WHEEL_PHASE, этап K4). Детали: %s." %
+                            "source = WHEEL_PHASE (фаза колеса), в паспорте при необходимости phase_reverse. Детали: %s." %
                     (aname, len(cycle_nodes), steps, aname, ", ".join(role_of(ni) or node_name(g, ni) for ni, _ in cycle_nodes)))
 
     # ---- Узлы тележек и колёсные пары: unit_<n> (пустышка) с детьми wheel_<n>_<k> и extras radius ----
@@ -894,7 +894,7 @@ def main():
             if len(axles) <= 2 and abs(axles[0] + axles[-1]) < 0.01:
                 txt += " Для 1 или 2 симметричных осей: wheel_pair_position = Vector3(0, %.3f, %.3f)." % (r_mean, abs(axles[-1]))
             else:
-                txt += " Больше двух осей или несимметрично: нужен BogieConfig с axle_offsets (этап K2)."
+                txt += " Больше двух осей: axle_offsets = [%s]. В игре BogieConfig строится из модели сам (ModelRig), паспорт тележек не нужен." % ", ".join("%.3f" % z for z in axles)
             rep.add("INFO", txt)
     if wheel_ids and not unit_ids:
         rep.add("WARN", "Есть колёсные пары, но нет узлов unit_<n>: колёса должны быть детьми узлов.")

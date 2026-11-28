@@ -790,7 +790,7 @@ def unit_draft_text(name, d):
     if len(d["axles"]) <= 2 and abs(d["axles"][0] + d["axles"][-1]) < 0.01:
         txt += " Для 1 или 2 симметричных осей: wheel_pair_position = Vector3(0, %.3f, %.3f)." % (d["radius"], abs(d["axles"][-1]))
     else:
-        txt += " Больше двух осей или несимметрично: нужен BogieConfig с axle_offsets (этап K2)."
+        txt += " Больше двух осей: axle_offsets = [%s]. В игре BogieConfig строится из модели сам (ModelRig), паспорт тележек не нужен." % ax
     return txt
 # <<< unit-math
 
@@ -1168,7 +1168,8 @@ def mesh_datas(scene):
 
 
 def ensure_uvs(scene):
-    """Каждому мешу модели доводит число UV-карт до двух: UV1 (Smart UV Project, если карт нет) и UV2 (Lightmap Pack: без перекрытий).
+    """Каждому мешу модели доводит число UV-карт до двух: UV1 (Smart UV Project, если карт нет) и UV2 для кисти (Smart UV Project
+    с малым полем: острова это связные куски поверхности, а не отдельные грани, как у Lightmap Pack).
     Существующие карты не трогает. Возвращает (список 'меш: что создано', список ошибок)"""
     view = bpy.context.view_layer
     prev_sel = [o for o in scene.objects if o.select_get()]
@@ -1184,8 +1185,10 @@ def ensure_uvs(scene):
         bpy.ops.object.mode_set(mode="EDIT")
         try:
             bpy.ops.mesh.select_all(action="SELECT")
-            if how == "smart":
-                bpy.ops.uv.smart_project(**export_params(bpy.ops.uv.smart_project, angle_limit=math.radians(66.0), island_margin=0.02))
+            if how == "smart" or how == "smart2":
+                # UV2 для кисти: поле малое, зазор между островами добирает расширение краски в игре (PaintBake), крупные острова не теряют тексели
+                bpy.ops.uv.smart_project(**export_params(bpy.ops.uv.smart_project, angle_limit=math.radians(66.0),
+                                                         island_margin=0.02 if how == "smart" else 0.004))
             else:
                 # набор параметров lightmap_pack меняется между версиями Blender: передаём только существующие
                 bpy.ops.uv.lightmap_pack(**export_params(bpy.ops.uv.lightmap_pack, PREF_CONTEXT="ALL_FACES", PREF_PACK_IN_ONE=True,
@@ -1211,7 +1214,7 @@ def ensure_uvs(scene):
                     did.append("UV1")
                 second = me.uv_layers.new(name="UV2")
                 created.append(second.name)
-                unwrap(o, second, "lightmap")
+                unwrap(o, second, "smart2")
                 did.append("UV2")
                 me.uv_layers.active_index = 0
                 me.uv_layers[0].active_render = True
@@ -1235,7 +1238,7 @@ def ensure_uvs(scene):
     return made, problems
 
 
-def pack_shared_uv2(scene, margin=0.01):
+def pack_shared_uv2(scene, margin=0.004):
     """UV2 всех мешей модели в один общий лист: острова всех мешей получают одну плотность (Average Islands Scale)
     и упаковываются вместе без перекрытий. Нужна для кисти Library: один слой краски на всю модель.
     Работает со второй UV-картой (UV2) каждого меша; у кого её нет, сначала «Создать UV1/UV2».
@@ -1514,7 +1517,7 @@ def models_dir_of(s):
 
 
 def model_id_of(s):
-    """Id модели: из панели, иначе имя файла .blend"""
+    """Id модели: имя файла .blend (в командной строке --id). Отдельного поля в панели нет"""
     mid = (getattr(s, "model_id", "") or "").strip()
     if mid:
         return mid
@@ -1530,8 +1533,7 @@ def default_export_path(s):
 
 class ECSettings(bpy.types.PropertyGroup):
     kind: EnumProperty(name="Вид", items=[("trains", "Подвижной состав", ""), ("buildings", "Здание", "")], default="trains")
-    model_id: StringProperty(name="Id модели", description="Имя файла и папки: wagon_04. Пусто: имя файла .blend", default="")
-    models_dir: StringProperty(name="Папка моделей", description="Куда экспортировать: <папка>/<id>/<id>.glb (каталог data/models репозитория)",
+    models_dir: StringProperty(name="Путь экспорта", description="Куда экспортировать: <путь>/<имя .blend>/<имя .blend>.glb (каталог data/models репозитория)",
                                subtype="DIR_PATH", default=DEFAULT_MODELS_DIR)
     gauge: FloatProperty(name="Колея", description="Расстояние между внутренними гранями рельсов, единицы игры", default=GAUGE, min=0.5, max=4.0, precision=3)
     buffer_h: FloatProperty(name="Высота буферов", description="Ось буферов над головкой рельса, единицы игры (1 = 1 м прототипа), NEM 303: 12.2 мм в H0 = 1.061",
@@ -1548,7 +1550,6 @@ class ECSettings(bpy.types.PropertyGroup):
     wrap: IntProperty(name="Перенос строк", description="Ширина строки отчёта в панели, символов (подберите под ширину панели)", default=46, min=24, max=200)
     show_info: BoolProperty(name="Показывать INFO", description="В панели показывать и справочные строки (габариты, заготовки конфигов); в окне и буфере обмена они есть всегда", default=False)
     brush: BoolProperty(name="Нужна кисть (UV2)", description="Отсутствие второй UV-карты считать предупреждением", default=False)
-    export_path: StringProperty(name="Файл .glb", description="Пусто: <Папка моделей>/<id>/<id>.glb", subtype="FILE_PATH", default="")
 
 
 class EC_OT_check(bpy.types.Operator):
@@ -1679,7 +1680,7 @@ class EC_OT_add_buffers(bpy.types.Operator):
 class EC_OT_make_uvs(bpy.types.Operator):
     bl_idname = "ec.make_uvs"
     bl_label = "Создать UV1/UV2"
-    bl_description = "Кузову и вложенным мешам доводит UV-карты до двух: UV1 (Smart UV Project, если карт нет) и UV2 (Lightmap Pack, без перекрытий, для кисти). Существующие карты не трогает"
+    bl_description = "Кузову и вложенным мешам доводит UV-карты до двух: UV1 (Smart UV Project, если карт нет) и UV2 для кисти (Smart UV Project с малым полем, без перекрытий). Существующие карты не трогает"
 
     def execute(self, context):
         made, problems = ensure_uvs(context.scene)
@@ -2026,7 +2027,7 @@ class EC_OT_export(bpy.types.Operator):
 
     def execute(self, context):
         s = settings(context.scene)
-        path = bpy.path.abspath(s.export_path) if s.export_path else default_export_path(s)
+        path = default_export_path(s)
         ok, msg, rep = do_export(context.scene, path, s.kind, s.buffer_h, s.brush)
         copied = publish_report("Экспорт: " + msg, (msg + "\n\n" + rep) if rep else msg, PREFLIGHT_TEXT)
         print(msg)
@@ -2047,7 +2048,6 @@ class EC_PT_panel(bpy.types.Panel):
         s = settings(context.scene)
         col = lay.column(align=True)
         col.prop(s, "kind")
-        col.prop(s, "model_id")
         col.prop(s, "buffer_h")
         col.prop(s, "brush")
         lay.operator("ec.check", icon="CHECKMARK")
@@ -2117,7 +2117,6 @@ class EC_PT_panel(bpy.types.Panel):
         box = lay.box()
         box.label(text="4. Экспорт")
         box.prop(s, "models_dir")
-        box.prop(s, "export_path")
         box.operator("ec.export", icon="EXPORT")
 
         if LAST["text"]:
