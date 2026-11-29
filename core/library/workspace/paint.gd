@@ -918,7 +918,7 @@ func _enter_brush() -> void:
 	if ok:
 		var eng: PaintEngine = screen.paint_engine
 		var ms := int(eng.bake_info.get("ms", 0))
-		var text := "Карта кисти готова (%d мс, мешей: %d). ЛКМ рисует, ПКМ вращает, колесо зум. Мазки сохраняются вместе с исполнением." % [ms, eng.meshes.size()]
+		var text := "Карта кисти готова (%d мс, мешей: %d, лист UV2 занят на %.0f%%, тексель около %.1f см). ЛКМ рисует, ПКМ вращает, колесо зум. Мазки сохраняются вместе с исполнением." % [ms, eng.meshes.size(), eng.fill_percent(), eng.texel_world * 100.0]
 		if not eng.skipped.is_empty():
 			text += "\nНе красятся (UV2 перекрывает другие меши): %s. Blender: «UV2: общий атлас»." % ", ".join(eng.skipped_names())
 		_brush_note.text = text

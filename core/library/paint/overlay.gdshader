@@ -13,45 +13,38 @@ uniform float rough : hint_range(0.0, 1.0) = 0.6;
 uniform float metal : hint_range(0.0, 1.0) = 0.0;
 uniform sampler2D mask_tex : filter_linear, repeat_disable, hint_default_transparent;   // маска Library: A закрыта
 uniform bool mask_show = false;
-// Бикубическое (Catmull-Rom) чтение слоя там, где тексель крупнее пикселя экрана: билинейное размывает край на лишний тексель.
-// Вдали (тексель мельче пикселя) остаётся билинейное с мипами
-uniform bool cubic_filter = true;
+// Резкий край при увеличении: слой хранит край шириной в тексель (значение альфы = доля покрытия), билинейное чтение
+// размазывает его на несколько пикселей экрана. Если рядом с точкой в слое есть резкий перепад альфы, край берётся как контур
+// 0.5 интерполированной альфы с шириной в один пиксель экрана. Мягкие мазки (аэрограф, мягкая кисть) перепада не имеют и не меняются.
+// Вдали (тексель мельче пикселя экрана) остаётся обычное чтение с мипами
+uniform bool crisp_edges = true;
 
-vec4 layer_cubic(vec2 uv) {
-	vec2 ts = vec2(textureSize(layer, 0));
-	vec2 pos = uv * ts;
-	vec2 c = floor(pos - 0.5) + 0.5;
-	vec2 f = pos - c;
-	vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
-	vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
-	vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
-	vec2 w3 = f * f * (-0.5 + 0.5 * f);
-	vec2 w12 = w1 + w2;
-	vec2 t12 = (c + w2 / w12) / ts;
-	vec2 t0 = (c - 1.0) / ts;
-	vec2 t3 = (c + 2.0) / ts;
-	vec4 r = textureLod(layer, vec2(t12.x, t0.y), 0.0) * (w12.x * w0.y)
-		+ textureLod(layer, vec2(t0.x, t12.y), 0.0) * (w0.x * w12.y)
-		+ textureLod(layer, vec2(t12.x, t12.y), 0.0) * (w12.x * w12.y)
-		+ textureLod(layer, vec2(t3.x, t12.y), 0.0) * (w3.x * w12.y)
-		+ textureLod(layer, vec2(t12.x, t3.y), 0.0) * (w12.x * w3.y);
-	float wsum = w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y;
-	return r / wsum;
+float crisp_alpha(vec2 uv, float a) {
+	ivec2 size = textureSize(layer, 0);
+	vec2 ts = vec2(size);
+	float foot = max(length(dFdx(uv * ts)), length(dFdy(uv * ts)));   // сколько текселей приходится на пиксель экрана
+	float k = 1.0 - smoothstep(0.8, 1.2, foot);
+	float w = max(fwidth(a), 0.02);   // производные считаем до ветвления
+	if (k <= 0.0) {
+		return a;
+	}
+	ivec2 n = clamp(ivec2(floor(uv * ts)), ivec2(1), size - ivec2(2));
+	float lo = 1.0;
+	float hi = 0.0;
+	for (int j = -1; j <= 1; j++) {
+		for (int i = -1; i <= 1; i++) {
+			float t = texelFetch(layer, n + ivec2(i, j), 0).a;
+			lo = min(lo, t);
+			hi = max(hi, t);
+		}
+	}
+	float s = smoothstep(0.4, 0.7, hi - lo) * k;
+	return mix(a, smoothstep(0.5 - w, 0.5 + w, a), s);
 }
 
 void fragment() {
 	vec4 c = texture(layer, UV2);
-	if (cubic_filter) {
-		vec2 ts = vec2(textureSize(layer, 0));
-		float foot = max(length(dFdx(UV2 * ts)), length(dFdy(UV2 * ts)));   // сколько текселей приходится на пиксель экрана
-		float k = 1.0 - smoothstep(0.8, 1.2, foot);
-		if (k > 0.0) {
-			vec4 cc = layer_cubic(UV2);
-			cc.a = clamp(cc.a, 0.0, 1.0);
-			cc.rgb = clamp(cc.rgb, vec3(0.0), premultiplied ? vec3(cc.a) : vec3(1.0));   // кубическая выборка даёт выбросы за пределы
-			c = mix(c, cc, k);
-		}
-	}
+	float ca = crisp_edges ? crisp_alpha(UV2, c.a) : c.a;
 	vec3 col = c.rgb;
 	if (premultiplied) {
 		col = c.a > 0.0001 ? c.rgb / c.a : vec3(0.0);
@@ -59,12 +52,12 @@ void fragment() {
 	if (srgb_decode) {
 		col = pow(max(col, vec3(0.0)), vec3(2.2));
 	}
-	float a = c.a;
+	float a = ca;
 	if (mask_show) {
 		// закрытые маской участки красноватым: краска туда не ложится
 		float m = texture(mask_tex, UV2).a;
 		col = mix(col, vec3(1.0, 0.1, 0.1), clamp(m * 0.9, 0.0, 1.0) * (1.0 - c.a * 0.5));
-		a = max(c.a, m * 0.45);
+		a = max(ca, m * 0.45);
 	}
 	ALBEDO = col;
 	ALPHA = a;

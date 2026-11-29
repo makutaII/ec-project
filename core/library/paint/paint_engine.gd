@@ -400,8 +400,14 @@ func radius_for(size_frac: float) -> float:
 
 
 ## Строка для панели: разрешение слоя, тексель и размер последней декали (диагностика размытия)
+## Сколько процентов листа UV2 занято треугольниками модели. Мало (десятки процентов и меньше): плотность текселей низкая из-за раскладки,
+## перепаковка UV2 в Blender даёт резкость бесплатно
+func fill_percent() -> float:
+	return float(bake_info.get("covered", 0)) / maxf(float(res * res), 1.0) * 100.0
+
+
 func decal_info() -> String:
-	var s := "Слой: %d px, тексель около %.1f см." % [res, texel_world * 100.0]
+	var s := "Слой: %d px, тексель около %.1f см, лист UV2 занят на %.0f%%." % [res, texel_world * 100.0, fill_percent()]
 	if last_decal_px > 0.0:
 		s += " Декаль: %.0f текселей по большей стороне, картинка %d px." % [last_decal_px, last_decal_src]
 	return s
@@ -549,6 +555,7 @@ func _flush() -> void:
 			mat.set_shader_parameter("relief_tex", _relief_vp.get_texture())
 			mat.set_shader_parameter("relief_dir", first["relief"])
 			mat.set_shader_parameter("relief_sens", first["rsens"])
+	mat.set_shader_parameter("edge_texel", texel_world)
 	mat.set_shader_parameter("brush_color", first["color"])
 	mat.set_shader_parameter("flow", first["flow"])
 	mat.set_shader_parameter("hardness", first["hardness"])

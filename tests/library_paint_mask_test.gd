@@ -156,7 +156,8 @@ func _test() -> void:
 	_stencil(eng, "arrow", Vector3.ZERO, 0.4, false)
 	await _frames(6)
 	var st_bg := await _paint_all(eng)
-	_check("трафарет «накрывает фон»: голова стрелки открыта (%.2f), фон внутри рамки закрыт (%.2f), вне рамки красит (%.2f)" % [_a(st_bg, 40, 23), _a(st_bg, 23, 23), _a(st_bg, 60, 60)], _a(st_bg, 40, 23) > 0.9 and _a(st_bg, 23, 23) < 0.1 and _a(st_bg, 60, 60) > 0.9)
+	var st_bg_mask := eng.read_mask()
+	_check("трафарет «накрывает фон»: голова стрелки открыта (%.2f), фон внутри рамки закрыт (%.2f), вне рамки красит (%.2f); в карте маски голова %.2f, фон %.2f" % [_a(st_bg, 40, 23), _a(st_bg, 23, 23), _a(st_bg, 60, 60), _a(st_bg_mask, 40, 23), _a(st_bg_mask, 23, 23)], _a(st_bg, 40, 23) > 0.9 and _a(st_bg, 23, 23) < 0.1 and _a(st_bg, 60, 60) > 0.9)
 
 	# два цвета без прозрачности: тёмная половина слева, светлая справа
 	var tmp := "user://library_mask_test"
@@ -181,7 +182,8 @@ func _test() -> void:
 	_stencil(eng, "f:two_tone", Vector3.ZERO, 0.4, false)
 	await _frames(6)
 	var tt_bg := await _paint_all(eng)
-	_check("два цвета, накрывает фон (светлое): слева открыто (%.2f), справа закрыто (%.2f)" % [_a(tt_bg, 20, 32), _a(tt_bg, 44, 32)], _a(tt_bg, 20, 32) > 0.9 and _a(tt_bg, 44, 32) < 0.1)
+	var tt_bg_mask := eng.read_mask()
+	_check("два цвета, накрывает фон (светлое): слева открыто (%.2f), справа закрыто (%.2f); в карте маски слева %.2f, справа %.2f" % [_a(tt_bg, 20, 32), _a(tt_bg, 44, 32), _a(tt_bg_mask, 20, 32), _a(tt_bg_mask, 44, 32)], _a(tt_bg, 20, 32) > 0.9 and _a(tt_bg, 44, 32) < 0.1)
 	DirAccess.remove_absolute(tmp + "/two_tone.png")
 	DirAccess.remove_absolute(tmp)
 	PaintDecals.dirs = saved_dirs

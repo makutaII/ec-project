@@ -11,6 +11,7 @@ uniform vec4 stamps[32];       // xyz: центр штампа (локальны
 uniform vec4 stamp_nrm[32];    // xyz: нормаль в точке попадания
 uniform vec4 stamp_tan[32];    // xyz: направление конца в касательной плоскости, w: запас краски
 uniform int stamp_count = 0;
+uniform float edge_texel = 0.0;        // размер текселя слоя в мире: переход на краю штампа не уже одного текселя (иначе край лесенкой)
 uniform bool mask_on = false;                                       // есть маска: краска не ложится там, где маска закрыта
 uniform sampler2D mask_tex : filter_nearest, repeat_disable, hint_default_transparent;   // A: насколько тексель закрыт
 
@@ -27,6 +28,13 @@ float mask_open(vec2 uv) {
 	return mask_on ? 1.0 - texture(mask_tex, uv).a : 1.0;
 }
 
+// Покрытие штампа по нормированному расстоянию m (1 на краю): плавный переход от hardness к краю, но не уже одного текселя
+// и с серединой на краю, поэтому жёсткий край получает доли покрытия, а не 0 или 1
+float shape_cov(float m, float r) {
+	float ew = min(edge_texel / max(r, 0.00001), 1.0);
+	return 1.0 - smoothstep(min(hardness, 1.0 - 0.5 * ew), 1.0 + 0.5 * ew, m);
+}
+
 // Покрытие текселя всеми штампами пачки (штампы накладываются как «поверх»: a + c * (1 - a))
 float stamp_coverage(vec3 p, vec3 n) {
 	float a = 0.0;
@@ -40,14 +48,14 @@ float stamp_coverage(vec3 p, vec3 n) {
 		float c;
 		if (tip_plain) {
 			// обычный круглый штамп: расстояние в пространстве (огибает кривую поверхность)
-			c = 1.0 - smoothstep(hardness, 1.0, length(q) / r);
+			c = shape_cov(length(q) / r, r);
 		} else {
 			vec3 t = stamp_tan[i].xyz;
 			vec3 b = cross(sn, t);
 			vec2 uv = vec2(dot(q, t), dot(q, b)) / r;
 			vec2 e = abs(uv) / max(tip_box, vec2(0.0001));
 			float m = tip_shape == 1 ? max(e.x, e.y) : length(e);
-			c = 1.0 - smoothstep(hardness, 1.0, m);
+			c = shape_cov(m, r);
 			// слой за тонкой деталью (далеко по нормали) не красить
 			if (abs(dot(q, sn)) > r) {
 				c = 0.0;

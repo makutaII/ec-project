@@ -141,7 +141,21 @@ func _test_render() -> void:
 	_check("звезда цветом палитры: центр красный и плотный (%.2f, %.2f, %.2f, %.2f)" % [mid.r, mid.g, mid.b, mid.a], mid.a > 0.9 and mid.r > 0.9 and mid.g < 0.1 and mid.b < 0.1)
 	_check("за пределами декали (0.35, 0.35 при радиусе 0.4) краски нет", _alpha(img, 54, 9) < 0.05)
 	_check("диагностика декали: размер в текселях и картинка известны (%.0f, %d)" % [eng.last_decal_px, eng.last_decal_src], eng.last_decal_px > 0.0 and eng.last_decal_src == 256 and eng.decal_info().contains("Декаль"))
-	_check("накладка читает слой бикубически (cubic_filter включён по умолчанию)", eng.make_overlay().shader.get_shader_uniform_list().any(func(u: Dictionary) -> bool: return u["name"] == "cubic_filter"))
+	_check("накладка умеет резкий край (crisp_edges), диагностика знает заполнение листа (%.0f%%)" % eng.fill_percent(), eng.make_overlay().shader.get_shader_uniform_list().any(func(u: Dictionary) -> bool: return u["name"] == "crisp_edges") and eng.fill_percent() > 0.0 and eng.decal_info().contains("лист UV2"))
+
+	# жёсткий круг кисти: на краю есть доли покрытия, а не только 0 и 1 (сглаживание края штампа)
+	await _fresh(eng)
+	eng.begin_stroke()
+	eng.stamp(Vector3.ZERO, Vector3(0, 0, 1), 0.2, Color(1, 0, 0), 1.0, 0.99)
+	eng.end_stroke()
+	await _frames(6)
+	var ring := eng.read_layer()
+	var edge_partial := false
+	for x in range(41, 49):
+		var v := _alpha(ring, x, 32)
+		if v > 0.05 and v < 0.95:
+			edge_partial = true
+	_check("круг кисти с жёсткостью 0.99: на краю есть доли покрытия, центр полный (%.2f)" % _alpha(ring, 32, 32), edge_partial and _alpha(ring, 32, 32) > 0.99)
 
 	await _fresh(eng)
 	_place(eng, Vector3.ZERO, 0.4, Color(1, 0, 0), 1.0, _opts("star", 0.0, false, false))
