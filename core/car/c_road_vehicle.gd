@@ -202,6 +202,8 @@ func _physics_process(delta: float) -> void:
 	if not _road_valid():
 		_lose_road()
 		return
+	if _pc != null and _pc.curve != _crv and not _pc.parallel_routes:
+		_resync_curve()   # развилку переключили под машиной: другой активный маршрут
 	var a := accel() if target_speed > speed else brake()
 	speed = move_toward(speed, target_speed, a * delta)
 	var target := _dist + _dir * speed * delta
@@ -331,6 +333,22 @@ func _halt() -> void:
 	halt_reason = &"end"
 	speed = 0.0
 	target_speed = 0.0
+
+
+## Активный маршрут куска сменился (CS4b): остаёмся на ближайшей точке новой кривой и идём в ту же сторону
+func _resync_curve() -> void:
+	var heading := -entity.global_basis.z
+	_crv = _pc.curve
+	_node = _pc.path_node
+	if _crv == null or _node == null:
+		_lose_road()
+		return
+	_len = _crv.get_baked_length()
+	_dist = clampf(_crv.get_closest_offset(_node.to_local(entity.global_position)), 0.0, _len)
+	var t := _node.global_transform * _crv.sample_baked_with_rotation(_dist)
+	_dir = 1.0 if (-t.basis.z).dot(heading) >= 0.0 else -1.0
+	state.dist = _dist
+	state.dir = _dir
 
 
 ## Положение по общему пути (после смены куска, посадки, остановки)

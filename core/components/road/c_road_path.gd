@@ -24,6 +24,9 @@ func bed_half_width() -> float:
 	var vis := get_comp(C_StyleVisual) as C_StyleVisual
 	if vis != null and vis.style != null:
 		return vis.style.ballast_half_width()
+	var sv := get_comp(C_SwitchVisual) as C_SwitchVisual   # развилка (CS4b)
+	if sv != null and sv.style != null:
+		return sv.style.ballast_half_width()
 	return super.bed_half_width()
 
 

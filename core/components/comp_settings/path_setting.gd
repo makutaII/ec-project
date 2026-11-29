@@ -5,7 +5,10 @@ class_name PathSetting extends ComponentSettings
 
 ## Фабрика запускает функцию создания
 func create_component(entity) -> Component:
-	var comp := C_Path.new()
+	# XX claude-car CS4b: класс пути из паспорта (у дороги C_RoadPath), без паспорта обычный C_Path
+	var idc := entity.get_comp(C_Identity) as C_Identity
+	var pcfg := idc.object_config as TrackConfig if idc else null
+	var comp: C_Path = pcfg.create_path() if pcfg != null else C_Path.new()
 	apply_passport(comp, entity)
 	comp.name = 'C_Path'
 	entity.add_component(comp) # Добавили комп к объекту

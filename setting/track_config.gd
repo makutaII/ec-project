@@ -39,6 +39,12 @@ func create_path() -> C_Path:
 	return C_Path.new()
 
 
+## Бит физического слоя основания (XX claude-car CS4b). Визуал стрелки строится раньше пути и слой берёт отсюда: tracks у рельсов,
+## RoadConfig и RoadForkConfig отдают roads (совпадает с C_Path.solid_layer_bit)
+func solid_layer_bit() -> int:
+	return Global.active_layers([&"tracks"])
+
+
 ## Ширина коллизии основания из паспорта трака, ю (0 = не задана или у сущности нет паспорта TrackConfig)
 static func collision_width_of(entity: Entity) -> float:
 	var idc := entity.get_comp(C_Identity) as C_Identity

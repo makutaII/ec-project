@@ -62,6 +62,15 @@ func count() -> int:
 	return get_vehicles().size()
 
 
+## XX claude-car CS4b. Сколько машин сейчас на этом куске дороги (на полосе, не в драге): замок развилки
+func vehicles_on(track: Entity) -> int:
+	var n := 0
+	for v in _vehicles:
+		if is_instance_valid(v) and v.mode != C_RoadVehicle.Mode.OFF_ROAD and v.state.has("track") and v.state.track == track:
+			n += 1
+	return n
+
+
 ## XX claude-car CS4a. Управляющий элемент куска дороги (стоп-секция, парковка, датчик) или null
 func control_of(track: Entity) -> C_RoadControl:
 	if track == null or not is_instance_valid(track):

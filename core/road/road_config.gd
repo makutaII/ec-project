@@ -23,3 +23,8 @@ class_name RoadConfig extends TrackConfig
 ## StyleVisualSetting спрашивает у паспорта, каким компонентом строить путь
 func create_path() -> C_Path:
 	return C_RoadPath.new()
+
+
+## Основание дороги на слое roads
+func solid_layer_bit() -> int:
+	return Global.active_layers([&"roads"])

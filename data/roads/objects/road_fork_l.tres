@@ -1,0 +1,75 @@
+[gd_resource type="Resource" script_class="EntitySetting" format=3]
+
+[ext_resource type="Script" uid="uid://m4g5jbfwmaa0" path="res://core/component_setting.gd" id="1_cs"]
+[ext_resource type="Script" uid="uid://do5hjkm3r2pdg" path="res://core/entity_setting.gd" id="2_es"]
+[ext_resource type="Script" path="res://core/road/road_fork_config.gd" id="3_cfg"]
+[ext_resource type="Script" uid="uid://mpakwrr6lum8" path="res://core/components/comp_settings/identity_setting.gd" id="4_id"]
+[ext_resource type="Script" uid="uid://b2r1p5dalh514" path="res://core/components/comp_settings/switchvisual_setting.gd" id="5_vis"]
+[ext_resource type="Script" uid="uid://b1jwuxb32so7e" path="res://core/components/comp_settings/trackdraggable_setting.gd" id="6_drag"]
+[ext_resource type="Script" uid="uid://djbifkyei01t7" path="res://core/components/comp_settings/pivot_setting.gd" id="7_piv"]
+[ext_resource type="Script" uid="uid://cuumo0qj7r7gb" path="res://core/components/comp_settings/hoverable_setting.gd" id="8_hov"]
+[ext_resource type="Script" uid="uid://deljgsmo4bpow" path="res://core/components/comp_settings/selectable_setting.gd" id="9_sel"]
+[ext_resource type="Script" uid="uid://chprgtlxn3aub" path="res://core/components/comp_settings/blockable_setting.gd" id="10_blk"]
+[ext_resource type="Script" uid="uid://b7f7dka1i3slu" path="res://core/components/comp_settings/path_setting.gd" id="11_path"]
+[ext_resource type="Script" uid="uid://lkkhcmo54q6m" path="res://core/components/comp_settings/switchshape_setting.gd" id="12_shape"]
+[ext_resource type="Script" uid="uid://bv065wdiw674c" path="res://core/components/comp_settings/socked_setting.gd" id="13_sock"]
+[ext_resource type="Script" uid="uid://cs257ge2f37bu" path="res://core/components/comp_settings/tracksupport_setting.gd" id="15_sup"]
+[ext_resource type="Script" uid="uid://dxvppg2gy7tqj" path="res://core/components/comp_settings/switch_setting.gd" id="16_sw"]
+[ext_resource type="Texture2D" path="res://ui/icons/transport/rail-road.svg" id="17_ic"]
+[ext_resource type="Resource" path="res://data/roads/styles/asphalt.tres" id="18_st"]
+
+[sub_resource type="Resource" id="Resource_cfg"]
+script = ExtResource("3_cfg")
+radius = 21.25
+diverge_deg = 45.0
+diverge_radius = 17.92
+hand = -1
+
+[sub_resource type="Resource" id="Resource_id"]
+script = ExtResource("4_id")
+object_config = SubResource("Resource_cfg")
+
+[sub_resource type="Resource" id="Resource_vis"]
+script = ExtResource("5_vis")
+style = ExtResource("18_st")
+
+[sub_resource type="Resource" id="Resource_drag"]
+script = ExtResource("6_drag")
+
+[sub_resource type="Resource" id="Resource_piv"]
+script = ExtResource("7_piv")
+
+[sub_resource type="Resource" id="Resource_hov"]
+script = ExtResource("8_hov")
+
+[sub_resource type="Resource" id="Resource_sel"]
+script = ExtResource("9_sel")
+
+[sub_resource type="Resource" id="Resource_blk"]
+script = ExtResource("10_blk")
+
+[sub_resource type="Resource" id="Resource_path"]
+script = ExtResource("11_path")
+
+[sub_resource type="Resource" id="Resource_shape"]
+script = ExtResource("12_shape")
+
+[sub_resource type="Resource" id="Resource_sock"]
+script = ExtResource("13_sock")
+
+[sub_resource type="Resource" id="Resource_sup"]
+script = ExtResource("15_sup")
+
+[sub_resource type="Resource" id="Resource_sw"]
+script = ExtResource("16_sw")
+
+[resource]
+script = ExtResource("2_es")
+key = &"road.junction.road_fork_l"
+sort_order = 51
+name = "161940 · съезд влево"
+description = "Faller 161940: развилка и съезд 45° влево, 21.25 x 10.25 ю. Ручная: клик по рычагу у носка"
+category = &"road"
+tag = &"junction"
+icon = ExtResource("17_ic")
+components = Array[ExtResource("1_cs")]([SubResource("Resource_id"), SubResource("Resource_vis"), SubResource("Resource_drag"), SubResource("Resource_piv"), SubResource("Resource_hov"), SubResource("Resource_sel"), SubResource("Resource_blk"), SubResource("Resource_path"), SubResource("Resource_shape"), SubResource("Resource_sock"), SubResource("Resource_sup"), SubResource("Resource_sw")])

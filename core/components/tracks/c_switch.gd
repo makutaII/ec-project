@@ -119,7 +119,8 @@ func request(target: int, source: StringName) -> bool:
 
 ## Замок: на стрелке стоит тележка какого-либо вагона, стоящего на рельсах (сошедший не в счет)
 func is_occupied() -> bool:
-	return not _bogies_on_switch().is_empty()
+	# XX claude-car CS4b: на развилке дороги замок держит и стоящая или едущая по ней машина
+	return not _bogies_on_switch().is_empty() or CSM.vehicles_on(entity) > 0
 
 
 ## Тележки вагонов, стоящих на рельсах, которые сейчас на этой стрелке

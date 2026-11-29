@@ -123,10 +123,14 @@ func _build_instance() -> Node3D:
 	root.name = "SwitchTrack"
 
 	# Слои как у G239 / flex: треки = слой 3, видят треки и призраков
+	# XX claude-car CS4b: слой основания из паспорта (tracks у рельсов, roads у развилки дороги). Путь ещё не создан, спрашиваем паспорт
+	var idc := get_comp(C_Identity) as C_Identity
+	var tcfg := idc.object_config as TrackConfig if idc else null
+	var solid := tcfg.solid_layer_bit() if tcfg != null else (1 << 2)
 	ballast = Area3D.new()
 	ballast.name = "Ballast"
-	ballast.collision_layer = 1 << 2
-	ballast.collision_mask = (1 << 2) | (1 << 10)
+	ballast.collision_layer = solid
+	ballast.collision_mask = solid | (1 << 10)
 	root.add_child(ballast)
 	# Заглушка: C_Path генерирует свои коллизии, только если у Ballast/Head нет детей
 	var b0 := _new_shape(Vector3(0.01, 0.01, 0.01))
@@ -135,8 +139,8 @@ func _build_instance() -> Node3D:
 
 	head = StaticBody3D.new()
 	head.name = "HeadStaticBody3D"
-	head.collision_layer = 1 << 2
-	head.collision_mask = (1 << 2) | (1 << 10)
+	head.collision_layer = solid
+	head.collision_mask = solid | (1 << 10)
 	var pm := PhysicsMaterial.new()
 	pm.friction = 0.0
 	head.physics_material_override = pm
@@ -186,16 +190,19 @@ func _rebuild() -> void:
 		plan.append({"c": c, "L": L, "cuts": cuts})
 		total += cuts.size() - 1
 
-	_resize_pool(total)
+	# XX claude-car CS4b: у дороги нет шейпов рельсов, на сегмент один бокс основания в head вместо трёх
+	var hs := 3 if path.has_rail_shapes() else 1
+	_resize_pool(total, hs)
 	var k := 0
 	for pl in plan:
 		var cuts: PackedFloat32Array = pl.cuts
 		for j in cuts.size() - 1:
 			var bx := TrackMeshBuilder.segment_boxes(style, pl.c, pl.L, cuts[j], cuts[j + 1])
 			_set_box(_ballast_shapes[k], bx.ballast_size, bx.ballast_xf)
-			_set_box(_head_shapes[3 * k], bx.ballast_size, bx.ballast_xf)
-			_set_box(_head_shapes[3 * k + 1], bx.rail_size, bx.rail_l_xf)
-			_set_box(_head_shapes[3 * k + 2], bx.rail_size, bx.rail_r_xf)
+			_set_box(_head_shapes[hs * k], bx.ballast_size, bx.ballast_xf)
+			if hs == 3:
+				_set_box(_head_shapes[3 * k + 1], bx.rail_size, bx.rail_l_xf)
+				_set_box(_head_shapes[3 * k + 2], bx.rail_size, bx.rail_r_xf)
 			k += 1
 
 	_collect_meshes()
@@ -203,7 +210,7 @@ func _rebuild() -> void:
 	update_visual()
 
 
-func _resize_pool(nseg: int) -> void:
+func _resize_pool(nseg: int, hs: int = 3) -> void:
 	while _ballast_shapes.size() < nseg:
 		var cs := _new_shape(Vector3.ONE)
 		ballast.add_child(cs)
@@ -211,11 +218,11 @@ func _resize_pool(nseg: int) -> void:
 	while _ballast_shapes.size() > nseg:
 		var old: CollisionShape3D = _ballast_shapes.pop_back()
 		old.queue_free()
-	while _head_shapes.size() < nseg * 3:
+	while _head_shapes.size() < nseg * hs:
 		var cs2 := _new_shape(Vector3.ONE)
 		head.add_child(cs2)
 		_head_shapes.append(cs2)
-	while _head_shapes.size() > nseg * 3:
+	while _head_shapes.size() > nseg * hs:
 		var old2: CollisionShape3D = _head_shapes.pop_back()
 		old2.queue_free()
 
@@ -346,6 +353,8 @@ func _build_ribbon(crv: Curve3D) -> ArrayMesh:
 	var path := get_comp(C_Path) as C_Path
 	var top := (path.head_height() if path else style.head_height()) + FLASH_LIFT
 	var hw := style.rail_x * Global.flash_width
+	if path != null and not path.has_rail_shapes():
+		hw = path.bed_half_width() * 0.5   # XX claude-car CS4b: лента вспышки по полотну дороги
 	var n := maxi(1, ceili(L / FLASH_STEP))
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -427,7 +436,10 @@ func _place_lever(path: C_Path) -> void:
 		side = 1.0
 	_lever_dir = side
 	var lever := instance.get_node("Lever") as Node3D
-	lever.position = Vector3(toe.x - side * (style.collision_width * 0.5 + 0.9), toe.y, toe.z - 3.0)
+	var lever_half := style.collision_width * 0.5
+	if not path.has_rail_shapes():
+		lever_half = maxf(lever_half, path.bed_half_width())   # XX claude-car CS4b: рычаг за краем видимого полотна дороги
+	lever.position = Vector3(toe.x - side * (lever_half + 0.9), toe.y, toe.z - 3.0)
 	_update_lever(path.active_route)
 	_set_lever_enabled(not has_comp(C_Ghost))
 
