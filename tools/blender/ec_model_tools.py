@@ -1498,9 +1498,20 @@ def run_preflight_tool(glb, kind, brush):
     cmd = [sys.executable, str(pf), glb, "--kind", "building" if kind == "buildings" else "wagon"]
     if brush:
         cmd.append("--brush")
+    proc = None
     try:
-        res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", timeout=120)
-        return res.stdout + res.stderr
+        # Байты через канал и своя расшифровка: в Blender 5 на Windows subprocess.run(capture_output, text) вернул stdout None
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)   # Windows: без мигающего окна консоли
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=flags)
+        out, _ = proc.communicate(timeout=120)
+        text = (out or b"").decode("utf-8", errors="replace")
+        if not text.strip():
+            return "glb_preflight.py ничего не вывел (код %s): запустите проверку файла вручную." % proc.returncode
+        return text
+    except subprocess.TimeoutExpired:
+        if proc is not None:
+            proc.kill()
+        return "glb_preflight.py не уложился в 120 секунд: запустите проверку файла вручную."
     except (OSError, subprocess.SubprocessError) as e:
         return "Не удалось запустить glb_preflight.py: %s" % e
 
