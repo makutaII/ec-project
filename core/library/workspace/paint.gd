@@ -77,6 +77,7 @@ var _mask_action_opt: OptionButton      # скотч: закрыть или от
 var _stencil_cover_opt: OptionButton    # трафарет: что накрывает, рисунок или фон
 var _mask_note: Label
 var _mask_clear_btn: Button
+var _decal_info: Label
 var _decal_rows: Array = []            # строки декали (у остальных скрыты)
 var _sample_shift := Vector2.ZERO # сдвиг образца текущего мазка
 var _relief_note: Label
@@ -691,7 +692,11 @@ func _build_decal_rows() -> void:
 			_tool_params[_tool]["decal_stroke"] = on
 			_sync_tool_sliders())
 	_brush_box.add_child(_decal_stroke_cb)
-	_decal_rows = [row, _decal_angle_slider.get_parent(), _decal_mirror_cb, _decal_tint_cb, _decal_stroke_cb]
+	_decal_info = Label.new()
+	_decal_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_decal_info.add_theme_color_override("font_color", Color(0.7, 0.8, 0.9))
+	_brush_box.add_child(_decal_info)
+	_decal_rows = [row, _decal_angle_slider.get_parent(), _decal_mirror_cb, _decal_tint_cb, _decal_stroke_cb, _decal_info]
 	_fill_decal_options()
 
 
@@ -800,6 +805,8 @@ func _sync_tool_sliders() -> void:
 	_decal_rows[2].visible = picture
 	_decal_rows[3].visible = is_decal
 	_decal_rows[4].visible = is_decal
+	_decal_rows[5].visible = is_decal
+	_refresh_decal_info()
 	_decal_label.text = "Декаль" if is_decal else "Рисунок"
 	_decal_angle_slider.value = float(p["decal_angle"])
 	_decal_mirror_cb.button_pressed = bool(p["decal_mirror"])
@@ -1152,6 +1159,7 @@ func _stamp_at(pos: Vector2, step_px := 0.0) -> void:
 			_stroke_prev_ok = true
 		var d_opts := PaintBrushes.stamp_opts(p, right, 1.0)
 		eng.stamp(at, n, eng.radius_for(float(p["size"])), _color_btn.color, float(p["flow"]), 1.0, false, d_opts)
+		_refresh_decal_info()
 		return
 	var jit := float(p["jitter"])
 	var radius := eng.radius_for(float(p["size"])) * (1.0 + _rng.randf_range(-1.0, 1.0) * jit * 0.5)
@@ -1168,6 +1176,12 @@ func _stamp_at(pos: Vector2, step_px := 0.0) -> void:
 	opts["sample_shift"] = _sample_shift
 	var erase := bool(p["erase"]) or (bool(p["mask_tool"]) and not bool(p["mask_close"]))     # открыть скотч стирает маску
 	eng.stamp(center, n, radius, _color_btn.color, float(p["flow"]), float(p["hardness"]), erase, opts)
+
+
+## Подпись под декалью: разрешение слоя, тексель и размер последней декали в текселях
+func _refresh_decal_info() -> void:
+	var eng: PaintEngine = screen.paint_engine
+	_decal_info.text = eng.decal_info() if eng != null and eng.is_built else ""
 
 
 func _on_undo() -> void:

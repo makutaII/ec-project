@@ -53,6 +53,10 @@ var relief_width := 0.0
 ## Маска (скотч и трафарет): вторая карта в том же пространстве UV2, A это насколько тексель закрыт от краски.
 ## Маска временная: в исполнение и в игру не попадает. Рисуется теми же штампами (opts.mask), стирается ластиком маски
 var mask_used := false
+## Диагностика декали (ATTN_22 C2.4): размер последней декали в текселях слоя и размер её картинки в пикселях.
+## Текселей на слое больше, чем пикселей в картинке: край размыт картинкой. Меньше или порядка десятков: предел резкости даёт тексель слоя
+var last_decal_px := 0.0
+var last_decal_src := 0
 var _mask_clear_frames := 0         # сколько кадров слою маски ещё очищаться при отрисовке (clear_mask)
 var _mask_vp: SubViewport
 var _mask_rect: ColorRect
@@ -395,6 +399,14 @@ func radius_for(size_frac: float) -> float:
 	return size_ref * size_frac
 
 
+## Строка для панели: разрешение слоя, тексель и размер последней декали (диагностика размытия)
+func decal_info() -> String:
+	var s := "Слой: %d px, тексель около %.1f см." % [res, texel_world * 100.0]
+	if last_decal_px > 0.0:
+		s += " Декаль: %.0f текселей по большей стороне, картинка %d px." % [last_decal_px, last_decal_src]
+	return s
+
+
 func begin_stroke() -> void:
 	_stroke_open = true
 
@@ -426,6 +438,12 @@ func stamp(local_pos: Vector3, local_normal: Vector3, radius: float, color: Colo
 	if tan_dir.length() < 0.00001:
 		tan_dir = PaintBrushes.tangent(n, "fixed", Vector3.ZERO, null)
 	tan_dir = tan_dir.normalized()
+	var did := str(opts.get("decal", ""))
+	var dtex: Texture2D = PaintDecals.texture(did) if did != "" else null
+	if dtex != null:
+		var dbox0 := PaintDecals.aspect_box(did)
+		last_decal_px = 2.0 * radius / maxf(texel_world, 0.000001) * maxf(dbox0.x, dbox0.y)
+		last_decal_src = maxi(dtex.get_width(), dtex.get_height())
 	_queue.append({
 		"p": Vector4(local_pos.x, local_pos.y, local_pos.z, radius),
 		"n": Vector4(n.x, n.y, n.z, 0.0),
@@ -518,7 +536,9 @@ func _flush() -> void:
 			mat.set_shader_parameter("decal_box", dbox)
 			mat.set_shader_parameter("decal_mirror", first["dmirror"])
 			mat.set_shader_parameter("decal_tint", first["dtint"])
-			mat.set_shader_parameter("decal_lod", maxf(log(big / maxf(dpx, 1.0)) / log(2.0), 0.0))
+			# каждый тексель слоя считается по сетке 4x4 точек (это две октавы мипа), поэтому уровень мипа ниже на 2:
+			# иначе край усредняется дважды и размывается на лишний тексель
+			mat.set_shader_parameter("decal_lod", maxf(log(big / maxf(dpx, 1.0)) / log(2.0) - 2.0, 0.0))
 			mat.set_shader_parameter("decal_stencil", first["stencil"])
 			mat.set_shader_parameter("decal_cover_ink", first["sink"])
 			mat.set_shader_parameter("decal_has_alpha", PaintDecals.has_alpha(decal_id))

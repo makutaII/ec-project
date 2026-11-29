@@ -140,6 +140,8 @@ func _test_render() -> void:
 	var mid := img.get_pixel(32, 32)
 	_check("звезда цветом палитры: центр красный и плотный (%.2f, %.2f, %.2f, %.2f)" % [mid.r, mid.g, mid.b, mid.a], mid.a > 0.9 and mid.r > 0.9 and mid.g < 0.1 and mid.b < 0.1)
 	_check("за пределами декали (0.35, 0.35 при радиусе 0.4) краски нет", _alpha(img, 54, 9) < 0.05)
+	_check("диагностика декали: размер в текселях и картинка известны (%.0f, %d)" % [eng.last_decal_px, eng.last_decal_src], eng.last_decal_px > 0.0 and eng.last_decal_src == 256 and eng.decal_info().contains("Декаль"))
+	_check("накладка читает слой бикубически (cubic_filter включён по умолчанию)", eng.make_overlay().shader.get_shader_uniform_list().any(func(u: Dictionary) -> bool: return u["name"] == "cubic_filter"))
 
 	await _fresh(eng)
 	_place(eng, Vector3.ZERO, 0.4, Color(1, 0, 0), 1.0, _opts("star", 0.0, false, false))
