@@ -53,6 +53,11 @@ var relief_width := 0.0
 ## Маска (скотч и трафарет): вторая карта в том же пространстве UV2, A это насколько тексель закрыт от краски.
 ## Маска временная: в исполнение и в игру не попадает. Рисуется теми же штампами (opts.mask), стирается ластиком маски
 var mask_used := false
+## Диагностика трафарета (ATTN_22 C2.5): размер последнего трафарета в текселях слоя и размер его картинки в пикселях.
+## Если текселей на слое больше, чем пикселей в картинке, край размыт самой картинкой; если трафарет мелкий (десятки
+## текселей), край ограничен разрешением слоя и маски
+var last_stencil_px := 0.0
+var last_stencil_src := 0
 var _mask_clear_frames := 0         # сколько кадров слою маски ещё очищаться при отрисовке (clear_mask)
 var _mask_vp: SubViewport
 var _mask_rect: ColorRect
@@ -319,6 +324,14 @@ func make_overlay() -> ShaderMaterial:
 	return m
 
 
+## Строка для панели: разрешение маски, размер текселя и размер последнего трафарета (диагностика размытия)
+func mask_info() -> String:
+	var s := "Маска: %d px, тексель около %.1f см." % [res, texel_world * 100.0]
+	if last_stencil_px > 0.0:
+		s += " Последний трафарет: %.0f текселей по большей стороне, картинка %d px." % [last_stencil_px, last_stencil_src]
+	return s
+
+
 ## Содержимое маски (RGBA8, A это насколько тексель закрыт). Читает с GPU: нужен тестам и отладке
 func read_mask() -> Image:
 	var img := _mask_vp.get_texture().get_image()
@@ -426,6 +439,12 @@ func stamp(local_pos: Vector3, local_normal: Vector3, radius: float, color: Colo
 	if tan_dir.length() < 0.00001:
 		tan_dir = PaintBrushes.tangent(n, "fixed", Vector3.ZERO, null)
 	tan_dir = tan_dir.normalized()
+	if bool(opts.get("stencil", false)):
+		var sid := str(opts.get("decal", ""))
+		var stex: Texture2D = PaintDecals.texture(sid) if sid != "" else null
+		if stex != null:
+			last_stencil_px = 2.0 * radius / maxf(texel_world, 0.000001) * maxf(PaintDecals.aspect_box(sid).x, PaintDecals.aspect_box(sid).y)
+			last_stencil_src = maxi(stex.get_width(), stex.get_height())
 	_queue.append({
 		"p": Vector4(local_pos.x, local_pos.y, local_pos.z, radius),
 		"n": Vector4(n.x, n.y, n.z, 0.0),
@@ -518,7 +537,10 @@ func _flush() -> void:
 			mat.set_shader_parameter("decal_box", dbox)
 			mat.set_shader_parameter("decal_mirror", first["dmirror"])
 			mat.set_shader_parameter("decal_tint", first["dtint"])
-			mat.set_shader_parameter("decal_lod", maxf(log(big / maxf(dpx, 1.0)) / log(2.0), 0.0))
+			# у трафарета каждый тексель слоя считается по сетке 4x4 точек (две октавы мипа), поэтому уровень мипа ниже на 2:
+			# иначе край усредняется дважды и размывается
+			var lod_cut := 2.0 if first["stencil"] else 0.0
+			mat.set_shader_parameter("decal_lod", maxf(log(big / maxf(dpx, 1.0)) / log(2.0) - lod_cut, 0.0))
 			mat.set_shader_parameter("decal_stencil", first["stencil"])
 			mat.set_shader_parameter("decal_cover_ink", first["sink"])
 			mat.set_shader_parameter("decal_has_alpha", PaintDecals.has_alpha(decal_id))
