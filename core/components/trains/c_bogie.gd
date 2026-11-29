@@ -14,6 +14,10 @@ class BogieData:
 	var dir_sign: float = 1.0
 	## XX claude-coaster C5.3: «верх» поверхности трака под тележкой в мире (Vector3.UP, пока у трака нет крена)
 	var up: Vector3 = Vector3.UP
+	## XX claude-coaster C7: кэш привода трака (C_RideDrive) под тележкой: трак, для которого искали, и найденный компонент (null: привода нет).
+	## Ищем get_comp один раз на смену трака, не на кадр
+	var drive_track: Entity
+	var drive: Component
 	var calculated_global_pos: Vector3
 	var calculated_global_basis: Basis
 	## Мировой базис узла по хорде его осей (как его выставил расчёт). Нужен, чтобы после перемещения кузова считать допуски точно

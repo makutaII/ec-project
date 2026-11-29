@@ -312,8 +312,10 @@ func _assist_speed_correction(delta: float) -> void:
 		slip_dir = sign(rel) if abs(rel) > 0.001 else sign(engine_force)
 		effective_engine_force = slip_dir * max_traction_force * RailPhysics.SLIP_KINETIC
 
-	# Итоговая активная сила = обрезанная тяга мотора + неограниченный пинок + сцепка
-	var total_active_force = effective_engine_force + external_kick_force + coupling_force
+	# XX claude-coaster C7: привод трака (цепь, бустер): ускорение на единицу массы, знак собачки
+	var track_drive := C_RideDrive.sample(_bogie, current_speed)
+	# Итоговая активная сила = обрезанная тяга мотора + неограниченный пинок + сцепка + привод трака
+	var total_active_force = effective_engine_force + external_kick_force + coupling_force + track_drive.x * mass   # XX claude-coaster C7
 	
 	# XX claude-terra: уклон считаем ДО направления движения, чтобы трение покоя держало вагон на горке
 	# get_motion_axis() - мировой вектор при current_speed > 0, его y > 0 на подъеме
@@ -348,6 +350,7 @@ func _assist_speed_correction(delta: float) -> void:
 		current_speed = 0.0
 	else:
 		current_speed = new_speed
+	current_speed = RideDriveMath.pawl(current_speed, track_drive.y)   # XX claude-coaster C7: собачка цепного подъёмника
 
 	# 9. СКОРОСТЬ ВРАЩЕНИЯ КОЛЕС (Для боги)
 	if wheels_locked:
