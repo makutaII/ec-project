@@ -2,7 +2,7 @@
 extends EditorScript
 
 ###########################
-## Проверка привода трака горок RideDriveMath (ATTN_27, шаг C7.1)
+## Проверка привода трака горок RideDriveMath (ATTN_27, шаги C7.1 и C7.2)
 ###########################
 ## Запуск: открыть файл, File → Run. Сцена не нужна. Итог в Output: «OK» или список ошибок.
 ## u: скорость вагона вдоль привода (u > 0 едет туда, куда тянет привод).
@@ -63,6 +63,18 @@ func _run() -> void:
 	# 7. Бустер навстречу (u = −6 против привода): за секунду останавливает вагон и выталкивает назад
 	var rev := _flat_boost(10.0, 12.0, 6.0, -6.0, 1.0)
 	_expect_ge(errors, "встречный бустер: вагон остановлен и вытолкнут (u больше нуля)", rev, 0.0)
+
+	# 8. Колёса бустера (C7.2): обод вёз вагон по direction. Правое колесо вращается против левого, знак зависит от direction,
+	# скорость обода target: ω = target / R
+	_expect(errors, "колесо справа, direction +1", RideDriveMath.wheel_omega(12.0, 1.0, 0.4, 1.0), -30.0)
+	_expect(errors, "колесо слева, direction +1", RideDriveMath.wheel_omega(12.0, 1.0, 0.4, -1.0), 30.0)
+	_expect(errors, "колесо справа, direction −1", RideDriveMath.wheel_omega(12.0, -1.0, 0.4, 1.0), 30.0)
+	_expect(errors, "радиус 0 это нет вращения", RideDriveMath.wheel_omega(12.0, 1.0, 0.0, 1.0), 0.0)
+
+	# 9. Лента цепи (C7.2): число сечений вдоль кривой, не меньше двух
+	_expect(errors, "лента 10 с шагом 0,5", float(RideDriveMath.ribbon_steps(10.0, 0.5)), 21.0)
+	_expect(errors, "лента 10,2 с шагом 0,5", float(RideDriveMath.ribbon_steps(10.2, 0.5)), 22.0)
+	_expect(errors, "очень короткая лента", float(RideDriveMath.ribbon_steps(0.1, 0.5)), 2.0)
 
 	if errors.is_empty():
 		print("OK")

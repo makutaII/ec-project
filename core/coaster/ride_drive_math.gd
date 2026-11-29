@@ -33,3 +33,19 @@ static func pawl(speed: float, sgn: float) -> float:
 	if sgn == 0.0:
 		return speed
 	return 0.0 if speed * sgn < 0.0 else speed
+
+
+## Угловая скорость колеса бустера, рад/с, вокруг «верха» трака (по правой тройке вокруг up). side: +1 колесо справа
+## от оси трака, −1 слева. Колёса стоят по бокам оси, обод прижат внутрь: чтобы обод вёз вагон в сторону direction
+## (вдоль кривой), правое и левое колёса крутятся в разные стороны. Скорость обода равна target
+static func wheel_omega(target: float, direction: float, radius: float, side: float) -> float:
+	if radius <= 0.0:
+		return 0.0
+	var d := 1.0 if direction >= 0.0 else -1.0
+	var sd := 1.0 if side >= 0.0 else -1.0
+	return -sd * d * target / radius
+
+
+## Сколько поперечных сечений у ленты цепи вдоль кривой длины length с шагом step (не меньше двух)
+static func ribbon_steps(length: float, step: float) -> int:
+	return maxi(2, ceili(length / maxf(step, 0.01)) + 1)
