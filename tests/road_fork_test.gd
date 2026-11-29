@@ -8,6 +8,7 @@ extends Node
 ##   3) прямой маршрут: машина с входа проезжает на выход прямой
 ##   4) клик по рычагу переключает на ответвление, машина идёт по нему
 ##   5) замок: пока на развилке машина, перекладка отказывает
+##   6) Т-образный перекрёсток 161941 (CS4b2): форма (три маршрута, порты A, B, C), три положения рычага, машины A-B, A-C, B-C, закрытый порт C
 ## Красных строк FAIL в Output быть не должно.
 
 const ROAD_DIR := "res://data/roads/objects/"
@@ -158,6 +159,89 @@ func _ready() -> void:
 	check("пока машина на развилке, перекладка отказывает (занято)", not sw.request(1, &"manual") and fp.active_route == 0)
 	v.on_car_unsnapped({})
 	check("машину сняли: перекладка принимается", sw.request(1, &"manual") and fp.active_route == 1)
+
+	print("== 6. Т-образный перекрёсток")
+	var t_s: EntitySetting = load(ROAD_DIR + "road_t_r.tres")
+	var rts := C_RoadTShape.build_routes(42.5, 28.75, 15.0, 1.0)
+	check("форма: три маршрута", rts.size() == 3)
+	check("маршрут 0 прямой длиной 42.5", absf(rts[0].get_baked_length() - 42.5) < 0.05)
+	var r1_end := rts[1].get_point_position(rts[1].get_point_count() - 1)
+	var r2_end := rts[2].get_point_position(rts[2].get_point_count() - 1)
+	check("повороты A-C и B-C приходят в один порт C (28.75 ю вправо, середина главной)", r1_end.distance_to(r2_end) < 0.01
+		and absf(r1_end.x - 28.75) < 0.01 and absf(r1_end.z + 21.25) < 0.01)
+	var turn_len := 6.25 + PI * 0.5 * 15.0 + 13.75
+	check("длина поворота: прямой участок + дуга 90° + боковая", absf(rts[1].get_baked_length() - turn_len) < 0.2 and absf(rts[2].get_baked_length() - turn_len) < 0.2)
+	check("hand -1: боковая уходит влево", absf(C_RoadTShape.build_routes(42.5, 28.75, 15.0, -1.0)[1].get_point_position(3).x + 28.75) < 0.01)
+	await clear()
+	var t := piece(t_s, Transform3D(Basis.IDENTITY, Vector3.ZERO))
+	await frames(5)
+	var tp := t.get_comp(C_Path) as C_Path
+	var tsw := t.get_comp(C_Switch) as C_Switch
+	var tv := t.get_comp(C_SwitchVisual) as C_SwitchVisual
+	check("Т-образный: путь C_RoadPath, три маршрута, сеть road", tp is C_RoadPath and tp.routes.size() == 3 and C_Path.network_of(t) == &"road")
+	check("три порта: сокетов три (общие концы маршрутов слиты)", (t.get_comp(C_Socket) as C_Socket).sockets.size() == 3)
+	check("основание на слое roads, шейпов рельсов нет", tv.ballast.collision_layer == Global.active_layers([&"roads"])
+		and tv.head.get_child_count() == tv.ballast.get_child_count())
+	var tpress := {"collider": tv.lever_area, "consumed": false}
+	tsw.on_lever_pressed(tpress)
+	var step1 := tp.active_route
+	tsw.on_lever_pressed({"collider": tv.lever_area, "consumed": false})
+	var step2 := tp.active_route
+	tsw.on_lever_pressed({"collider": tv.lever_area, "consumed": false})
+	check("рычаг переключает по кругу 0, 1, 2, 0", bool(tpress.consumed) and step1 == 1 and step2 == 2 and tp.active_route == 0)
+
+	# Машины на трёх маршрутах. Порты в мире: A и B концы маршрута 0, C конец маршрута 1
+	await clear()
+	t = piece(t_s, Transform3D(Basis.IDENTITY, Vector3.ZERO))
+	await frames(5)
+	tp = t.get_comp(C_Path) as C_Path
+	tsw = t.get_comp(C_Switch) as C_Switch
+	var ra := _route_end(t, 0)
+	var rc := _route_end(t, 1)
+	var dm: Vector3 = ra.d0                                   # вдоль главной A -> B
+	var dc: Vector3 = rc.d                                    # на выходе в порт C (наружу)
+	var piece_a := piece(s20, Transform3D(Basis.looking_at(dm, Vector3.UP), ra.p0 - dm * 10.0))
+	var piece_b := piece(s20, Transform3D(Basis.looking_at(dm, Vector3.UP), ra.p1 + dm * 10.0))
+	var piece_c := piece(s20, Transform3D(Basis.looking_at(dc, Vector3.UP), rc.p1 + dc * 10.0))
+	await frames(5)
+	# прямо: A -> B
+	var ct := piece(car_s, Transform3D.IDENTITY)
+	await frames(3)
+	var vt := ct.get_comp(C_RoadVehicle) as C_RoadVehicle
+	vt.snap_to(piece_a, 0, 2.0, dm)
+	var ab := await wait_until(func(): return vt.state.has("track") and vt.state.track == piece_b)
+	check("положение 0: машина с A проезжает на B", ab)
+	# A -> C
+	tsw.request(1, &"manual")
+	ct.free()
+	ct = piece(car_s, Transform3D.IDENTITY)
+	await frames(3)
+	vt = ct.get_comp(C_RoadVehicle) as C_RoadVehicle
+	vt.snap_to(piece_a, 0, 2.0, dm)
+	var ac := await wait_until(func(): return vt.state.has("track") and vt.state.track == piece_c)
+	check("положение 1: машина с A поворачивает в порт C", ac)
+	check("и не уходит на B", vt.state.track != piece_b)
+	# B -> C (машина едет с B навстречу главной)
+	tsw.request(2, &"manual")
+	ct.free()
+	ct = piece(car_s, Transform3D.IDENTITY)
+	await frames(3)
+	vt = ct.get_comp(C_RoadVehicle) as C_RoadVehicle
+	vt.snap_to(piece_b, 0, 3.0, -dm)
+	var bc := await wait_until(func(): return vt.state.has("track") and vt.state.track == piece_c)
+	check("положение 2: машина с B поворачивает в порт C", bc)
+	# закрытый порт C при положении 0: въезд закрыт, машина встаёт на конце
+	tsw.request(0, &"manual")
+	ct.free()
+	ct = piece(car_s, Transform3D.IDENTITY)
+	await frames(3)
+	vt = ct.get_comp(C_RoadVehicle) as C_RoadVehicle
+	vt.snap_to(piece_c, 0, 3.0, -dc)
+	var closed := await wait_until(func(): return vt.mode == C_RoadVehicle.Mode.HALTED)
+	check("положение 0: въезд со стороны C закрыт, машина встала на конце боковой", closed and vt.state.track == piece_c)
+	tsw.request(1, &"manual")
+	var opened := await wait_until(func(): return vt.state.has("track") and vt.state.track == t)
+	check("переложили на поворот: машина с C въехала на перекрёсток", opened)
 
 	await clear()
 	print("== Итого: %s" % ("всё прошло" if _fails == 0 else "провалено проверок: %d" % _fails))

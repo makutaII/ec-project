@@ -314,7 +314,7 @@ func _flash_route(route: int, color: Color = Color(0.0, 0.0, 0.0, 0.0)) -> void:
 		return
 	_clear_flash()
 
-	var col := color if color.a > 0.0 else (COL_LEVER_DIV if route == 1 else COL_LEVER_OK)
+	var col := color if color.a > 0.0 else (COL_LEVER_DIV if route >= 1 else COL_LEVER_OK)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -448,9 +448,9 @@ func _update_lever(route: int) -> void:
 	if _lever_pivot == null:
 		return
 	# наклон в сторону ответвления в положении 1 и в противоположную в положении 0
-	var dir_x := _lever_dir if route == 1 else -_lever_dir
+	var dir_x := _lever_dir if route >= 1 else -_lever_dir   # XX claude-car CS4b2: у Т-образного три положения, 1 и 2 это повороты
 	_lever_pivot.rotation.z = -LEVER_TILT * dir_x
-	_lever_mat.albedo_color = COL_LEVER_DIV if route == 1 else COL_LEVER_OK
+	_lever_mat.albedo_color = COL_LEVER_DIV if route >= 1 else COL_LEVER_OK
 
 
 func _set_lever_enabled(on: bool) -> void:
