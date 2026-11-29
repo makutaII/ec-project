@@ -570,15 +570,13 @@ func _set_wheels_slip(value: float) -> void:
 		_set_wheel_slip(wheel, value)
 
 
-## Пишем в материал только при изменении: set_shader_parameter каждый кадр на каждое колесо лишний
+## Пишем в меш колеса (instance uniform общего материала) только при изменении: запись каждый кадр на каждое колесо лишняя
 func _set_wheel_slip(wheel: Dictionary, value: float) -> void:
 	if absf(float(wheel.get('slip', -1.0)) - value) < 0.002:
 		return
 	wheel['slip'] = value
 	for _mesh in wheel.meshes:
-		var mat := (_mesh as MeshInstance3D).material_overlay as ShaderMaterial
-		if mat != null:
-			mat.set_shader_parameter("slip_blend", value)
+		(_mesh as MeshInstance3D).set_instance_shader_parameter("slip_blend", value)
 
 
 

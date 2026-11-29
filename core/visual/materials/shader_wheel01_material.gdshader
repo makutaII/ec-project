@@ -3,7 +3,8 @@ render_mode unshaded;
 
 uniform vec3 normal_color : source_color = vec3(1.0, 1.0, 1.0);
 uniform vec3 slip_color : source_color = vec3(1.0, 0.0, 0.0);
-uniform float slip_blend : hint_range(0.0, 1.0) = 0.0;
+// instance uniform: значение у каждого колеса своё (set_instance_shader_parameter), материал один на все колёса
+instance uniform float slip_blend : hint_range(0.0, 1.0) = 0.0;
 uniform float spoke_count = 6.0; 
 
 // Переменная для передачи 3D-координат из вершинного шейдера во фрагментный

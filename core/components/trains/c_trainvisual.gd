@@ -69,9 +69,9 @@ func _build_bogies():
 	#INFO  Шейдер на колеса
 	for wheel in wheel_nodes:
 		for _mesh in wheel.meshes:
-			# Свой экземпляр материала на каждое колесо: C_Bogie пишет в него slip_blend,
-			# общий ресурс на все колёса всех вагонов даёт чужое значение и мерцание цвета
-			(_mesh as MeshInstance3D).set_material_overlay(WHEEL_SHADER.duplicate())
+			# Материал один на все колёса: slip_blend это instance uniform, C_Bogie пишет его в сам меш колеса
+			# (set_instance_shader_parameter), поэтому значение у каждого колеса своё и цвет не мерцает
+			(_mesh as MeshInstance3D).set_material_overlay(WHEEL_SHADER)
 
 	#поднимаем кузов
 	# Коллизия кузова в сцене уже подогнана под меш (обнимает его). Поэтому не пересчитываем её высоту
