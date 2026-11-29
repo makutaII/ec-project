@@ -151,8 +151,6 @@ func _test() -> void:
 	var st_ink := await _paint_all(eng)
 	_check("трафарет «накрывает рисунок»: голова стрелки закрыта (%.2f), фон внутри рамки открыт (%.2f), вне рамки красит (%.2f)" % [_a(st_ink, 40, 23), _a(st_ink, 23, 23), _a(st_ink, 60, 60)], _a(st_ink, 40, 23) < 0.1 and _a(st_ink, 23, 23) > 0.9 and _a(st_ink, 60, 60) > 0.9)
 
-	_check("диагностика трафарета: размер в текселях и картинка известны (%.0f, %d)" % [eng.last_stencil_px, eng.last_stencil_src], eng.last_stencil_px > 0.0 and eng.last_stencil_src > 0 and eng.mask_info().contains("трафарет"))
-
 	# тот же трафарет, накрывает фон
 	await _reset(eng)
 	_stencil(eng, "arrow", Vector3.ZERO, 0.4, false)
@@ -193,8 +191,6 @@ func _test() -> void:
 	# накладка Library показывает маску; накладка игры (PaintLayers) её не знает
 	var ov := eng.make_overlay()
 	_check("накладка Library знает маску и показывает её, накладка игры нет", ov.get_shader_parameter("mask_tex") != null and ov.get_shader_parameter("mask_show") == true and PaintLayers.make_overlay(eng.texture).get_shader_parameter("mask_tex") == null)
-
-	_check("накладка Library умеет усиливать контраст края маски (mask_sharp)", ov.shader.get_shader_uniform_list().any(func(u: Dictionary) -> bool: return u["name"] == "mask_sharp"))
 
 	eng.queue_free()
 	q.queue_free()

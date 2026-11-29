@@ -810,7 +810,6 @@ func _sync_tool_sliders() -> void:
 	_mask_action_opt.get_parent().visible = is_mask and not stencil
 	_stencil_cover_opt.get_parent().visible = stencil
 	_mask_note.visible = is_mask
-	_refresh_mask_note()
 	_mask_clear_btn.visible = is_mask
 	_mask_kind_opt.select(1 if stencil else 0)
 	_mask_action_opt.select(0 if bool(p["mask_close"]) else 1)
@@ -1153,8 +1152,6 @@ func _stamp_at(pos: Vector2, step_px := 0.0) -> void:
 			_stroke_prev_ok = true
 		var d_opts := PaintBrushes.stamp_opts(p, right, 1.0)
 		eng.stamp(at, n, eng.radius_for(float(p["size"])), _color_btn.color, float(p["flow"]), 1.0, false, d_opts)
-		if bool(p["mask_tool"]):
-			_refresh_mask_note()
 		return
 	var jit := float(p["jitter"])
 	var radius := eng.radius_for(float(p["size"])) * (1.0 + _rng.randf_range(-1.0, 1.0) * jit * 0.5)
@@ -1171,15 +1168,6 @@ func _stamp_at(pos: Vector2, step_px := 0.0) -> void:
 	opts["sample_shift"] = _sample_shift
 	var erase := bool(p["erase"]) or (bool(p["mask_tool"]) and not bool(p["mask_close"]))     # открыть скотч стирает маску
 	eng.stamp(center, n, radius, _color_btn.color, float(p["flow"]), float(p["hardness"]), erase, opts)
-
-
-## Подпись под маской: правило и диагностика (разрешение, тексель, размер трафарета)
-func _refresh_mask_note() -> void:
-	var text := "Закрытое маской показано красным: краска и ластик туда не действуют. Маска временная и в исполнение не сохраняется."
-	var eng: PaintEngine = screen.paint_engine
-	if eng != null and eng.is_built:
-		text += "\n" + eng.mask_info()
-	_mask_note.text = text
 
 
 func _on_undo() -> void:

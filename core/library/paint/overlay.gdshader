@@ -13,7 +13,6 @@ uniform float rough : hint_range(0.0, 1.0) = 0.6;
 uniform float metal : hint_range(0.0, 1.0) = 0.0;
 uniform sampler2D mask_tex : filter_linear, repeat_disable, hint_default_transparent;   // маска Library: A закрыта
 uniform bool mask_show = false;
-uniform float mask_sharp : hint_range(1.0, 4.0) = 2.0;   // контраст края маски в показе (только подсветка: билинейная выборка размывает край в 2 текселя)
 
 void fragment() {
 	vec4 c = texture(layer, UV2);
@@ -28,7 +27,6 @@ void fragment() {
 	if (mask_show) {
 		// закрытые маской участки красноватым: краска туда не ложится
 		float m = texture(mask_tex, UV2).a;
-		m = clamp((m - 0.5) * mask_sharp + 0.5, 0.0, 1.0);
 		col = mix(col, vec3(1.0, 0.1, 0.1), clamp(m * 0.9, 0.0, 1.0) * (1.0 - c.a * 0.5));
 		a = max(c.a, m * 0.45);
 	}
