@@ -1,6 +1,6 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://dqj7houb4scv5"]
 
-[ext_resource type="Script" path="res://tests/road_fork_test.gd" id="1"]
+[ext_resource type="Script" uid="uid://cq7tslolfwixp" path="res://tests/road_fork_test.gd" id="1"]
 
-[node name="RoadForkTest" type="Node"]
+[node name="RoadForkTest" type="Node" unique_id=1582872278]
 script = ExtResource("1")

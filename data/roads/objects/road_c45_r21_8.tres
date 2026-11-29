@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="EntitySetting" format=3]
+[gd_resource type="Resource" script_class="EntitySetting" format=3 uid="uid://dd1ytpbqr0o1x"]
 
 [ext_resource type="Script" uid="uid://m4g5jbfwmaa0" path="res://core/component_setting.gd" id="1_cs"]
 [ext_resource type="Script" uid="uid://wi02cu3hgsbm" path="res://core/road/road_config.gd" id="2_rc"]

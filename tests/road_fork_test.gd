@@ -90,7 +90,7 @@ func _ready() -> void:
 	var e0 := _route_end(f, 0)
 	var e1 := _route_end(f, 1)
 	check("прямой маршрут 21.25 ю", absf((e0.p1 - e0.p0).length() - 21.25) < 0.1)
-	var lateral := (e1.p1 - e1.p0).dot(Vector3(e0.d).cross(Vector3.UP).normalized())
+	var lateral = (e1.p1 - e1.p0).dot(Vector3(e0.d).cross(Vector3.UP).normalized())
 	check("ответвление уходит в сторону на 5.25 ю (габарит 102.5 мм каталога)", absf(absf(lateral) - 5.25) < 0.2)
 	check("ответвление выходит под 45° к прямой", absf(rad_to_deg(Vector3(e1.d).angle_to(e0.d)) - 45.0) < 2.0)
 	check("ручное управление, стартовый маршрут прямо", sw.control == C_Switch.Drive.MANUAL and fp.active_route == 0)
