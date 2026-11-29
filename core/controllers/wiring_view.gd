@@ -80,8 +80,8 @@ func _apply_paths() -> void:
 		var e := child as Entity
 		if e == null or e.is_queued_for_deletion() or not e.visible:
 			continue
-		# W8: потребитель шины (дом со светом) остаётся виден: к его клемме тянут провод
-		if HIDDEN_CATEGORIES.has(GroupSelection.category_of(e)) and not e.has_comp(C_BusTerminal):
+		# W8: потребитель с клеммой (дом со светом, позже сигнал, переезд) остаётся виден: к его клемме тянут провод
+		if HIDDEN_CATEGORIES.has(GroupSelection.category_of(e)) and not e.has_comp(C_PowerInput):
 			e.set_meta(META_PREV, true)
 			e.visible = false
 			_hidden.append(e)

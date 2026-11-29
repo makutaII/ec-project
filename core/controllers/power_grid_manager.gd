@@ -133,6 +133,54 @@ func bus_powered() -> bool:
 	return bus.powered(mains, rules.supply_required)
 
 
+## XX claude-wire W8b: напряжения источников и входов. Шина 12 В (из AccessoryBus), сеть 230 В (PowerSupply.on), сигнал 5 В при уровне
+const MAINS_VOLTS := 230.0
+const SIGNAL_VOLTS := 5.0
+
+
+## Напряжение, которое отдаёт вывод-источник t (PowerTerminal SRC вида ACCESSORY, SUPPLY или SIGNAL), В. 0: источник не отдаёт
+func terminal_volts(t: PowerTerminal) -> float:
+	if t == null:
+		return 0.0
+	match t.kind:
+		PowerTerminal.Kind.ACCESSORY:
+			return bus.voltage(mains, rules.supply_required)
+		PowerTerminal.Kind.SUPPLY:
+			return MAINS_VOLTS if mains.on else 0.0
+		PowerTerminal.Kind.SIGNAL:
+			return SIGNAL_VOLTS if t.level else 0.0
+	return 0.0
+
+
+## Общее напряжение вида без конкретного источника (для входов без трассы): шина, сеть, сигнал (0)
+func kind_volts(kind: int) -> float:
+	match kind:
+		PowerTerminal.Kind.ACCESSORY:
+			return bus.voltage(mains, rules.supply_required)
+		PowerTerminal.Kind.SUPPLY:
+			return MAINS_VOLTS if mains.on else 0.0
+	return 0.0
+
+
+## Вход потребителя нужного вида на объекте (C_BusTerminal, C_SupplyTerminal, C_SignalTerminal). null: нет
+func input_for(e: Entity, script: Script) -> C_PowerInput:
+	return e.get_comp(script) as C_PowerInput if e != null else null
+
+
+## Дошла ли питающая сеть до пульта: при правилах wiring_required и supply_required нужен провод до C_SupplyTerminal пульта (и
+## сеть включена). Пульт без такой клеммы питается от сети виртуально. Зовётся каждый шаг решателя и при пересчёте проводки
+func _update_supply() -> void:
+	for s in sources:
+		s.supplied = true
+		if not (wiring_required and rules.supply_required and s.needs_supply()):
+			continue
+		var comp := s.owner as Component
+		var ent: Entity = comp.entity if is_instance_valid(comp) else null
+		var st := input_for(ent, C_SupplyTerminal)
+		if st != null:
+			s.supplied = st.powered()
+
+
 ## XX claude-wire W8: запитан ли потребитель шины. Без правила физической проводки или без клеммы шины на объекте шина питает его виртуально,
 ## с правилом и клеммой нужен провод, дошедший до клеммы шины (C_BusTerminal)
 func bus_powered_for(e: Entity) -> bool:
@@ -141,7 +189,7 @@ func bus_powered_for(e: Entity) -> bool:
 	if not wiring_required or e == null:
 		return true
 	var bt := e.get_comp(C_BusTerminal) as C_BusTerminal
-	return bt == null or bt.is_fed()
+	return bt == null or bt.powered()
 
 
 func reset_bus() -> void:
@@ -198,6 +246,7 @@ func _root_net(root: Variant) -> int:
 func _step_solver(dt: float) -> void:
 	if sources.is_empty():
 		return
+	_update_supply()   # XX claude-wire W8b
 	var events := _solver.step(sources, ports, mains, dt, load_for_lights)
 	for ev in events:
 		var out := get_output(int(ev.label))
@@ -384,7 +433,7 @@ func is_output_stopped(_cid: int) -> bool:
 		return false
 	var s: PowerSource = _label_index[_cid][0]
 	var o: PowerOutput = _label_index[_cid][1]
-	return s.estop or not s.enabled or o.tripped or (rules.supply_required and s.needs_supply() and not mains.on) \
+	return s.estop or not s.enabled or o.tripped or (rules.supply_required and s.needs_supply() and (not mains.on or not s.supplied)) \
 			or (rules.fidelity == DCSRules.Fidelity.P0 and shorted_nets.has(_cid))
 
 
@@ -841,11 +890,12 @@ func _solve_wiring() -> void:
 		if not is_instance_valid(clip) or clip.terminal == null or not is_instance_valid(clip.terminal):
 			continue
 		clip.apply_drive(g.drive(clip.terminal))
-	# XX claude-wire W8: потребители шины аксессуаров (дом с лампами): дошёл ли провод до клеммы шины
-	for n in get_tree().get_nodes_in_group(&"bus_terminal"):
-		var bt := n as C_BusTerminal
-		if bt != null and is_instance_valid(bt.terminal):
-			bt.apply_bus(g.reach(bt.terminal, PowerTerminal.Kind.ACCESSORY))
+	# XX claude-wire W8, W8b: входы потребителей не от рельсов (шина, сеть, сигнал): путь по проводам до источника своего вида
+	for n in get_tree().get_nodes_in_group(&"power_input"):
+		var inp := n as C_PowerInput
+		if inp != null and is_instance_valid(inp.terminal):
+			inp.apply_trace(g.trace(inp.terminal, inp.kind))
+	_update_supply()
 
 
 func _tracks_in_nets() -> int:

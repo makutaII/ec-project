@@ -14,6 +14,8 @@ enum Role { SRC, SINK, DEV_IN, DEV_OUT }
 const RADIUS := 0.45
 
 var kind: Kind = Kind.TRACK
+## XX claude-wire W8b: уровень на выходе вида SIGNAL (датчик занят, кнопка нажата, геркон замкнут). Читают входы C_SignalTerminal на лету
+var level := false
 var role: Role = Role.SRC
 ## +1 или -1: маркировка клеммы (цвет), на расчёт не влияет: чётность меняет «скрутка» провода
 var polarity := 1

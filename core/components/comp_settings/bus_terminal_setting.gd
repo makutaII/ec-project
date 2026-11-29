@@ -1,14 +1,9 @@
-class_name BusTerminalSetting extends ComponentSettings
+class_name BusTerminalSetting extends PowerInputSetting
 
-# XX claude-wire W8 (новый файл)
-## Клемма шины аксессуаров на потребителе (C_BusTerminal): дом с лампами на шине, позже привод стрелки
-
-## Положение клеммы на объекте, u (локальные координаты)
-@export var offset := Vector3(0.0, 1.0, 0.0)
+# XX claude-wire W8 (новый файл), W8b: настройка стала частным случаем PowerInputSetting
+## Клемма шины аксессуаров на потребителе (C_BusTerminal): дом с лампами на шине, позже привод стрелки.
+## Поля offset, nominal_v, polarity_sensitive, demand, current_a в PowerInputSetting. Паспорт house_01 хранит только offset
 
 
-func create_component(entity: Entity) -> Component:
-	var comp := C_BusTerminal.new()
-	comp.offset = offset
-	entity.add_component(comp)
-	return comp
+func _init() -> void:
+	kind = PowerTerminal.Kind.ACCESSORY

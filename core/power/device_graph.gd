@@ -32,32 +32,59 @@ func has_wire(t: PowerTerminal) -> bool:
 	return _adj.has(t) and not (_adj[t] as Array).is_empty()
 
 
-## XX claude-wire W8: потребитель шины. wired: к клемме подключён провод; reachable: путь по проводам и клеммам устройств (link) дошёл до
-## вывода источника вида kind (шина аксессуаров: Kind.ACCESSORY). Источник другого вида путь не завершает и дальше не проводит
-func reach(start: PowerTerminal, kind: int) -> Dictionary:
-	var res := {"wired": has_wire(start), "reachable": false}
+## XX claude-wire W8b: потребитель не от рельсов (шина аксессуаров, сеть, сигнал). Идёт от клеммы вверх по проводам и связям устройств (link)
+## до выводов источников вида kind. Ответ:
+##   wired: к клемме подключён провод; reachable: дошёл хотя бы до одного источника;
+##   sources: все достигнутые источники [{terminal, flip, drop_v, ohm, via}], у каждого свои потери и полярность пути;
+##   source, flip, drop_v, ohm, via: основной путь (источник с наименьшими потерями);
+## Связь устройства (`link`) может нести: terminal, flip (реверсор, скрутка), via (устройство), drop_v (падение В: диод 0.7, светодиодный драйвер),
+## ohm (сопротивление Ом: резистор). Устройство, которое не проводит (выключатель разомкнут, предохранитель сгорел), просто не отдаёт связь.
+## Источник другого вида путь не завершает и дальше не проводит. Чистая логика: tests/power_trace_test.tscn
+func trace(start: PowerTerminal, kind: int) -> Dictionary:
+	var res := {"wired": has_wire(start), "reachable": false, "sources": [], "source": null, "flip": false, "drop_v": 0.0, "ohm": 0.0, "via": []}
 	if not res.wired:
 		return res
 	var seen: Dictionary = {start: true}
-	var stack: Array = [start]
+	var stack: Array = [[start, false, 0.0, 0.0, []]]
 	while not stack.is_empty():
-		var t: PowerTerminal = stack.pop_back()
+		var cur: Array = stack.pop_back()
+		var t: PowerTerminal = cur[0]
 		var next: Array = []
 		for e in (_adj.get(t, []) as Array):
-			next.append(e[0])
+			next.append([e[0], bool(cur[1]) != bool(e[1]), cur[2], cur[3], cur[4]])
 		for l in t.links():
-			next.append(l["terminal"])
-		for nt in next:
+			var via: Array = cur[4]
+			if l.get("via") != null:
+				via = via + [l["via"]]
+			next.append([l["terminal"], bool(cur[1]) != bool(l.get("flip", false)), float(cur[2]) + float(l.get("drop_v", 0.0)), float(cur[3]) + float(l.get("ohm", 0.0)), via])
+		for n in next:
+			var nt: PowerTerminal = n[0]
 			if nt == null or seen.has(nt):
 				continue
 			seen[nt] = true
 			if nt.role == PowerTerminal.Role.SRC:
 				if nt.kind == kind:
-					res.reachable = true
-					return res
+					(res.sources as Array).append({"terminal": nt, "flip": n[1], "drop_v": n[2], "ohm": n[3], "via": n[4]})
 				continue
-			stack.append(nt)
+			stack.append(n)
+	var best: Dictionary = {}
+	for s in (res.sources as Array):
+		if best.is_empty() or float(s["drop_v"]) + float(s["ohm"]) * 0.02 < float(best["drop_v"]) + float(best["ohm"]) * 0.02:
+			best = s
+	if not best.is_empty():
+		res.reachable = true
+		res.source = best["terminal"]
+		res.flip = best["flip"]
+		res.drop_v = best["drop_v"]
+		res.ohm = best["ohm"]
+		res.via = best["via"]
 	return res
+
+
+## W8: коротко wired и reachable (trace без подробностей)
+func reach(start: PowerTerminal, kind: int) -> Dictionary:
+	var r := trace(start, kind)
+	return {"wired": r["wired"], "reachable": r["reachable"]}
 
 
 ## Ответ для клеммы клипа
