@@ -1168,10 +1168,50 @@ def mesh_datas(scene):
     return out
 
 
-def ensure_uvs(scene):
+def uv_plan(n, rebuild_uv2=False):
+    """Что делать с мешем, у которого n UV-карт: (создать UV1, создать UV2, заново развернуть имеющуюся UV2).
+    Заново разворачивается вторая карта на месте (её данные перезаписываются, карта не удаляется): при сбое старая остаётся"""
+    if n == 0:
+        return True, True, False
+    if n == 1:
+        return False, True, False
+    return False, False, bool(rebuild_uv2)
+
+
+def remove_uv2(scene):
+    """Убирает вторую UV-карту (UV2) у мешей модели; если карт меньше двух, мешу ничего не делает. Возвращает список имён мешей"""
+    out = []
+    seen = set()
+    for o, me in mesh_datas(scene):
+        if me.name in seen or len(me.uv_layers) < 2:
+            continue
+        seen.add(me.name)
+        me.uv_layers.remove(me.uv_layers[1])
+        me.uv_layers.active_index = 0
+        out.append(o.name)
+    return out
+
+
+def add_uv2_weight(objs, value):
+    """Записывает Custom Property uv2_weight (число, по умолчанию 1: множитель плотности UV2 при упаковке) всем переданным объектам.
+    Возвращает, скольким записано"""
+    value = max(UV2_WEIGHT_MIN, min(UV2_WEIGHT_MAX, float(value)))
+    n = 0
+    for o in objs:
+        o["uv2_weight"] = value
+        try:
+            o.id_properties_ui("uv2_weight").update(min=UV2_WEIGHT_MIN, max=UV2_WEIGHT_MAX, soft_min=UV2_WEIGHT_MIN, soft_max=4.0,
+                                                    description="Множитель линейной плотности UV2 при «UV2: общий атлас»")
+        except Exception:
+            pass   # границы в интерфейсе вторичны: старый Blender или нестандартный объект
+        n += 1
+    return n
+
+
+def ensure_uvs(scene, rebuild_uv2=False):
     """Каждому мешу модели доводит число UV-карт до двух: UV1 (Smart UV Project, если карт нет) и UV2 для кисти (Smart UV Project
     с малым полем: острова это связные куски поверхности, а не отдельные грани, как у Lightmap Pack).
-    Существующие карты не трогает. Возвращает (список 'меш: что создано', список ошибок)"""
+    Существующие карты не трогает (кроме UV2 при rebuild_uv2: она разворачивается заново на месте). Возвращает (список 'меш: что создано', список ошибок)"""
     view = bpy.context.view_layer
     prev_sel = [o for o in scene.objects if o.select_get()]
     prev_act = view.objects.active
@@ -1201,22 +1241,29 @@ def ensure_uvs(scene):
     try:
         if view.objects.active is not None and view.objects.active.mode != "OBJECT":
             bpy.ops.object.mode_set(mode="OBJECT")
+        seen = set()
         for o, me in mesh_datas(scene):
             n = len(me.uv_layers)
-            if n >= 2:
+            new1, new2, redo = uv_plan(n, rebuild_uv2)
+            if me.name in seen or not (new1 or new2 or redo):
                 continue
+            seen.add(me.name)
             did = []
             created = []
             try:
-                if n == 0:
+                if new1:
                     first = me.uv_layers.new(name="UV1")
                     created.append(first.name)
                     unwrap(o, first, "smart")
                     did.append("UV1")
-                second = me.uv_layers.new(name="UV2")
-                created.append(second.name)
-                unwrap(o, second, "smart2")
-                did.append("UV2")
+                if new2:
+                    second = me.uv_layers.new(name="UV2")
+                    created.append(second.name)
+                    unwrap(o, second, "smart2")
+                    did.append("UV2")
+                else:
+                    unwrap(o, me.uv_layers[1], "smart2")
+                    did.append("UV2 заново")
                 me.uv_layers.active_index = 0
                 me.uv_layers[0].active_render = True
                 made.append("%s: %s" % (o.name, ", ".join(did)))
@@ -1657,6 +1704,10 @@ class ECSettings(bpy.types.PropertyGroup):
     brush: BoolProperty(name="Нужна кисть (UV2)", description="Отсутствие второй UV-карты считать предупреждением", default=False)
     uv2_res: EnumProperty(name="Слой кисти", description="Разрешение слоя краски, для которого считается поле между островами UV2 и тексель в отчёте",
                           items=[("1024", "1024", ""), ("2048", "2048", "")], default="1024")
+    uv2_rebuild: BoolProperty(name="Пересоздать UV2", description="«Создать UV1/UV2» заново развернёт и уже существующую UV2 (Smart UV Project), "
+                              "общий атлас придётся упаковать снова. Выключено: существующие карты не трогаются", default=False)
+    uv2_weight_value: FloatProperty(name="uv2_weight", description="Значение Custom Property uv2_weight для выделенных объектов: множитель линейной плотности UV2 "
+                                    "(2 вдвое больше текселей на метр, 0.25 вчетверо меньше)", default=0.25, min=0.05, max=8.0, precision=2)
     uv2_margin_px: FloatProperty(name="Поле UV2, px", description="Поле между островами UV2 в пикселях слоя. Много мелких островов (тысячи): 1 и меньше, "
                                  "иначе поля съедают лист и острова становятся крошечными", default=1.0, min=0.0, max=8.0, precision=2)
 
@@ -1789,14 +1840,41 @@ class EC_OT_add_buffers(bpy.types.Operator):
 class EC_OT_make_uvs(bpy.types.Operator):
     bl_idname = "ec.make_uvs"
     bl_label = "Создать UV1/UV2"
-    bl_description = "Кузову и вложенным мешам доводит UV-карты до двух: UV1 (Smart UV Project, если карт нет) и UV2 для кисти (Smart UV Project с малым полем, без перекрытий). Существующие карты не трогает"
+    bl_description = "Кузову и вложенным мешам доводит UV-карты до двух: UV1 (Smart UV Project, если карт нет) и UV2 для кисти (Smart UV Project с малым полем, без перекрытий). Существующие карты не трогает, пока не включено «Пересоздать UV2»"
 
     def execute(self, context):
-        made, problems = ensure_uvs(context.scene)
+        made, problems = ensure_uvs(context.scene, settings(context.scene).uv2_rebuild)
         if problems:
             self.report({"WARNING"}, "Не удалось: %s" % "; ".join(problems))
         else:
             self.report({"INFO"}, "Создано: %s" % ("; ".join(made) if made else "ничего (у всех мешей уже две карты и больше)"))
+        return {"FINISHED"}
+
+
+class EC_OT_remove_uv2(bpy.types.Operator):
+    bl_idname = "ec.remove_uv2"
+    bl_label = "Удалить UV2"
+    bl_description = "Убирает вторую UV-карту (UV2) у всех мешей модели. UV1 не трогает. Потом «Создать UV1/UV2» разворачивает UV2 заново"
+
+    def execute(self, context):
+        done = remove_uv2(context.scene)
+        self.report({"INFO"}, "UV2 удалена у мешей: %d%s" % (len(done), (" (" + ", ".join(done[:6]) + (", ..." if len(done) > 6 else "") + ")") if done else ""))
+        return {"FINISHED"}
+
+
+class EC_OT_add_uv2_weight(bpy.types.Operator):
+    bl_idname = "ec.add_uv2_weight"
+    bl_label = "Добавить свойство"
+    bl_description = "Записывает Custom Property uv2_weight (значение из поля слева) всем выделенным объектам. Вес учитывается в «UV2: общий атлас»"
+
+    def execute(self, context):
+        objs = list(context.selected_objects)
+        if not objs:
+            self.report({"WARNING"}, "Ничего не выделено")
+            return {"CANCELLED"}
+        v = settings(context.scene).uv2_weight_value
+        n = add_uv2_weight(objs, v)
+        self.report({"INFO"}, "uv2_weight = %.2f записано объектам: %d" % (v, n))
         return {"FINISHED"}
 
 
@@ -2197,6 +2275,12 @@ class EC_PT_panel(bpy.types.Panel):
         row = box.row(align=True)
         row.operator("ec.make_uvs", icon="UV")
         row.operator("ec.trim_uvs", icon="TRASH")
+        row = box.row(align=True)
+        row.prop(s, "uv2_rebuild")
+        row.operator("ec.remove_uv2", icon="X")
+        row = box.row(align=True)
+        row.prop(s, "uv2_weight_value", text="")
+        row.operator("ec.add_uv2_weight", icon="ADD")
         box.operator("ec.pack_uv2", icon="UV")
         row = box.row(align=True)
         row.prop(s, "uv2_res", text="")
@@ -2269,7 +2353,7 @@ class EC_PT_panel(bpy.types.Panel):
 
 
 CLASSES = (ECSettings, EC_OT_check, EC_OT_show_report, EC_OT_copy_report, EC_OT_open_report, EC_OT_set_role, EC_OT_clear_role, EC_OT_add_buffers,
-           EC_OT_prepare, EC_OT_static_body, EC_OT_clean_copy, EC_OT_parent_body, EC_OT_make_unit, EC_OT_linear_keys, EC_OT_bake_cycle, EC_OT_make_uvs, EC_OT_pack_uv2, EC_OT_uv2_report, EC_OT_trim_uvs, EC_OT_refs, EC_OT_mech_key, EC_OT_mech_id_from_action, EC_OT_export, EC_PT_panel)
+           EC_OT_prepare, EC_OT_static_body, EC_OT_clean_copy, EC_OT_parent_body, EC_OT_make_unit, EC_OT_linear_keys, EC_OT_bake_cycle, EC_OT_make_uvs, EC_OT_remove_uv2, EC_OT_add_uv2_weight, EC_OT_pack_uv2, EC_OT_uv2_report, EC_OT_trim_uvs, EC_OT_refs, EC_OT_mech_key, EC_OT_mech_id_from_action, EC_OT_export, EC_PT_panel)
 
 
 def register():

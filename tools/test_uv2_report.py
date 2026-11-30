@@ -99,10 +99,18 @@ class Layer:
         self.data = data
 
 
+class Layers(list):
+    active_index = 5
+
+    def remove(self, item):
+        super().remove(item)
+
+
 class Mesh:
-    def __init__(self, loops, polys):
-        self.uv_layers = [Layer([]), Layer(loops)]
+    def __init__(self, loops, polys, name="m"):
+        self.uv_layers = Layers([Layer([]), Layer(loops)])
         self.polygons = polys
+        self.name = name
 
 
 class Obj:
@@ -112,6 +120,9 @@ class Obj:
 
     def get(self, k, d=None):
         return self.props.get(k, d)
+
+    def __setitem__(self, k, v):
+        self.props[k] = v
 
 
 if loaded:
@@ -135,6 +146,22 @@ if loaded:
           and abs(big.uv_layers[1].data[2].uv.x - 0.5) < 1e-9, (done, ux))
     cx = sum(ux) / 4
     check("apply_uv2_weights: центр меша на месте (0.65)", abs(cx - 0.65) < 1e-9, cx)
+
+if loaded:
+    check("uv_plan: нет карт, одна карта, две карты без и с пересозданием", mod.uv_plan(0) == (True, True, False) and mod.uv_plan(1) == (False, True, False)
+          and mod.uv_plan(2) == (False, False, False) and mod.uv_plan(2, True) == (False, False, True) and mod.uv_plan(3, True) == (False, False, True))
+    a, b = Obj("a"), Obj("b", {"uv2_weight": 1.0})
+    n = mod.add_uv2_weight([a, b], 0.25)
+    check("add_uv2_weight: свойство записано всем переданным (%d)" % n, n == 2 and a.props["uv2_weight"] == 0.25 and b.props["uv2_weight"] == 0.25)
+    mod.add_uv2_weight([a], 99)
+    check("add_uv2_weight: значение зажато в пределы", a.props["uv2_weight"] == mod.UV2_WEIGHT_MAX)
+    m1 = Mesh([Loop(0, 0)], [], "m1")
+    m2 = Mesh([Loop(0, 0)], [], "m2")
+    m2.uv_layers.pop(1)     # у второго меша одна карта
+    mod.mesh_datas = lambda scene: [(Obj("o1"), m1), (Obj("o2"), m2), (Obj("o1b"), m1)]
+    gone = mod.remove_uv2(None)
+    check("remove_uv2: у меша с двумя картами убрана вторая, у меша с одной ничего, общий меш один раз", gone == ["o1"] and len(m1.uv_layers) == 1 and len(m2.uv_layers) == 1
+          and m1.uv_layers.active_index == 0, (gone, len(m1.uv_layers)))
 
 if fails:
     print("\nFAIL: %d" % len(fails))
