@@ -27,6 +27,12 @@ static func loads(speed: float, kappa: Vector3, up: Vector3, right: Vector3, g_e
 	return Vector2(f.dot(up) / g, f.dot(right) / g)
 
 
+## Нагрузка (n, l) вышла за пределы вагона: отрыв (n ниже n_min) или вылет через борт (|l| выше l_max). Те же условия,
+## по которым C_RideCar сводит вагон (RideProfile.airtime_min_load, side_load_max); по ним же FlexZones красит зону «перегрузка»
+static func exceeds(ld: Vector2, n_min: float, l_max: float) -> bool:
+	return ld.x < n_min or absf(ld.y) > l_max
+
+
 ## Запекание профиля трака по длине в локальных координатах кривой: кривизна, «верх», «право» (с креном).
 ## Словарь: kappa, up, right (PackedVector3Array), length, count
 static func bake(curve: Curve3D) -> Dictionary:

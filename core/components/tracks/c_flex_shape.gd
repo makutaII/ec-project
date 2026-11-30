@@ -416,6 +416,8 @@ func _update_label() -> void:
 	var roll_b := end_roll if snapped_end else start_roll + roll_twist   # XX claude-coaster C8.2
 	if start_roll != 0.0 or roll_b != 0.0:
 		txt += "  · крен %+.0f° → %+.0f°" % [start_roll, roll_b]
+	if _overload_len > 0.05:   # XX claude-coaster C8.4
+		txt += "  · перегрузка %.0f ю при v %.0f" % [_overload_len, Coaster.profile().zone_check_speed]
 	if relaxed:
 		txt += "  [лимиты выкл, L]"
 	_label.text = txt
@@ -595,10 +597,18 @@ func _zones_refresh(force := false) -> void:
 	var full := entity.has_comp(C_Ghost) or stretching or editing or entity.has_comp(C_Selected)
 	var fv := get_comp(C_FlexVisual) as C_FlexVisual
 	var rail_x: float = fv.style.rail_x if fv and fv.style else 0.875
-	var mesh := FlexZones.build_mesh(path, zl.r_min, zl.max_grade, full, rail_x * Global.flash_width)
+	# XX claude-coaster C8.4: у flex горок (путь с ride_load_at) добавляется зона «перегрузка» по RideDynamics на расчётной скорости
+	var load_check := {}
+	if path.has_method("ride_load_at"):
+		var prof := Coaster.profile()
+		load_check = {"speed": prof.zone_check_speed, "g_eff": RailPhysics.G_ROLL * prof.grade_k,
+				"n_min": prof.airtime_min_load, "l_max": prof.side_load_max}
+	var stats := {"overload_len": 0.0}
+	var mesh := FlexZones.build_mesh(path, zl.r_min, zl.max_grade, full, rail_x * Global.flash_width, load_check, stats)
 	if mesh == null:
 		_zones_hide()
 		return
+	_set_overload(float(stats.overload_len))
 	if _zones_mi == null:
 		_zones_mi = MeshInstance3D.new()
 		_zones_mi.name = "FlexZones"
@@ -613,6 +623,18 @@ func _zones_refresh(force := false) -> void:
 func _zones_hide() -> void:
 	if _zones_mi:
 		_zones_mi.visible = false
+	_set_overload(0.0)   # XX claude-coaster C8.4
+
+
+## XX claude-coaster C8.4: длина участка в зоне «перегрузка» (ю) для метки; при изменении метка обновляется
+var _overload_len := 0.0
+
+
+func _set_overload(v: float) -> void:
+	if is_equal_approx(v, _overload_len):
+		return
+	_overload_len = v
+	_update_label()
 
 
 # ==========================================

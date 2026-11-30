@@ -22,6 +22,9 @@ class_name RideProfile extends Resource
 @export var derail_hold_time: float = 0.1
 ## Ниже этой скорости (ю/с) нагрузки не проверяются
 @export var load_check_min_speed: float = 0.5
+## Расчётная скорость (ю/с) для зоны «перегрузка» в подсветке flex (FlexZones, C8.4): участки, где на этой скорости нагрузка
+## выходит за airtime_min_load или side_load_max, красятся пурпурным. Подсказка игроку при построении, постановку не блокирует
+@export var zone_check_speed: float = 12.0
 
 @export_category("Остановка и столкновение")
 ## Вагон, который уже ехал, считается остановившимся, если скорость ниже этой (ю/с) держится stall_time секунд
