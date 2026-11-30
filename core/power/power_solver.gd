@@ -33,7 +33,7 @@ static func voltage_of(source: PowerSource, out: PowerOutput, mains: PowerSupply
 		return 0.0
 	if not source.enabled or source.estop or out.tripped:
 		return 0.0
-	if supply_required and source.needs_supply() and (mains == null or not mains.on or not source.supplied):
+	if supply_required and source.needs_supply() and (mains == null or not mains.on):
 		return 0.0
 	return clampf(float(out.command), -out.v_max, out.v_max)
 

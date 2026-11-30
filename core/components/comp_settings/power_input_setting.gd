@@ -1,14 +1,14 @@
 class_name PowerInputSetting extends ComponentSettings
 
 # XX claude-wire W8b (новый файл)
-## Входная клемма потребителя в паспорте объекта (C_PowerInput): шина аксессуаров, питающая сеть или управляющий сигнал.
+## Входная клемма потребителя в паспорте объекта (C_PowerInput): шина аксессуаров или управляющий сигнал.
 ## Профиль потребителя описывает, как объект реагирует на напряжение и полярность (подробно: C_PowerInput).
 
-## Вид клеммы: ACCESSORY шина 12 В, SUPPLY сеть, SIGNAL управление
+## Вид клеммы: ACCESSORY шина 12 В, SIGNAL управление (SUPPLY не поддерживается: сеть виртуальная)
 @export var kind: PowerTerminal.Kind = PowerTerminal.Kind.ACCESSORY
 ## Положение клеммы на объекте, u (локальные координаты)
 @export var offset := Vector3(0.0, 1.0, 0.0)
-## Рабочее напряжение, В. -1: по умолчанию вида (шина 12, сеть 230, сигнал 0)
+## Рабочее напряжение, В. -1: по умолчанию вида (шина 12, сигнал 0)
 @export var nominal_v := -1.0
 ## Полярность важна (светодиод, мотор)
 @export var polarity_sensitive := false
@@ -21,8 +21,6 @@ class_name PowerInputSetting extends ComponentSettings
 func create_component(entity: Entity) -> Component:
 	var comp: C_PowerInput
 	match kind:
-		PowerTerminal.Kind.SUPPLY:
-			comp = C_SupplyTerminal.new()
 		PowerTerminal.Kind.SIGNAL:
 			comp = C_SignalTerminal.new()
 		_:

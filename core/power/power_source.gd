@@ -12,9 +12,6 @@ var outputs: Array[PowerOutput] = []
 var enabled := true
 ## Аварийный стоп рукой: все выводы источника без напряжения, команды сохраняются (Q8)
 var estop := false
-## XX claude-wire W8b: питающая сеть дошла до пульта (провод до C_SupplyTerminal при правилах wiring_required и supply_required). По умолчанию да.
-## Не пишется в сейв, считает PGM._update_supply (правила PGM.wiring_required и supply_required)
-var supplied := true
 ## Вывод, выбранный на панели: -1 все, 0 никакой, иначе метка (ContourSlider)
 var selected := -1
 ## Кто сейчас управляет: панель или сущность. null: свободен (стол без панели, смена дизайна). Не пишется в сейв

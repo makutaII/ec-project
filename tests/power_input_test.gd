@@ -3,8 +3,8 @@ extends Node
 # XX claude-wire W8b (новый файл)
 ## ATTN_23 W8b: входы потребителей (C_PowerInput) и питающая сеть пульта. Запуск: открыть tests/power_input_test.tscn и нажать F6.
 ## Результат в Output: во всех строках OK, в конце ИТОГ: OK.
-## Проверяет: напряжения PGM.terminal_volts, вход по виду (C_BusTerminal, C_SupplyTerminal, C_SignalTerminal, PowerInputSetting), потери на резисторе и диоде,
-## полярность, состояния входа, сигнал по ИЛИ на лету, питающую сеть пульта (PGM._update_supply, PowerSolver.voltage_of с PowerSource.supplied).
+## Проверяет: напряжения PGM.terminal_volts, вход по виду (C_BusTerminal, C_SignalTerminal, PowerInputSetting), потери на резисторе и диоде,
+## полярность, состояния входа, сигнал по ИЛИ на лету, виртуальную сеть (пульт питается от PGM.mains без проводов, как раньше).
 
 var _bad := 0
 var _saved := {}
@@ -88,18 +88,16 @@ func _ready() -> void:
 
 	print("== 1. Напряжения источников")
 	var bus_src := _term(PowerTerminal.Role.SRC, PowerTerminal.Kind.ACCESSORY)
-	var mains_src := _term(PowerTerminal.Role.SRC, PowerTerminal.Kind.SUPPLY)
 	var sig_a := _term(PowerTerminal.Role.SRC, PowerTerminal.Kind.SIGNAL)
 	var sig_b := _term(PowerTerminal.Role.SRC, PowerTerminal.Kind.SIGNAL)
 	check("шина 12 В при включённой шине и сети", is_equal_approx(PGM.terminal_volts(bus_src), 12.0), str(PGM.terminal_volts(bus_src)))
-	check("сеть 230 В, пока она включена", is_equal_approx(PGM.terminal_volts(mains_src), PGM.MAINS_VOLTS))
 	var v_off := PGM.terminal_volts(sig_a)
 	sig_a.level = true
 	var v_on := PGM.terminal_volts(sig_a)
 	sig_a.level = false
 	check("сигнал 0 без уровня и 5 В с уровнем", v_off == 0.0 and is_equal_approx(v_on, PGM.SIGNAL_VOLTS))
 	PGM.mains.on = false
-	check("сеть выключена: сеть 0, шина при supply_required тоже 0", PGM.terminal_volts(mains_src) == 0.0 and PGM.terminal_volts(bus_src) == 0.0)
+	check("сеть выключена: шина при supply_required тоже 0", PGM.terminal_volts(bus_src) == 0.0)
 	PGM.mains.on = true
 	PGM.bus.enabled = false
 	check("шина выключена: 0", PGM.terminal_volts(bus_src) == 0.0)
@@ -107,20 +105,18 @@ func _ready() -> void:
 
 	print("== 2. Вход по виду и профиль")
 	var e_bus := _entity(_setting(PowerTerminal.Kind.ACCESSORY), Vector3(10, 0, 0))
-	var e_sup := _entity(_setting(PowerTerminal.Kind.SUPPLY), Vector3(20, 0, 0))
 	var e_sig := _entity(_setting(PowerTerminal.Kind.SIGNAL), Vector3(30, 0, 0))
 	await get_tree().physics_frame
 	var ib := e_bus.get_comp(C_BusTerminal) as C_BusTerminal
-	var isup := e_sup.get_comp(C_SupplyTerminal) as C_SupplyTerminal
 	var isig := e_sig.get_comp(C_SignalTerminal) as C_SignalTerminal
-	check("настройка создаёт нужный компонент по виду", ib != null and isup != null and isig != null)
-	check("вид клемм и ключи: bus, supply, signal", ib.terminal.kind == PowerTerminal.Kind.ACCESSORY and ib.terminal.key == &"bus" and isup.terminal.kind == PowerTerminal.Kind.SUPPLY \
-			and isup.terminal.key == &"supply" and isig.terminal.kind == PowerTerminal.Kind.SIGNAL and isig.terminal.key == &"signal")
-	check("номинал по умолчанию: шина 12, сеть 230, сигнал 0", is_equal_approx(ib.nominal_v, 12.0) and is_equal_approx(isup.nominal_v, PGM.MAINS_VOLTS) and isig.nominal_v == 0.0)
+	check("настройка создаёт нужный компонент по виду", ib != null and isig != null)
+	check("вид клемм и ключи: bus, signal", ib.terminal.kind == PowerTerminal.Kind.ACCESSORY and ib.terminal.key == &"bus" \
+			and isig.terminal.kind == PowerTerminal.Kind.SIGNAL and isig.terminal.key == &"signal")
+	check("номинал по умолчанию: шина 12, сигнал 0", is_equal_approx(ib.nominal_v, 12.0) and isig.nominal_v == 0.0)
 	check("профиль сигнала: логика", isig.demand == C_PowerInput.Demand.LOGIC)
-	check("в группе power_input все три, в bus_terminal только шина", ib.is_in_group(&"power_input") and isup.is_in_group(&"power_input") and isig.is_in_group(&"power_input") \
-			and ib.is_in_group(&"bus_terminal") and not isup.is_in_group(&"bus_terminal"))
-	check("PGM.input_for находит вход по виду", PGM.input_for(e_bus, C_BusTerminal) == ib and PGM.input_for(e_bus, C_SupplyTerminal) == null and PGM.input_for(null, C_BusTerminal) == null)
+	check("в группе power_input оба, в bus_terminal только шина", ib.is_in_group(&"power_input") and isig.is_in_group(&"power_input") \
+			and ib.is_in_group(&"bus_terminal") and not isig.is_in_group(&"bus_terminal"))
+	check("PGM.input_for находит вход по виду", PGM.input_for(e_bus, C_BusTerminal) == ib and PGM.input_for(e_bus, C_SignalTerminal) == null and PGM.input_for(null, C_BusTerminal) == null)
 
 	print("== 3. Шина: потери и полярность")
 	_wire_input(ib, bus_src)
@@ -172,33 +168,16 @@ func _ready() -> void:
 	sig_a.level = false
 	check("оба сняты: сигнала нет", not isig.signal_level())
 
-	print("== 5. Питающая сеть пульта")
-	PGM.wiring_required = true
+	print("== 5. Сеть виртуальная")
 	var psrc := PowerSource.new()
 	var out := PowerOutput.new()
 	out.label = 9001
 	out.command = 50
 	psrc.outputs.append(out)
-	psrc.owner = isup   # вход сети сам Component: владелец-источник даёт сущность
-	PGM.sources.append(psrc)
-	PGM._update_supply()
-	check("с правилами и клеммой, провода нет: пульт не запитан", not psrc.supplied)
-	check("решатель: напряжение вывода 0 без питания по проводу", PowerSolver.voltage_of(psrc, out, PGM.mains) == 0.0)
-	_wire_input(isup, mains_src)
-	PGM._update_supply()
-	check("провод до сети: пульт запитан", psrc.supplied and PowerSolver.voltage_of(psrc, out, PGM.mains) > 0.0)
+	check("сеть включена: вывод пульта без проводов даёт напряжение", PowerSolver.voltage_of(psrc, out, PGM.mains) > 0.0)
 	PGM.mains.on = false
-	PGM._update_supply()
-	check("сеть выключена: пульт без питания", not psrc.supplied and PowerSolver.voltage_of(psrc, out, PGM.mains) == 0.0)
+	check("сеть выключена: вывод мёртв", PowerSolver.voltage_of(psrc, out, PGM.mains) == 0.0)
 	PGM.mains.on = true
-	PGM.wiring_required = false
-	PGM._update_supply()
-	check("правило проводки выключено: пульт питается виртуально", psrc.supplied)
-	PGM.wiring_required = true
-	psrc.owner = null
-	PGM._update_supply()
-	check("пульт без клеммы сети питается виртуально", psrc.supplied)
-	PGM.sources.erase(psrc)
 
 	PGM.bus.enabled = _saved["bus_enabled"]
 	PGM.bus.tripped = _saved["bus_tripped"]

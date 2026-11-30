@@ -141,7 +141,7 @@ func _ready() -> void:
 	var src := box.get_comp(C_BusSource) as C_BusSource
 	check("три клеммы шины: SRC, ACCESSORY", src != null and src.term(&"t1") != null and src.term(&"t3") != null and src.term(&"t4") == null \
 			and src.term(&"t2").role == PowerTerminal.Role.SRC and src.term(&"t2").kind == PowerTerminal.Kind.ACCESSORY)
-	check("заголовок и состояние", src.title() == "Шина 12 В" and src.state_text() != "" and src.positions() == 0)
+	check("заголовок и состояние", src.title() == "Пульт шины 12 В" and src.state_text() != "" and src.positions() == 0)
 	var c1 := _consumer(Vector3(110, 0, 20))
 	var c2 := _consumer(Vector3(90, 0, -20))
 	await get_tree().physics_frame

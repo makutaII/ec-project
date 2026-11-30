@@ -133,52 +133,33 @@ func bus_powered() -> bool:
 	return bus.powered(mains, rules.supply_required)
 
 
-## XX claude-wire W8b: напряжения источников и входов. Шина 12 В (из AccessoryBus), сеть 230 В (PowerSupply.on), сигнал 5 В при уровне
-const MAINS_VOLTS := 230.0
+## XX claude-wire W8b: напряжения источников и входов. Шина 12 В (из AccessoryBus), сигнал 5 В при уровне. Сеть 230 В виртуальная (PGM.mains), проводов к ней нет
 const SIGNAL_VOLTS := 5.0
 
 
-## Напряжение, которое отдаёт вывод-источник t (PowerTerminal SRC вида ACCESSORY, SUPPLY или SIGNAL), В. 0: источник не отдаёт
+## Напряжение, которое отдаёт вывод-источник t (PowerTerminal SRC вида ACCESSORY или SIGNAL), В. 0: источник не отдаёт
 func terminal_volts(t: PowerTerminal) -> float:
 	if t == null:
 		return 0.0
 	match t.kind:
 		PowerTerminal.Kind.ACCESSORY:
 			return bus.voltage(mains, rules.supply_required)
-		PowerTerminal.Kind.SUPPLY:
-			return MAINS_VOLTS if mains.on else 0.0
 		PowerTerminal.Kind.SIGNAL:
 			return SIGNAL_VOLTS if t.level else 0.0
 	return 0.0
 
 
-## Общее напряжение вида без конкретного источника (для входов без трассы): шина, сеть, сигнал (0)
+## Общее напряжение вида без конкретного источника (для входов без трассы): шина, сигнал (0)
 func kind_volts(kind: int) -> float:
 	match kind:
 		PowerTerminal.Kind.ACCESSORY:
 			return bus.voltage(mains, rules.supply_required)
-		PowerTerminal.Kind.SUPPLY:
-			return MAINS_VOLTS if mains.on else 0.0
 	return 0.0
 
 
-## Вход потребителя нужного вида на объекте (C_BusTerminal, C_SupplyTerminal, C_SignalTerminal). null: нет
+## Вход потребителя нужного вида на объекте (C_BusTerminal, C_SignalTerminal). null: нет
 func input_for(e: Entity, script: Script) -> C_PowerInput:
 	return e.get_comp(script) as C_PowerInput if e != null else null
-
-
-## Дошла ли питающая сеть до пульта: при правилах wiring_required и supply_required нужен провод до C_SupplyTerminal пульта (и
-## сеть включена). Пульт без такой клеммы питается от сети виртуально. Зовётся каждый шаг решателя и при пересчёте проводки
-func _update_supply() -> void:
-	for s in sources:
-		s.supplied = true
-		if not (wiring_required and rules.supply_required and s.needs_supply()):
-			continue
-		var comp := s.owner as Component
-		var ent: Entity = comp.entity if is_instance_valid(comp) else null
-		var st := input_for(ent, C_SupplyTerminal)
-		if st != null:
-			s.supplied = st.powered()
 
 
 ## XX claude-wire W8: запитан ли потребитель шины. Без правила физической проводки или без клеммы шины на объекте шина питает его виртуально,
@@ -246,7 +227,6 @@ func _root_net(root: Variant) -> int:
 func _step_solver(dt: float) -> void:
 	if sources.is_empty():
 		return
-	_update_supply()   # XX claude-wire W8b
 	var events := _solver.step(sources, ports, mains, dt, load_for_lights)
 	for ev in events:
 		var out := get_output(int(ev.label))
@@ -433,7 +413,7 @@ func is_output_stopped(_cid: int) -> bool:
 		return false
 	var s: PowerSource = _label_index[_cid][0]
 	var o: PowerOutput = _label_index[_cid][1]
-	return s.estop or not s.enabled or o.tripped or (rules.supply_required and s.needs_supply() and (not mains.on or not s.supplied)) \
+	return s.estop or not s.enabled or o.tripped or (rules.supply_required and s.needs_supply() and not mains.on) \
 			or (rules.fidelity == DCSRules.Fidelity.P0 and shorted_nets.has(_cid))
 
 
@@ -895,7 +875,6 @@ func _solve_wiring() -> void:
 		var inp := n as C_PowerInput
 		if inp != null and is_instance_valid(inp.terminal):
 			inp.apply_trace(g.trace(inp.terminal, inp.kind))
-	_update_supply()
 
 
 func _tracks_in_nets() -> int:

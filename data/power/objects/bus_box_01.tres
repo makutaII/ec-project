@@ -27,8 +27,8 @@ script = ExtResource("8_dr")
 [resource]
 script = ExtResource("2_es")
 key = &"dc_controller.switch.bus_box_01"
-name = "Шина 12 В"
-description = "Шина аксессуаров: клеммы для проводов к домам, лампам, приводам"
+name = "Пульт шины 12 В"
+description = "Пульт аксессуаров: выключатель и индикатор шины 12 В, нагрузка и защита, три клеммы для проводов к домам, фонарям, приводам"
 category = &"dc_controller"
 tag = &"switch"
 icon = ExtResource("6_ic")
