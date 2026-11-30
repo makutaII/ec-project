@@ -1,48 +1,55 @@
-[gd_resource type="Resource" script_class="EntitySetting" format=3 uid="uid://rlf2ixbprmsx"]
+[gd_resource type="Resource" script_class="EntitySetting" format=3]
 
-[ext_resource type="Script" uid="uid://m4g5jbfwmaa0" path="res://core/component_setting.gd" id="1_aodhn"]
-[ext_resource type="Script" uid="uid://7vuxuiiysiji" path="res://setting/bogie_config.gd" id="2_7m61j"]
-[ext_resource type="Script" uid="uid://cteud8ws67l53" path="res://setting/glow_rect.gd" id="4_cobj4"]
-[ext_resource type="Script" uid="uid://daeylhso0elsx" path="res://setting/light_config.gd" id="6_g04a0"]
-[ext_resource type="Script" uid="uid://gv2lrhu17dtf" path="res://setting/mechanism_config.gd" id="8_70t6v"]
-[ext_resource type="Script" uid="uid://dssggpx8q8unl" path="res://setting/unit_tuning.gd" id="8_ewp7k"]
-[ext_resource type="PackedScene" uid="uid://f08rax813uk5" path="res://data/models/loco_blue_baby/loco_blue_baby.tscn" id="9_aodhn"]
-[ext_resource type="Script" uid="uid://bicjny5dv1h3s" path="res://setting/wagon_config.gd" id="10_ua0d2"]
-[ext_resource type="Script" uid="uid://bwaluvayi2o8k" path="res://setting/suspension_config.gd" id="11_ryaq6"]
-[ext_resource type="Script" uid="uid://mpakwrr6lum8" path="res://core/components/comp_settings/identity_setting.gd" id="12_5mbgj"]
-[ext_resource type="Script" uid="uid://b830vi2lx3hl5" path="res://core/components/comp_settings/trainvisual_setting.gd" id="13_ahkk7"]
-[ext_resource type="Script" uid="uid://bkdny7eq5jthn" path="res://core/components/comp_settings/traindraggable_setting.gd" id="14_oe360"]
-[ext_resource type="Script" uid="uid://cuumo0qj7r7gb" path="res://core/components/comp_settings/hoverable_setting.gd" id="15_gqvj2"]
-[ext_resource type="Script" uid="uid://deljgsmo4bpow" path="res://core/components/comp_settings/selectable_setting.gd" id="16_xx6g1"]
-[ext_resource type="Script" uid="uid://chprgtlxn3aub" path="res://core/components/comp_settings/blockable_setting.gd" id="17_stbws"]
-[ext_resource type="Script" uid="uid://bhvk4o3qrvslv" path="res://core/components/comp_settings/chassis_setting.gd" id="18_psfn6"]
-[ext_resource type="Script" uid="uid://cpuhrycuvnuar" path="res://core/components/comp_settings/kinematics_setting.gd" id="19_sdtph"]
-[ext_resource type="Script" uid="uid://b5kx0oyxhiaux" path="res://core/components/comp_settings/bogie_setting.gd" id="20_1iicp"]
-[ext_resource type="Script" uid="uid://x3e5f07xbe1r" path="res://core/components/comp_settings/engine_setting.gd" id="21_7tsme"]
-[ext_resource type="Script" uid="uid://d4advxi3tkwvc" path="res://core/components/comp_settings/camera_target_setting.gd" id="22_ctvdq"]
-[ext_resource type="Script" uid="uid://mqrnwkjfweqr" path="res://core/components/comp_settings/coupler_setting.gd" id="23_rd4mu"]
-[ext_resource type="Script" uid="uid://brbladjp7pfki" path="res://core/components/comp_settings/mechanisms_setting.gd" id="24_4b6le"]
-[ext_resource type="Script" uid="uid://0kotdjt5iv43" path="res://core/components/comp_settings/sound_setting.gd" id="25_2m6ix"]
-[ext_resource type="Texture2D" uid="uid://ccglkaaxdcb5b" path="res://ui/icons/transport/steam-locomotive.svg" id="26_ek0p6"]
-[ext_resource type="Script" uid="uid://do5hjkm3r2pdg" path="res://core/entity_setting.gd" id="27_8tvvt"]
+[ext_resource type="Script" path="res://core/component_setting.gd" id="1_aodhn"]
+[ext_resource type="Script" path="res://setting/bogie_config.gd" id="2_7m61j"]
+[ext_resource type="Script" path="res://setting/glow_rect.gd" id="4_cobj4"]
+[ext_resource type="Script" path="res://setting/light_config.gd" id="6_g04a0"]
+[ext_resource type="Script" path="res://setting/mechanism_config.gd" id="8_70t6v"]
+[ext_resource type="Script" path="res://setting/spark_tuning.gd" id="8_df26q"]
+[ext_resource type="Script" path="res://setting/unit_tuning.gd" id="8_ewp7k"]
+[ext_resource type="PackedScene" path="res://data/models/loco_blue_baby/loco_blue_baby.tscn" id="9_aodhn"]
+[ext_resource type="Script" path="res://setting/wagon_config.gd" id="10_ua0d2"]
+[ext_resource type="Script" path="res://setting/suspension_config.gd" id="11_ryaq6"]
+[ext_resource type="Script" path="res://core/components/comp_settings/identity_setting.gd" id="12_5mbgj"]
+[ext_resource type="Script" path="res://core/components/comp_settings/trainvisual_setting.gd" id="13_ahkk7"]
+[ext_resource type="Script" path="res://core/components/comp_settings/traindraggable_setting.gd" id="14_oe360"]
+[ext_resource type="Script" path="res://core/components/comp_settings/hoverable_setting.gd" id="15_gqvj2"]
+[ext_resource type="Script" path="res://core/components/comp_settings/selectable_setting.gd" id="16_xx6g1"]
+[ext_resource type="Script" path="res://core/components/comp_settings/blockable_setting.gd" id="17_stbws"]
+[ext_resource type="Script" path="res://core/components/comp_settings/chassis_setting.gd" id="18_psfn6"]
+[ext_resource type="Script" path="res://core/components/comp_settings/kinematics_setting.gd" id="19_sdtph"]
+[ext_resource type="Script" path="res://core/components/comp_settings/bogie_setting.gd" id="20_1iicp"]
+[ext_resource type="Script" path="res://core/components/comp_settings/engine_setting.gd" id="21_7tsme"]
+[ext_resource type="Script" path="res://core/components/comp_settings/camera_target_setting.gd" id="22_ctvdq"]
+[ext_resource type="Script" path="res://core/components/comp_settings/coupler_setting.gd" id="23_rd4mu"]
+[ext_resource type="Script" path="res://core/components/comp_settings/mechanisms_setting.gd" id="24_4b6le"]
+[ext_resource type="Script" path="res://core/components/comp_settings/sound_setting.gd" id="25_2m6ix"]
+[ext_resource type="Texture2D" path="res://ui/icons/transport/steam-locomotive.svg" id="26_ek0p6"]
+[ext_resource type="Script" path="res://core/entity_setting.gd" id="27_8tvvt"]
 
 [sub_resource type="Resource" id="Resource_yxvd4"]
 script = ExtResource("6_g04a0")
 id = &"cab_light_l"
+night_times = PackedStringArray("evening", "night")
 anchor_role = &"cab_light_L"
+anchor_aliases = PackedStringArray()
 metadata/_custom_type_script = "uid://daeylhso0elsx"
 
 [sub_resource type="Resource" id="Resource_cobj4"]
 script = ExtResource("6_g04a0")
 id = &"cab_light_r"
+night_times = PackedStringArray("evening", "night")
 anchor_role = &"cab_light_r"
+anchor_aliases = PackedStringArray()
 metadata/_custom_type_script = "uid://daeylhso0elsx"
 
 [sub_resource type="Resource" id="Resource_df26q"]
 script = ExtResource("6_g04a0")
 id = &"cab_light"
 kind = 1
+night_times = PackedStringArray("evening", "night")
 anchor_role = &"cab_light"
+anchor_aliases = PackedStringArray()
 metadata/_custom_type_script = "uid://daeylhso0elsx"
 
 [sub_resource type="Resource" id="Resource_ljdfc"]
@@ -51,7 +58,16 @@ id = &"drive"
 source = 1
 actuator = 6
 part_role = &""
+part_aliases = PackedStringArray()
 metadata/_custom_type_script = "uid://gv2lrhu17dtf"
+
+[sub_resource type="Resource" id="Resource_aodhn"]
+script = ExtResource("8_df26q")
+lifetime = 0.1
+size = 0.03
+speed_max = 24.0
+height = 0.1
+spread_deg = 5.0
 
 [sub_resource type="Resource" id="Resource_0p1ic"]
 script = ExtResource("11_ryaq6")
@@ -72,6 +88,7 @@ has_engine = true
 max_theoretical_speed = 50.0
 scene = ExtResource("9_aodhn")
 unit_tuning = Array[ExtResource("8_ewp7k")]([SubResource("Resource_mybpe")])
+spark_tuning = SubResource("Resource_aodhn")
 coupler_offset = 8.04
 coupler_travel = 0.05
 coupler_strength = 120.0
