@@ -26,7 +26,7 @@ var use_model_rig := true
 ## Допуски узлов тележек из модели (WagonConfig.unit_tuning): по номеру из роли unit_<n>
 var unit_tuning: Array[UnitTuning] = []
 
-var wheel_nodes: Array[Dictionary] = [] # все колеса {'wheel_node', 'radius', 'bogie': номер тележки, 'sign': +1/-1 по Z, 'axle': номер оси в узле, 'meshes': меши колеса (под шейдер), 'role': роль колеса из модели}
+var wheel_nodes: Array[Dictionary] = [] # все колеса {'wheel_node', 'radius', 'bogie': номер тележки, 'sign': +1/-1 по Z, 'axle': номер оси в узле, 'meshes': меши колеса (под шейдер), 'role': роль колеса из модели, 'driven': признак ведущего из модели (1, 0 или -1: не задан)}
 ## Коллизии тележек по номеру тележки в паспорте (нужны для правки раскладки в DebugPanel)
 var bogie_collisions: Array[CollisionShape3D] = []
 
@@ -125,7 +125,7 @@ func _build_bogies_from_rig() -> void:
 		for axle_i in u.wheels.size():
 			var w: ModelRig.Wheel = u.wheels[axle_i]
 			wheel_nodes.append({'wheel_node': w.node, 'radius': w.radius, 'bogie': i, 'sign': 1.0 if axle_i == 0 else -1.0,
-					'axle': axle_i, 'meshes': w.meshes, 'role': w.role})
+					'axle': axle_i, 'meshes': w.meshes, 'role': w.role, 'driven': w.driven})
 		_add_bogie_collision(cfg, node)
 		instance.add_child(node)
 		bogie_nodes.append(node)

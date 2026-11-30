@@ -36,6 +36,8 @@ var debug_slip_color := false: set = _set_debug_slip_color
 var _spark_dir := 1.0
 ## Вагон на рельсах: вне рельсов (стол, юз) искры не идут
 var _on_rails := true
+## Ведущие колёса назначены (при первом кадре: к этому моменту у сущности есть все компоненты, в том числе мотор)
+var _powered_ready := false
 
 # XX claude-switch: вагоны с тележками в группе, по ней C_Switch проверяет замок (стрелку под вагоном не переложить)
 const GROUP := &"bogie_owner"
@@ -492,27 +494,47 @@ func wheel_rotate(delta):
 		_set_wheels_slip(0.0)
 		return
 
-	_spark_dir = 1.0 if wheel_speed >= 0.0 else -1.0
+	if not _powered_ready:
+		_assign_powered()
+	_spark_dir = 1.0 if (wheel_speed if absf(wheel_speed) > 0.01 else speed_real) >= 0.0 else -1.0
+
+	# Проскальзывание одно на вагон, но показывают его только ведущие колёса. Искры дает срыв (колесо быстрее рельса);
+	# юз заблокированных колёс (локо без тяги, колесо медленнее рельса) только красный отладочный цвет
+	var max_expected_slip = 3.0 # макс скорость, на которую шейдер будет срабатывать
+	var slip_normalized = clampf(absf(absf(speed_real) - absf(wheel_speed)) / max_expected_slip, 0.0, 1.0)
+	var spin_normalized = clampf(maxf(0.0, absf(wheel_speed) - absf(speed_real)) / max_expected_slip, 0.0, 1.0)
+
 	for wheel in wheel_nodes:
 		# Диаметр 
 		var _r: float = wheel.radius
+		var powered: bool = wheel.get('powered', true)
+		# Колёса без привода катятся со скоростью шасси; вне рельсов считаем как раньше
+		var ws: float = wheel_speed if (powered or not _on_rails) else speed_real
 
 		# Переводим линейную скорость колеса в угловую скорость (радианы в секунду)
-		var _angular_velocity = -wheel_speed / _r
+		var _angular_velocity = -ws / _r
 		# Применяем вращение к мешам колесных пар вокруг локальной оси X
 		wheel.wheel_node.rotate_object_local(Vector3.RIGHT, _angular_velocity * delta)
 		wheel['angle'] = fposmod(float(wheel.get('angle', 0.0)) + _angular_velocity * delta, TAU)   # накопленный угол: по нему идёт фаза привода
 		
-		# Считаем проскальзывание для шейдера
-		# XX claude замена
-		var slip_amount = abs(abs(speed_real) - abs(wheel_speed))
-		#var slip_amount = abs(speed_real - wheel_speed) 
-		var max_expected_slip = 3.0 # макс скорость, на которую шейдер будет срабатывать
-		
-		# Отправляем параметр slip в материал колеса
-		var slip_normalized = clampf(slip_amount / max_expected_slip, 0.0, 1.0)
+		if powered:
+			_set_wheel_slip(wheel, slip_normalized, spin_normalized)
+		else:
+			_set_wheel_slip(wheel, 0.0)
 
-		_set_wheel_slip(wheel, slip_normalized)
+
+## Назначает ведущие колёса (BogieMath.powered_wheels): признак из модели (extras driven), иначе у локо колёса наибольшего радиуса.
+## Колёса без привода не буксуют: катятся со скоростью шасси, искр и красного цвета у них нет
+func _assign_powered() -> void:
+	_powered_ready = true
+	var radii := PackedFloat32Array()
+	var explicit := PackedInt32Array()
+	for w in wheel_nodes:
+		radii.append(float(w.radius))
+		explicit.append(int(w.get('driven', -1)))
+	var flags := BogieMath.powered_wheels(radii, explicit, entity.has_comp(C_Engine))
+	for i in wheel_nodes.size():
+		wheel_nodes[i]['powered'] = flags[i]
 
 
 ## Фаза колеса 0..1 за оборот (BogieMath.wheel_phase): ход вперёд увеличивает фазу, по ней идёт цикл привода (WHEEL_PHASE).
@@ -581,16 +603,23 @@ func _set_wheels_slip(value: float) -> void:
 		_set_wheel_slip(wheel, value)
 
 
-## Пробуксовка колеса: значение, красный цвет (только при debug_slip_color) и искры. Работаем только при изменении:
-## запись каждый кадр на каждое колесо лишняя
-func _set_wheel_slip(wheel: Dictionary, value: float) -> void:
-	if absf(float(wheel.get('slip', -1.0)) - value) < 0.002:
+## Пробуксовка колеса: value любое проскальзывание (красный цвет, только при debug_slip_color), spin только срыв, когда колесо
+## быстрее рельса (искры). spin < 0: равен value. Работаем только при изменении: запись каждый кадр на каждое колесо лишняя
+func _set_wheel_slip(wheel: Dictionary, value: float, spin := -1.0) -> void:
+	if spin < 0.0:
+		spin = value
+	var same_slip := absf(float(wheel.get('slip', -1.0)) - value) < 0.002
+	var same_spin := absf(float(wheel.get('spin', -1.0)) - spin) < 0.002
+	if same_slip and same_spin:
 		return
-	wheel['slip'] = value
-	if debug_slip_color:
-		for _mesh in wheel.meshes:
-			(_mesh as MeshInstance3D).set_instance_shader_parameter("slip_blend", value)
-	_update_sparks(wheel, value)
+	if not same_slip:
+		wheel['slip'] = value
+		if debug_slip_color:
+			for _mesh in wheel.meshes:
+				(_mesh as MeshInstance3D).set_instance_shader_parameter("slip_blend", value)
+	if not same_spin:
+		wheel['spin'] = spin
+		_update_sparks(wheel, spin)
 
 
 ## Искры колеса (WheelSparks). Эмиттер создаётся при первой заметной пробуксовке, колёса без неё ничего не стоят

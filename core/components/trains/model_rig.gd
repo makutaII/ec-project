@@ -27,6 +27,7 @@ class Wheel extends RefCounted:
 	var node: Node3D
 	var role: StringName
 	var radius := 0.0
+	var driven := -1                   # extras driven: 1 ведущее, 0 без привода, -1 не задано (решает BogieMath.powered_wheels)
 	var z := 0.0                       # смещение оси от центра узла (ось Z узла)
 	var meshes: Array[MeshInstance3D] = []
 
@@ -90,6 +91,22 @@ static func radius_of(n: Node) -> float:
 	return 0.0
 
 
+## Признак ведущего колеса из glTF extras {"driven": true/false/1/0} (или meta "driven"). -1, если не задан
+static func driven_of(n: Node) -> int:
+	var v: Variant = null
+	if n.has_meta(&"extras"):
+		var ex: Variant = n.get_meta(&"extras")
+		if ex is Dictionary and ex.has("driven"):
+			v = ex["driven"]
+	if v == null and n.has_meta(&"driven"):
+		v = n.get_meta(&"driven")
+	if v is bool:
+		return 1 if v else 0
+	if v is int or v is float:
+		return 1 if float(v) != 0.0 else 0
+	return -1
+
+
 ## Находит в root узлы unit_<n> и колёса wheel_<n>_<k>, строит BogieConfig, вынимает узлы из дерева (remove_child).
 ## null, если в модели нет ни одного узла unit_<n> с колёсами. owner_name только для сообщений
 static func extract(root: Node3D, owner_name := "") -> ModelRig:
@@ -124,6 +141,7 @@ static func extract(root: Node3D, owner_name := "") -> ModelRig:
 			wh.node = node
 			wh.role = StringName(role_of(node))
 			wh.radius = r
+			wh.driven = driven_of(node)
 			wh.meshes = _meshes_of(node)
 			u.wheels.append(wh)
 		if u.wheels.is_empty():

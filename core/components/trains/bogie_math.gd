@@ -57,3 +57,21 @@ static func reverse_phase(phase: float) -> float:
 ## При ходе вперёд угол уменьшается (качение вперёд это отрицательный поворот вокруг +X), фаза при этом растёт
 static func wheel_phase(angle: float) -> float:
 	return fposmod(-angle / TAU, 1.0)
+
+
+## Какие колёса ведущие (тянет мотор, только они могут буксовать). radii: радиусы колёс, explicit: признак из модели
+## (extras driven: 1 ведущее, 0 нет, -1 не задан), motor: у вагона есть мотор (локо). Без мотора ведущих нет.
+## Не заданные: ведущими считаются колёса наибольшего радиуса среди не заданных (допуск tol): у паровоза большие колёса,
+## бегунковые и поддерживающие меньше; у тепловоза и электровоза все оси одного радиуса, все ведущие
+static func powered_wheels(radii: PackedFloat32Array, explicit: PackedInt32Array, motor: bool, tol := 0.05) -> Array[bool]:
+	var out: Array[bool] = []
+	var max_r := 0.0
+	for i in radii.size():
+		if explicit[i] < 0:
+			max_r = maxf(max_r, radii[i])
+	for i in radii.size():
+		if explicit[i] >= 0:
+			out.append(motor and explicit[i] == 1)
+		else:
+			out.append(motor and radii[i] >= max_r * (1.0 - tol))
+	return out

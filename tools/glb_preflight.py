@@ -861,6 +861,9 @@ def main():
 
     for i in wheel_ids:
         nm = node_name(g, i)
+        ex_w = nodes[i].get("extras")
+        if isinstance(ex_w, dict) and "driven" in ex_w and not isinstance(ex_w["driven"], (bool, int, float)):
+            rep.add("WARN", "Колёсная пара '%s': extras driven должен быть 0 или 1 (сейчас %r), признак игнорируется." % (nm, ex_w["driven"]))
         if parent.get(i) not in unit_ids:
             rep.add("ERROR", "Колёсная пара '%s' (role %s): родителем должен быть узел unit_<n>." % (nm, role_of(i)))
         rad = radius_of(i)
@@ -904,6 +907,10 @@ def main():
             rep.add("INFO", txt)
     if wheel_ids and not unit_ids:
         rep.add("WARN", "Есть колёсные пары, но нет узлов unit_<n>: колёса должны быть детьми узлов.")
+    if wheel_ids:
+        marked = [i for i in wheel_ids if isinstance(nodes[i].get("extras"), dict) and isinstance(nodes[i]["extras"].get("driven"), (bool, int, float))]
+        rep.add("INFO", "Колёса: %d, extras driven задан у %d (1 ведущее, 0 без привода: бегунковые, поддерживающие). У остальных в игре "
+                "ведущими считаются колёса наибольшего радиуса (допуск 5%%), только у локомотива; буксуют (искры) только ведущие." % (len(wheel_ids), len(marked)))
 
     # ---- Буферы (NEM 303): ось на метке Z=0, на стандартной высоте, шаг, нижняя кромка ----
     buf_nodes = [i for i in range(len(nodes)) if (role_of(i) or "").startswith("buffer")]

@@ -9,7 +9,9 @@ extends EditorScript
 ## 2. C_Bogie._set_wheel_slip пишет значение в меш своего колеса и не трогает соседнее колесо;
 ## 3. повторная запись почти того же значения пропускается (порог 0.002), заметное изменение проходит;
 ## 4. красный цвет пишется в меш только при debug_slip_color, без флага меш чистый;
-## 5. искры (WheelSparks): нет ниже порога, эмиттер создаётся лениво, ставится в точку касания, разворачивается по ходу,
+## 5. ведущие колёса (BogieMath.powered_wheels, ModelRig.driven_of): у паровоза большие колёса, без мотора и с driven = 0 нет;
+##    юз заблокированных колёс (slip есть, срыва spin нет) искр не даёт;
+## 6. искры (WheelSparks): нет ниже порога, эмиттер создаётся лениво, ставится в точку касания, разворачивается по ходу,
 ##    гаснет при остановке, процессный материал общий на колею.
 ## Итог в Output: «OK» или список ошибок.
 
@@ -59,6 +61,7 @@ func _run() -> void:
 	mesh_c.free()
 	bg.free()
 
+	_test_powered(errors)
 	_test_sparks(errors)
 
 	if errors.is_empty():
@@ -67,6 +70,46 @@ func _run() -> void:
 		print("ОШИБКИ (%d):" % errors.size())
 		for e in errors:
 			print("  - ", e)
+
+
+func _test_powered(errors: Array[String]) -> void:
+	var none4 := PackedInt32Array([-1, -1, -1, -1])
+	var steam := BogieMath.powered_wheels(PackedFloat32Array([0.541, 0.939, 0.939, 0.541]), none4, true)
+	_check(errors, "паровоз: малые колёса не ведущие, большие ведущие", steam == [false, true, true, false])
+	var diesel := BogieMath.powered_wheels(PackedFloat32Array([0.5, 0.5, 0.5, 0.5]), none4, true)
+	_check(errors, "тепловоз: все оси одного радиуса ведущие", diesel == [true, true, true, true])
+	var wagon := BogieMath.powered_wheels(PackedFloat32Array([0.5, 0.5]), PackedInt32Array([-1, -1]), false)
+	_check(errors, "вагон без мотора: ведущих нет", wagon == [false, false])
+	var idler := BogieMath.powered_wheels(PackedFloat32Array([0.9, 0.9, 0.9]), PackedInt32Array([-1, 0, -1]), true)
+	_check(errors, "driven = 0 снимает привод у колеса того же радиуса", idler == [true, false, true])
+	var forced := BogieMath.powered_wheels(PackedFloat32Array([0.5, 0.9]), PackedInt32Array([1, -1]), true)
+	_check(errors, "driven = 1 делает малое колесо ведущим", forced == [true, true])
+	var no_motor := BogieMath.powered_wheels(PackedFloat32Array([0.9]), PackedInt32Array([1]), false)
+	_check(errors, "driven = 1 без мотора не делает колесо ведущим", no_motor == [false])
+
+	var n := Node3D.new()
+	_check(errors, "driven_of: нет признака -1", ModelRig.driven_of(n) == -1)
+	n.set_meta(&"extras", {"radius": 0.9})
+	_check(errors, "driven_of: extras без driven -1", ModelRig.driven_of(n) == -1)
+	n.set_meta(&"extras", {"driven": 0})
+	_check(errors, "driven_of: 0", ModelRig.driven_of(n) == 0)
+	n.set_meta(&"extras", {"driven": 1.0})
+	_check(errors, "driven_of: 1.0", ModelRig.driven_of(n) == 1)
+	n.set_meta(&"extras", {"driven": true})
+	_check(errors, "driven_of: true", ModelRig.driven_of(n) == 1)
+	n.free()
+
+	# Юз заблокированных колёс: проскальзывание есть, срыва нет, искры не создаются
+	var bg := C_Bogie.new()
+	var pivot := Node3D.new()
+	var axle := Node3D.new()
+	pivot.add_child(axle)
+	var wheel := {"wheel_node": axle, "radius": 0.9, "meshes": []}
+	bg._set_wheel_slip(wheel, 0.8, 0.0)
+	_near(errors, "юз: проскальзывание запомнено", float(wheel.slip), 0.8)
+	_check(errors, "юз: искр нет", wheel.get("sparks") == null)
+	pivot.free()
+	bg.free()
 
 
 func _test_sparks(errors: Array[String]) -> void:
