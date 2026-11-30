@@ -64,6 +64,7 @@ AXLE_R = 0.07
 REF_COLLECTION = "EC_ref"
 SRC_COLLECTION = "SRC"   # исходная иерархия чужой модели: не проверяется и не экспортируется
 REPORT_TEXT = "EC_report"
+UV2_REPORT_TEXT = "EC_UV2_report"
 PREFLIGHT_TEXT = "EC_preflight"
 
 ROLE_PRESETS = [
@@ -1238,11 +1239,93 @@ def ensure_uvs(scene):
     return made, problems
 
 
-def pack_shared_uv2(scene, margin=0.004):
-    """UV2 всех мешей модели в один общий лист: острова всех мешей получают одну плотность (Average Islands Scale)
-    и упаковываются вместе без перекрытий. Нужна для кисти Library: один слой краски на всю модель.
-    Работает со второй UV-картой (UV2) каждого меша; у кого её нет, сначала «Создать UV1/UV2».
-    Возвращает (сколько мешей упаковано, список проблем)"""
+UV2_WEIGHT_MIN = 0.05
+UV2_WEIGHT_MAX = 8.0
+UV2_FACES_FAST = 20000   # больше граней: упаковка по прямоугольникам (AABB), вогнутая слишком долгая
+
+
+def uv2_weight_of(obj):
+    """Вес плотности UV2 меша: Custom Property uv2_weight на объекте (1 = как у всех). Это множитель линейной плотности текселей:
+    2 даёт вдвое больше текселей на метр (нужные поверхности, например борта под надписи), 0.25 вчетверо меньше (колёса, шатуны, днище)"""
+    try:
+        w = float(obj.get("uv2_weight", 1.0))
+    except (TypeError, ValueError):
+        return 1.0
+    return max(UV2_WEIGHT_MIN, min(UV2_WEIGHT_MAX, w))
+
+
+def apply_uv2_weights(objs):
+    """Масштабирует вторую UV-карту меша вокруг её центра на uv2_weight (после выравнивания плотности, до упаковки).
+    Возвращает список 'меш: вес' для тех, у кого вес не 1"""
+    done = []
+    for o, me in objs:
+        w = uv2_weight_of(o)
+        if abs(w - 1.0) < 1e-6 or len(me.uv_layers) < 2:
+            continue
+        data = me.uv_layers[1].data
+        n = len(data)
+        if n == 0:
+            continue
+        cx = sum(d.uv.x for d in data) / n
+        cy = sum(d.uv.y for d in data) / n
+        for d in data:
+            u = d.uv
+            d.uv = (cx + (u.x - cx) * w, cy + (u.y - cy) * w)
+        done.append("%s: %.2f" % (o.name, w))
+    return done
+
+
+def uv2_stats(scene):
+    """По мешам со второй UV-картой: [(имя, граней, площадь поверхности м2 (с масштабом объекта), площадь UV2 в долях листа)]"""
+    rows = []
+    for o, me in mesh_datas(scene):
+        if len(me.uv_layers) < 2:
+            continue
+        data = me.uv_layers[1].data
+        sc = o.matrix_world.to_scale()
+        k = abs(sc.x * sc.y * sc.z) ** (2.0 / 3.0) or 1.0
+        a3 = 0.0
+        au = 0.0
+        for p in me.polygons:
+            a3 += p.area
+            ls, cnt = p.loop_start, p.loop_total
+            u0 = data[ls].uv
+            for i in range(1, cnt - 1):
+                u1 = data[ls + i].uv
+                u2 = data[ls + i + 1].uv
+                au += abs((u1.x - u0.x) * (u2.y - u0.y) - (u2.x - u0.x) * (u1.y - u0.y)) * 0.5
+        rows.append((o.name, len(me.polygons), a3 * k, au))
+    return rows
+
+
+def format_uv2_stats(rows, resolutions=(1024, 2048)):
+    """Текст отчёта UV2: итог по общему листу и таблица по мешам (самые большие по поверхности)"""
+    if not rows:
+        return "Нет мешей со второй UV-картой (кнопка «Создать UV1/UV2»)."
+    tot3 = sum(r[2] for r in rows)
+    totu = sum(r[3] for r in rows)
+    lines = ["UV2 общего листа: мешей %d, граней %d, поверхность %.1f м2, занято %.1f%% листа." % (len(rows), sum(r[1] for r in rows), tot3, 100.0 * totu)]
+    if totu > 0:
+        lines.append("Тексель: " + "; ".join("при слое %d около %.1f см" % (res, 100.0 * math.sqrt(tot3 / (totu * res * res))) for res in resolutions) + ".")
+        if totu < 0.25:
+            lines.append("Заполнение мало: острова крошечные или поле упаковки велико для их числа. Уменьшите поле (пиксели в панели), уберите из атласа мелкие "
+                         "детали (Custom Property uv2_weight 0.25 у колёс, шатунов, днища) и упакуйте заново.")
+    lines.append("")
+    lines.append("Меш: граней, поверхность м2, доля листа %%, тексель см (слой %d)" % resolutions[0])
+    for name, faces, a3, au in sorted(rows, key=lambda r: -r[2])[:14]:
+        tex = 100.0 * math.sqrt(a3 / (au * resolutions[0] ** 2)) if au > 0 else 0.0
+        lines.append("  %s: %d, %.2f, %.2f%%, %.1f" % (name, faces, a3, 100.0 * au, tex))
+    if len(rows) > 14:
+        lines.append("  ... и ещё %d" % (len(rows) - 14))
+    return "\n".join(lines)
+
+
+def pack_shared_uv2(scene, margin_px=1.0, res=1024):
+    """UV2 всех мешей модели в один общий лист: острова всех мешей получают одну плотность (Average Islands Scale), затем плотность
+    меша умножается на его uv2_weight, и всё упаковывается вместе без перекрытий. Поле между островами задаётся в пикселях листа
+    (margin_px при разрешении res): оно делится на res и передаётся долей листа. Зазор в игре достраивает расширение краски (PaintBake).
+    Нужна для кисти Library: один слой краски на всю модель. Работает со второй UV-картой (UV2) каждого меша;
+    у кого её нет, сначала «Создать UV1/UV2». Возвращает (сколько мешей упаковано, список проблем, список весов)"""
     view = bpy.context.view_layer
     tool = scene.tool_settings
     pairs = mesh_datas(scene)
@@ -1254,7 +1337,10 @@ def pack_shared_uv2(scene, margin=0.004):
         else:
             objs.append((o, me))
     if problems or not objs:
-        return 0, problems or ["в модели нет мешей"]
+        return 0, problems or ["в модели нет мешей"], []
+    margin = max(0.0, margin_px) / float(max(res, 1))
+    faces = sum(len(me.polygons) for _o, me in objs)
+    weights = []
     prev_sel = [o for o in scene.objects if o.select_get()]
     prev_act = view.objects.active
     prev_sync = tool.use_uv_select_sync
@@ -1269,13 +1355,21 @@ def pack_shared_uv2(scene, margin=0.004):
             me.uv_layers.active_index = 1     # правим вторую карту
         view.objects.active = objs[0][0]
         tool.use_uv_select_sync = True        # выбор UV следует за выбором граней: все UV выбраны без окна UV-редактора
-        bpy.ops.object.mode_set(mode="EDIT")  # правка сразу всех выбранных мешей (Multi-Object Editing)
-        try:
-            bpy.ops.mesh.select_all(action="SELECT")
-            bpy.ops.uv.average_islands_scale()
-            bpy.ops.uv.pack_islands(**export_params(bpy.ops.uv.pack_islands, rotate=True, margin=margin))
-        finally:
-            bpy.ops.object.mode_set(mode="OBJECT")
+
+        def edit_all(op):
+            bpy.ops.object.mode_set(mode="EDIT")  # правка сразу всех выбранных мешей (Multi-Object Editing)
+            try:
+                bpy.ops.mesh.select_all(action="SELECT")
+                op()
+            finally:
+                bpy.ops.object.mode_set(mode="OBJECT")
+
+        edit_all(lambda: bpy.ops.uv.average_islands_scale())
+        weights = apply_uv2_weights(objs)     # данные UV доступны в режиме объекта, после выхода из правки они записаны
+        pack_kw = dict(rotate=True, scale=True, margin_method="FRACTION", margin=margin)
+        if faces > UV2_FACES_FAST:
+            pack_kw["shape_method"] = "AABB"
+        edit_all(lambda: bpy.ops.uv.pack_islands(**export_params(bpy.ops.uv.pack_islands, **pack_kw)))
     except (RuntimeError, TypeError) as e:
         problems.append(str(e))
     finally:
@@ -1290,7 +1384,7 @@ def pack_shared_uv2(scene, margin=0.004):
             except RuntimeError:
                 pass
         view.objects.active = prev_act
-    return (0 if problems else len(objs)), problems
+    return (0 if problems else len(objs)), problems, weights
 
 
 def trim_uvs(scene, keep=2):
@@ -1561,6 +1655,10 @@ class ECSettings(bpy.types.PropertyGroup):
     wrap: IntProperty(name="Перенос строк", description="Ширина строки отчёта в панели, символов (подберите под ширину панели)", default=46, min=24, max=200)
     show_info: BoolProperty(name="Показывать INFO", description="В панели показывать и справочные строки (габариты, заготовки конфигов); в окне и буфере обмена они есть всегда", default=False)
     brush: BoolProperty(name="Нужна кисть (UV2)", description="Отсутствие второй UV-карты считать предупреждением", default=False)
+    uv2_res: EnumProperty(name="Слой кисти", description="Разрешение слоя краски, для которого считается поле между островами UV2 и тексель в отчёте",
+                          items=[("1024", "1024", ""), ("2048", "2048", "")], default="1024")
+    uv2_margin_px: FloatProperty(name="Поле UV2, px", description="Поле между островами UV2 в пикселях слоя. Много мелких островов (тысячи): 1 и меньше, "
+                                 "иначе поля съедают лист и острова становятся крошечными", default=1.0, min=0.0, max=8.0, precision=2)
 
 
 class EC_OT_check(bpy.types.Operator):
@@ -1706,14 +1804,33 @@ class EC_OT_pack_uv2(bpy.types.Operator):
     bl_idname = "ec.pack_uv2"
     bl_label = "UV2: общий атлас"
     bl_description = ("Все меши модели: вторая UV-карта (UV2) получает одну плотность текселей и упаковывается в один общий лист без перекрытий. "
+                      "Поле между островами берётся из поля «Поле UV2, px», плотность меша умножается на Custom Property uv2_weight (1 по умолчанию). "
                       "Нужно кисти Library: слой краски один на всю модель. Сначала «Применить трансформы» и «Создать UV1/UV2». Меняет только UV2")
 
     def execute(self, context):
-        n, problems = pack_shared_uv2(context.scene)
+        s = settings(context.scene)
+        n, problems, weights = pack_shared_uv2(context.scene, s.uv2_margin_px, int(s.uv2_res))
         if problems:
             self.report({"WARNING"}, "Не удалось: %s" % "; ".join(problems))
             return {"CANCELLED"}
-        self.report({"INFO"}, "UV2 упакована в общий атлас: мешей %d. Экспортируйте модель заново и проверьте её (кнопка проверки или glb_preflight.py --brush)" % n)
+        text = format_uv2_stats(uv2_stats(context.scene), (int(s.uv2_res), 2048 if s.uv2_res == "1024" else 1024))
+        if weights:
+            text += "\nВеса uv2_weight: " + "; ".join(weights)
+        publish_report("UV2: общий атлас", text, UV2_REPORT_TEXT)
+        self.report({"INFO"}, "UV2 упакована в общий атлас: мешей %d. %s Экспортируйте модель заново и проверьте её (кнопка проверки или glb_preflight.py --brush)" % (n, text.splitlines()[0]))
+        return {"FINISHED"}
+
+
+class EC_OT_uv2_report(bpy.types.Operator):
+    bl_idname = "ec.uv2_report"
+    bl_label = "UV2: отчёт"
+    bl_description = "Сколько листа UV2 занято, какой тексель при слое 1024 и 2048, какие меши самые большие. Ничего не меняет. Отчёт в текстовом блоке EC_UV2_report и в буфере обмена"
+
+    def execute(self, context):
+        s = settings(context.scene)
+        text = format_uv2_stats(uv2_stats(context.scene), (int(s.uv2_res), 2048 if s.uv2_res == "1024" else 1024))
+        copied = publish_report("UV2: отчёт", text, UV2_REPORT_TEXT)
+        self.report({"INFO"}, text.splitlines()[0] + (" Скопировано в буфер обмена." if copied else ""))
         return {"FINISHED"}
 
 
@@ -2081,6 +2198,10 @@ class EC_PT_panel(bpy.types.Panel):
         row.operator("ec.make_uvs", icon="UV")
         row.operator("ec.trim_uvs", icon="TRASH")
         box.operator("ec.pack_uv2", icon="UV")
+        row = box.row(align=True)
+        row.prop(s, "uv2_res", text="")
+        row.prop(s, "uv2_margin_px")
+        box.operator("ec.uv2_report", icon="INFO")
         col = box.column(align=True)
         col.prop(s, "wheel_d")
         col.prop(s, "gauge")
@@ -2148,7 +2269,7 @@ class EC_PT_panel(bpy.types.Panel):
 
 
 CLASSES = (ECSettings, EC_OT_check, EC_OT_show_report, EC_OT_copy_report, EC_OT_open_report, EC_OT_set_role, EC_OT_clear_role, EC_OT_add_buffers,
-           EC_OT_prepare, EC_OT_static_body, EC_OT_clean_copy, EC_OT_parent_body, EC_OT_make_unit, EC_OT_linear_keys, EC_OT_bake_cycle, EC_OT_make_uvs, EC_OT_pack_uv2, EC_OT_trim_uvs, EC_OT_refs, EC_OT_mech_key, EC_OT_mech_id_from_action, EC_OT_export, EC_PT_panel)
+           EC_OT_prepare, EC_OT_static_body, EC_OT_clean_copy, EC_OT_parent_body, EC_OT_make_unit, EC_OT_linear_keys, EC_OT_bake_cycle, EC_OT_make_uvs, EC_OT_pack_uv2, EC_OT_uv2_report, EC_OT_trim_uvs, EC_OT_refs, EC_OT_mech_key, EC_OT_mech_id_from_action, EC_OT_export, EC_PT_panel)
 
 
 def register():

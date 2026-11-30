@@ -113,6 +113,7 @@ def read_accessor(g, binb, idx):
 
 UV2_GRID = 256          # сетка занятости UV2 (как PaintBake.GROUP_GRID в Godot)
 UV2_OVERLAP = 0.01      # допустимая доля ячеек меша, уже занятых другими мешами (PaintBake.GROUP_OVERLAP)
+UV2_FILL_LOW = 40.0     # ниже этой доли занятого листа (%) для кисти предупреждение о крупном текселе
 UV2_DENSITY_RATIO = 2.0  # во сколько раз плотность UV2 мешей группы может различаться без предупреждения
 
 
@@ -229,9 +230,14 @@ def check_uv2_atlas(g, binb, nodes, rep, brush):
     filled = sum(union)
     world = sum(items[k]["world"] for k in group)
     mean = math.sqrt(max(filled, 1) / float(UV2_GRID * UV2_GRID) * 1024.0 * 1024.0 / max(world, 1e-9))
-    rep.add("INFO", "Атлас UV2 для кисти: в общем листе %d из %d мешей, занято %.0f%% листа, около %.1f текселя/м при слое 1024 (тексель около %.1f см). "
-                    "Опорный меш '%s'.%s" % (len(group), len(items), 100.0 * filled / (UV2_GRID * UV2_GRID), mean, 100.0 / mean if mean else 0.0,
+    fill_pct = 100.0 * filled / (UV2_GRID * UV2_GRID)
+    rep.add("INFO", "Атлас UV2 для кисти: в общем листе %d из %d мешей, занято %.0f%% листа, около %.1f текселя/м при слое 1024 (тексель около %.1f см, при слое 2048 около %.1f см). "
+                    "Опорный меш '%s'.%s" % (len(group), len(items), fill_pct, mean, 100.0 / mean if mean else 0.0, 50.0 / mean if mean else 0.0,
                                               items[seed]["name"], (" Вне группы: %s." % ", ".join(items[k]["name"] for k, _ in skipped)) if skipped else ""))
+    if brush and fill_pct < UV2_FILL_LOW:
+        rep.add("WARN", "Лист UV2 занят на %.0f%% (порог %.0f%%): тексель %.1f см при слое 1024 слишком крупный для надписей и мелких мазков. Blender: «UV2: общий атлас» "
+                        "с меньшим полем в пикселях (1 и меньше при тысячах островов), мелким деталям (колёса, шатуны, днище) Custom Property uv2_weight 0.25, "
+                        "затем «UV2: отчёт» и экспорт заново." % (fill_pct, UV2_FILL_LOW, 100.0 / mean if mean else 0.0))
 
 
 def fmt3(v):
