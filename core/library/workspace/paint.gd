@@ -79,15 +79,22 @@ var _mask_note: Label
 var _mask_clear_btn: Button
 var _decal_info: Label
 var _decal_rows: Array = []            # строки декали (у остальных скрыты)
-var _ins_node: PaintInscriptions       # надписи узлами Decal (D1, прототип), в World3D студии
+var _ins_node: PaintInscriptions       # надписи узлами Decal (D1, D2), в World3D студии
 var _ins_engine: PaintEngine           # движок, для которого поставлены надписи: смена модели убирает их
 var _ins_btn: CheckButton
-var _ins_text: LineEdit
+var _ins_mode_opt: OptionButton        # поставить, выбрать, переставить выбранную
+var _ins_text: TextEdit
+var _ins_font_opt: OptionButton
+var _ins_font_ids: Array[String] = []
 var _ins_cap: SpinBox
+var _ins_mm: SpinBox
 var _ins_angle: SpinBox
+var _ins_stress_n: SpinBox
 var _ins_info: Label
-var _ins_data := {}                    # картинка текста: tex, w, h, font_px, text
+var _ins_data := {}                    # картинка текста: tex, w, h, font_px, cap_m, key
 var _ins_busy := false
+var _ins_dirty := false
+var _ins_silent := false               # идёт программное заполнение полей надписи
 var _sample_shift := Vector2.ZERO # сдвиг образца текущего мазка
 var _relief_note: Label
 var _relief_sens_slider: HSlider
@@ -721,29 +728,51 @@ func _fill_decal_options() -> void:
 		_decal_opt.select(maxi(_decal_ids.find(str(_tool_params[_tool]["decal"])), 0))
 
 
-## Надпись (D1, прототип): текст строится в картинку и ставится узлом Decal, а не в слой краски. Резкость не зависит от слоя и UV2
+## Надписи (D1, D2): текст строится в картинку и ставится узлом Decal, а не в слой краски. Резкость не зависит от слоя и UV2
 func _build_inscription_rows() -> void:
 	_brush_box.add_child(HSeparator.new())
-	_brush_box.add_child(_caption("Надпись (узел Decal, не слой краски; прототип)"))
+	_brush_box.add_child(_caption("Надписи (узел Decal, не слой краски)"))
 	_ins_btn = CheckButton.new()
-	_ins_btn.text = "Ставить надпись"
-	_ins_btn.tooltip_text = "Включено: клик по модели ставит надпись (цвет из палитры), кисть не рисует. Надписи пока не сохраняются с исполнением. Ctrl+Z убирает последнюю"
-	_ins_btn.toggled.connect(func(on: bool) -> void:
-		if on:
-			_ins_rebuild())
+	_ins_btn.text = "Режим надписи"
+	_ins_btn.tooltip_text = "Включено: клик по модели работает с надписями (кисть не рисует). Надписи пока не сохраняются с исполнением. Ctrl+Z убирает последнюю, Delete выбранную"
 	_brush_box.add_child(_ins_btn)
-	_ins_text = LineEdit.new()
+	_ins_mode_opt = _option_row("Действие", ["Поставить", "Выбрать", "Переставить выбранную"],
+		"Поставить: клик ставит надпись. Выбрать: клик по надписи выбирает её (рамка), поля показывают её параметры. Переставить выбранную: клик переносит её в новое место")
+	_ins_mode_opt.item_selected.connect(func(_i: int) -> void:
+		_ins_update_info())
+	_ins_text = TextEdit.new()
 	_ins_text.text = "ЕСТ 12345"
-	_ins_text.placeholder_text = "Текст надписи"
-	_ins_text.tooltip_text = "Enter или выход из поля строит картинку надписи"
-	_ins_text.text_submitted.connect(func(_t: String) -> void: _ins_rebuild())
-	_ins_text.focus_exited.connect(_ins_rebuild)
+	_ins_text.placeholder_text = "Текст надписи (строки через Enter)"
+	_ins_text.tooltip_text = "Картинка надписи строится при выходе из поля или кнопкой «Применить к выбранной»"
+	_ins_text.custom_minimum_size = Vector2(0, 64)
+	_ins_text.focus_exited.connect(func() -> void:
+		if not _ins_silent:
+			_ins_rebuild())
 	_brush_box.add_child(_ins_text)
-	_ins_cap = _ins_spin_row("Высота букв", 5.0, 150.0, 1.0, 30.0, " см")
-	_ins_cap.tooltip_text = "Высота заглавной буквы на модели"
-	_ins_cap.value_changed.connect(func(_v: float) -> void: _ins_update_info())
-	_ins_angle = _ins_spin_row("Поворот", 0.0, 359.0, 1.0, 0.0, " °")
+	_ins_font_opt = _option_row("Шрифт", ["Стандартный"], "Встроенные и файлы ttf, otf, woff2 из папки data/library/paint_fonts (или user://library/paint_fonts)")
+	_ins_font_opt.item_selected.connect(func(_i: int) -> void:
+		if not _ins_silent:
+			_ins_rebuild())
+	_fill_ins_fonts()
+	_ins_cap = _ins_spin_row("Высота букв", 5.0, 150.0, 1.0, 30.0, " см", "Высота заглавной буквы на модели")
+	_ins_mm = _ins_spin_row("Чёткость", 0.5, 5.0, 0.1, PaintInscriptions.DEFAULT_MM_PER_PX, " мм/px", "Сколько миллиметров на модели приходится на пиксель картинки надписи. Меньше: чётче и тяжелее по памяти (картинка не больше 2048 px в ширину)")
+	_ins_angle = _ins_spin_row("Поворот", 0.0, 359.0, 1.0, 0.0, " °", "")
+	for sb in [_ins_cap, _ins_mm]:
+		(sb as SpinBox).value_changed.connect(func(_v: float) -> void:
+			if not _ins_silent:
+				_ins_rebuild())
 	var row := HBoxContainer.new()
+	_brush_box.add_child(row)
+	var apply_btn := Button.new()
+	apply_btn.text = "Применить к выбранной"
+	apply_btn.tooltip_text = "Текст, шрифт, высота, чёткость, поворот из полей и цвет из палитры записываются в выбранную надпись"
+	apply_btn.pressed.connect(_ins_apply_selected)
+	row.add_child(apply_btn)
+	var del_btn := Button.new()
+	del_btn.text = "Убрать выбранную"
+	del_btn.pressed.connect(_ins_remove_selected)
+	row.add_child(del_btn)
+	row = HBoxContainer.new()
 	_brush_box.add_child(row)
 	var last_btn := Button.new()
 	last_btn.text = "Убрать последнюю"
@@ -753,13 +782,27 @@ func _build_inscription_rows() -> void:
 	all_btn.text = "Убрать все"
 	all_btn.pressed.connect(_ins_clear)
 	row.add_child(all_btn)
+	row = HBoxContainer.new()
+	_brush_box.add_child(row)
+	_ins_stress_n = SpinBox.new()
+	_ins_stress_n.min_value = 1.0
+	_ins_stress_n.max_value = 500.0
+	_ins_stress_n.step = 1.0
+	_ins_stress_n.value = 20.0
+	_ins_stress_n.suffix = " шт"
+	row.add_child(_ins_stress_n)
+	var stress_btn := Button.new()
+	stress_btn.text = "Замер нагрузки"
+	stress_btn.tooltip_text = "Ставит заданное число копий текущей надписи по виду и сравнивает кадр, draw call и видеопамять до и после. Потом «Убрать все»"
+	stress_btn.pressed.connect(_ins_stress)
+	row.add_child(stress_btn)
 	_ins_info = Label.new()
 	_ins_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_ins_info.add_theme_color_override("font_color", Color(0.7, 0.8, 0.9))
 	_brush_box.add_child(_ins_info)
 
 
-func _ins_spin_row(caption: String, lo: float, hi: float, step: float, value: float, suffix: String) -> SpinBox:
+func _ins_spin_row(caption: String, lo: float, hi: float, step: float, value: float, suffix: String, tip: String) -> SpinBox:
 	var row := HBoxContainer.new()
 	var l := Label.new()
 	l.text = caption
@@ -771,51 +814,102 @@ func _ins_spin_row(caption: String, lo: float, hi: float, step: float, value: fl
 	s.step = step
 	s.value = value
 	s.suffix = suffix
+	s.tooltip_text = tip
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(s)
 	_brush_box.add_child(row)
 	return s
 
 
+## Список шрифтов (встроенные и файлы из папок); выбранный по id сохраняется
+func _fill_ins_fonts() -> void:
+	if _ins_font_opt == null:
+		return
+	var keep := _ins_font_ids[_ins_font_opt.selected] if _ins_font_opt.selected >= 0 and _ins_font_opt.selected < _ins_font_ids.size() else ""
+	_ins_font_ids = PaintInscriptions.font_ids()
+	_ins_font_opt.clear()
+	for id in _ins_font_ids:
+		_ins_font_opt.add_item(PaintInscriptions.font_title(id))
+	_ins_font_opt.select(maxi(_ins_font_ids.find(keep), 0))
+
+
 func _ins_active() -> bool:
 	return _ins_btn != null and _ins_btn.button_pressed and _mode == MODE_BRUSH
 
 
-## Картинка надписи для текущего текста (если текст изменился)
+## Действие по клику: 0 поставить, 1 выбрать, 2 переставить выбранную
+func _ins_action() -> int:
+	return _ins_mode_opt.selected if _ins_mode_opt != null else 0
+
+
+## Параметры надписи из полей
+func _ins_params() -> Dictionary:
+	var font_id := _ins_font_ids[_ins_font_opt.selected] if _ins_font_opt.selected >= 0 and _ins_font_opt.selected < _ins_font_ids.size() else ""
+	return {"text": _ins_text.text.strip_edges(), "font": font_id, "cap_m": _ins_cap.value / 100.0, "mm": _ins_mm.value, "angle": _ins_angle.value}
+
+
+## Ключ картинки: что меняет её пиксели (поворот в него не входит)
+func _ins_key(p: Dictionary) -> String:
+	return "%s|%s|%.3f|%.2f" % [p["text"], p["font"], float(p["cap_m"]), float(p["mm"])]
+
+
+## Картинка надписи под текущие поля (если они изменились). Параллельные вызовы сводятся к одному циклу
 func _ins_rebuild() -> void:
-	var text := _ins_text.text.strip_edges()
-	if text.is_empty() or _ins_busy:
-		return
-	if not _ins_data.is_empty() and str(_ins_data["text"]) == text:
+	if _ins_busy:
+		_ins_dirty = true
 		return
 	_ins_busy = true
-	var d: Dictionary = await PaintInscriptions.render_text(self, text)
+	while true:
+		_ins_dirty = false
+		var p := _ins_params()
+		if str(p["text"]).is_empty():
+			break
+		var key := _ins_key(p)
+		if not _ins_data.is_empty() and str(_ins_data["key"]) == key:
+			break
+		var d: Dictionary = await PaintInscriptions.render_text(self, str(p["text"]), str(p["font"]), float(p["cap_m"]), float(p["mm"]))
+		if d.is_empty():
+			_ins_info.text = "Не удалось построить картинку надписи."
+			break
+		d["key"] = key
+		_ins_data = d
+		_ins_update_info()
+		if not _ins_dirty and _ins_key(_ins_params()) == key:
+			break
 	_ins_busy = false
-	if d.is_empty():
-		_ins_info.text = "Не удалось построить картинку надписи."
-		return
-	d["text"] = text
-	_ins_data = d
-	_ins_update_info()
-	if _ins_text.text.strip_edges() != text:     # текст правили, пока строилась картинка
-		_ins_rebuild()
 
 
-## Размер картинки надписи в мире при масштабе модели из её трансформации
-func _ins_world_size(xf: Transform3D) -> Vector2:
+## Размер картинки надписи в мире при масштабе модели из её трансформации (по параметрам, с которыми картинка построена)
+func _ins_world_size(xf: Transform3D, d: Dictionary) -> Vector2:
 	var sc := xf.basis.get_scale()
-	return PaintInscriptions.world_size(int(_ins_data["w"]), int(_ins_data["h"]), int(_ins_data["font_px"]), _ins_cap.value / 100.0, (sc.x + sc.y + sc.z) / 3.0)
+	return PaintInscriptions.world_size(int(d["w"]), int(d["h"]), int(d["font_px"]), float(d["cap_m"]), (sc.x + sc.y + sc.z) / 3.0)
+
+
+## Сколько узлов Decal сейчас в сцене студии (надписи, рамка выбора, контур кисти): они делят лимит кластерных элементов со светом
+func _ins_decals_in_scene() -> int:
+	var n := 0
+	for d in screen.world.find_children("*", "Decal", true, false):
+		if (d as Decal).is_visible_in_tree():
+			n += 1
+	return n
 
 
 func _ins_update_info() -> void:
 	if _ins_info == null:
 		return
 	var n := _ins_node.count() if _ins_node != null and is_instance_valid(_ins_node) else 0
-	if _ins_data.is_empty():
-		_ins_info.text = "Надписей: %d." % n
-		return
-	var mm := PaintInscriptions.meters_per_px(_ins_cap.value / 100.0, int(_ins_data["font_px"])) * 1000.0
-	_ins_info.text = "Надписей: %d. Картинка %dx%d px, шрифт %d px, пиксель надписи около %.1f мм." % [n, int(_ins_data["w"]), int(_ins_data["h"]), int(_ins_data["font_px"]), mm]
+	var lines: Array[String] = []
+	var sel := _ins_node.selected if _ins_node != null and is_instance_valid(_ins_node) else -1
+	var head := "Надписей: %d" % n
+	if sel >= 0:
+		head += ", выбрана №%d" % (sel + 1)
+	lines.append(head + ".")
+	if not _ins_data.is_empty():
+		var mm := PaintInscriptions.meters_per_px(float(_ins_data["cap_m"]), int(_ins_data["font_px"])) * 1000.0
+		lines.append("Картинка %dx%d px, шрифт %d px, пиксель надписи около %.1f мм." % [int(_ins_data["w"]), int(_ins_data["h"]), int(_ins_data["font_px"]), mm])
+	if screen != null and screen.world != null:
+		lines.append("Декалей в сцене: %d из лимита %d (общий со светом)." % [_ins_decals_in_scene(), PaintInscriptions.cluster_limit()])
+	_ins_info.text = "\n".join(lines)
 
 
 func _ins_ensure_node() -> PaintInscriptions:
@@ -826,26 +920,116 @@ func _ins_ensure_node() -> PaintInscriptions:
 	return _ins_node
 
 
-## Клик по модели: ставит надпись в точке под курсором (нужна картинка текста; при изменённом тексте строится сначала)
-func _ins_place(pos: Vector2) -> void:
+## Клик по модели в режиме надписи
+func _ins_click(pos: Vector2) -> void:
 	var eng: PaintEngine = screen.paint_engine
 	if eng == null or not eng.is_built:
 		return
-	if _ins_data.is_empty() or str(_ins_data["text"]) != _ins_text.text.strip_edges():
-		await _ins_rebuild()
-		if _ins_data.is_empty():
-			return
+	match _ins_action():
+		1:
+			var hit := eng.raycast(screen.world.camera, pos)
+			var xf := eng.target.global_transform
+			var node := _ins_ensure_node()
+			var i := node.pick(xf * (hit["position"] as Vector3)) if not hit.is_empty() else -1
+			node.select(i)
+			if i >= 0:
+				_ins_load_fields(i)
+			_ins_update_info()
+		2:
+			_ins_move_selected(pos)
+		_:
+			if _ins_data.is_empty() or str(_ins_data["key"]) != _ins_key(_ins_params()):
+				await _ins_rebuild()
+				if _ins_data.is_empty() or str(_ins_data["key"]) != _ins_key(_ins_params()):
+					return
+			_ins_place_at(pos)
+			_ins_update_info()
+
+
+## Ставит надпись в точке экрана по готовой картинке _ins_data. Возвращает, поставлена ли
+func _ins_place_at(pos: Vector2) -> bool:
+	var eng: PaintEngine = screen.paint_engine
+	if eng == null or not eng.is_built or _ins_data.is_empty():
+		return false
 	var hit := eng.raycast(screen.world.camera, pos)
 	if hit.is_empty():
-		return
+		return false
 	if eng != _ins_engine:
 		_ins_clear()
 		_ins_engine = eng
 	var xf := eng.target.global_transform
+	var p := _ins_params()
 	var n_local: Vector3 = hit["normal"]
+	var p_local: Vector3 = hit["position"]
+	var right := (xf.basis * PaintBrushes.decal_right(n_local, float(p["angle"]))).normalized()
 	var n_world := (xf.basis.inverse().transposed() * n_local).normalized()
-	var right := (xf.basis * PaintBrushes.decal_right(n_local, _ins_angle.value)).normalized()
-	_ins_ensure_node().place(xf * (hit["position"] as Vector3), n_world, right, _ins_data["tex"], _ins_world_size(xf), _color_btn.color)
+	var node := _ins_ensure_node()
+	node.place(xf * p_local, n_world, right, _ins_data["tex"], _ins_world_size(xf, _ins_data), _color_btn.color)
+	node.entries[node.count() - 1].merge({"img": _ins_data, "text": p["text"], "font": p["font"], "cap_m": _ins_data["cap_m"], "mm": _ins_data["mm"],
+		"angle": p["angle"], "color": _color_btn.color, "pos_local": p_local, "n_local": n_local})
+	return true
+
+
+## Поля надписи показывают параметры выбранной (без перестроения картинки: она уже есть у записи)
+func _ins_load_fields(i: int) -> void:
+	var e: Dictionary = _ins_node.entries[i]
+	if not e.has("img"):
+		return
+	_ins_silent = true
+	_ins_text.text = str(e["text"])
+	_ins_font_opt.select(maxi(_ins_font_ids.find(str(e["font"])), 0))
+	_ins_cap.value = float(e["cap_m"]) * 100.0
+	_ins_mm.value = float(e["mm"])
+	_ins_angle.value = float(e["angle"])
+	_ins_silent = false
+	_ins_data = e["img"]
+
+
+## Перенос выбранной надписи в точку экрана (поворот и параметры прежние)
+func _ins_move_selected(pos: Vector2) -> void:
+	var eng: PaintEngine = screen.paint_engine
+	if _ins_node == null or _ins_node.selected < 0 or eng == null or not eng.is_built:
+		return
+	var hit := eng.raycast(screen.world.camera, pos)
+	if hit.is_empty():
+		return
+	var e: Dictionary = _ins_node.entries[_ins_node.selected]
+	if not e.has("img"):
+		return
+	var xf := eng.target.global_transform
+	var n_local: Vector3 = hit["normal"]
+	var p_local: Vector3 = hit["position"]
+	e["pos_local"] = p_local
+	e["n_local"] = n_local
+	_ins_node.reorient(_ins_node.selected, xf * p_local, (xf.basis.inverse().transposed() * n_local).normalized(),
+		(xf.basis * PaintBrushes.decal_right(n_local, float(e["angle"]))).normalized())
+
+
+## Поля и цвет палитры записываются в выбранную надпись: картинка перестраивается, место остаётся
+func _ins_apply_selected() -> void:
+	var eng: PaintEngine = screen.paint_engine
+	if _ins_node == null or _ins_node.selected < 0 or eng == null or not eng.is_built:
+		return
+	await _ins_rebuild()
+	if _ins_data.is_empty() or str(_ins_data["key"]) != _ins_key(_ins_params()) or _ins_node.selected < 0:
+		return
+	var i := _ins_node.selected
+	var e: Dictionary = _ins_node.entries[i]
+	if not e.has("img"):
+		return
+	var p := _ins_params()
+	var xf := eng.target.global_transform
+	e.merge({"img": _ins_data, "text": p["text"], "font": p["font"], "cap_m": _ins_data["cap_m"], "mm": _ins_data["mm"], "angle": p["angle"], "color": _color_btn.color})
+	var n_local: Vector3 = e["n_local"]
+	_ins_node.reorient(i, xf * (e["pos_local"] as Vector3), (xf.basis.inverse().transposed() * n_local).normalized(),
+		(xf.basis * PaintBrushes.decal_right(n_local, float(p["angle"]))).normalized())
+	_ins_node.restyle(i, _ins_data["tex"], _ins_world_size(xf, _ins_data), _color_btn.color)
+	_ins_update_info()
+
+
+func _ins_remove_selected() -> void:
+	if _ins_node != null and is_instance_valid(_ins_node):
+		_ins_node.remove(_ins_node.selected)
 	_ins_update_info()
 
 
@@ -860,6 +1044,47 @@ func _ins_clear() -> void:
 		_ins_node.clear()
 	_ins_engine = null
 	_ins_update_info()
+
+
+## Замер нагрузки: n копий текущей надписи по сетке на виде, кадр, draw call и видеопамять до и после
+func _ins_stress() -> void:
+	var eng: PaintEngine = screen.paint_engine
+	if eng == null or not eng.is_built:
+		return
+	await _ins_rebuild()
+	if _ins_data.is_empty():
+		return
+	var n := int(_ins_stress_n.value)
+	_ins_info.text = "Замер: идёт, не двигайте вид..."
+	var before := await _ins_measure()
+	var view: Vector2 = screen._view_area.size
+	var cells := n * 3
+	var cols := maxi(int(ceil(sqrt(float(cells) * view.x / maxf(view.y, 1.0)))), 1)
+	var rows := maxi(int(ceil(float(cells) / float(cols))), 1)
+	var placed := 0
+	for cy in rows:
+		for cx in cols:
+			if placed >= n:
+				break
+			if _ins_place_at(Vector2((cx + 0.5) / float(cols) * view.x, (cy + 0.5) / float(rows) * view.y)):
+				placed += 1
+	var after := await _ins_measure()
+	var text := "Замер: поставлено %d из %d (декалей в сцене %d из лимита %d). Кадр %.1f -> %.1f мс, draw call %d -> %d, видеопамять %.0f -> %.0f МБ (одна и та же картинка у всех копий)." % [
+		placed, n, int(after["decals"]), PaintInscriptions.cluster_limit(), float(before["ms"]), float(after["ms"]),
+		int(before["draws"]), int(after["draws"]), float(before["vram"]), float(after["vram"])]
+	print(text)
+	_ins_update_info()
+	_ins_info.text = text + "\n" + _ins_info.text
+
+
+func _ins_measure() -> Dictionary:
+	for i in 10:
+		await get_tree().process_frame
+	var t0 := Time.get_ticks_usec()
+	for i in 60:
+		await get_tree().process_frame
+	return {"ms": float(Time.get_ticks_usec() - t0) / 60000.0, "draws": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+		"vram": Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, "decals": _ins_decals_in_scene()}
 
 
 ## Выбор образца: «Без образца» (плоский цвет выбранной краски) и образцы PaintSamples (цвет берётся из образца)
@@ -1057,6 +1282,7 @@ func _apply_mode_visibility() -> void:
 func _enter_brush() -> void:
 	_fill_sample_options()                     # свои образцы и декали могли появиться в папке
 	_fill_decal_options()
+	_fill_ins_fonts()
 	_update_tool_levels(_paint_level())
 	var need_build: bool = screen.paint_engine == null or not screen.paint_engine.is_built
 	if need_build:
@@ -1145,6 +1371,9 @@ func view_input(event: InputEvent) -> bool:
 
 
 func handle_key(event: InputEventKey) -> bool:
+	if _ins_active() and event.keycode == KEY_DELETE and not event.ctrl_pressed:
+		_ins_remove_selected()
+		return true
 	if _mode != MODE_BRUSH or not event.ctrl_pressed:
 		return false
 	if event.keycode == KEY_Z and not event.shift_pressed:
@@ -1201,6 +1430,9 @@ func _update_cursor() -> void:
 	if _cursor == null or not is_instance_valid(_cursor):
 		_cursor = PaintCursor.new()
 		screen.world.add_child(_cursor)
+	if _ins_active() and (_ins_action() == 1 or _ins_data.is_empty()):
+		_cursor.hide_cursor()       # выбор надписи (рамка выбранной сама) или картинка ещё не построена: контура кисти нет
+		return
 	var p: Dictionary = _tool_params[_tool]
 	# направление конца: у «по мазку» последнее направление мазка, иначе по оси Y модели (случайный угол заранее неизвестен)
 	var mode := "stroke" if str(p["rotate"]) == "stroke" else "fixed"
@@ -1219,9 +1451,9 @@ func _update_cursor() -> void:
 		t_root = PaintBrushes.decal_right(_preview_normal, float(p["decal_angle"]))
 	var sc := xf.basis.get_scale()
 	var radius := eng.radius_for(float(p["size"])) * (sc.x + sc.y + sc.z) / 3.0
-	if _ins_active() and not _ins_data.is_empty():
+	if _ins_active():
 		# надпись: рамка по размеру картинки текста и сама картинка полупрозрачно, как ляжет с текущим поворотом
-		var ws := _ins_world_size(xf)
+		var ws := _ins_world_size(xf, _ins_data)
 		p = p.duplicate()
 		p["shape"] = "box"
 		p["box"] = Vector2(ws.x / ws.y, 1.0)
@@ -1262,7 +1494,7 @@ func _process(_delta: float) -> void:
 
 func _stroke_begin(pos: Vector2) -> void:
 	if _ins_active():
-		_ins_place(pos)         # режим надписи: клик ставит узел Decal, мазка нет
+		_ins_click(pos)         # режим надписи: клик работает с надписями, мазка нет
 		return
 	_stroke_active = true
 	_last_pos = pos
