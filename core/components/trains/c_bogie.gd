@@ -28,6 +28,15 @@ class BogieData:
 
 var is_derailed: bool = false
 
+## Отладочный красный цвет пробуксовки колёс (общий шейдер на material_overlay, slip_blend это instance uniform меша колеса).
+## Выключен: на колёсах нет оверлея. Переключается из F3 (вкладка Tuning, группа «Колёса»)
+const WHEEL_SHADER := preload("res://core/visual/materials/shader_wheel01_material.tres")
+var debug_slip_color := false: set = _set_debug_slip_color
+## Знак хода колёс (+1 вперёд): искры летят назад
+var _spark_dir := 1.0
+## Вагон на рельсах: вне рельсов (стол, юз) искры не идут
+var _on_rails := true
+
 # XX claude-switch: вагоны с тележками в группе, по ней C_Switch проверяет замок (стрелку под вагоном не переложить)
 const GROUP := &"bogie_owner"
 
@@ -463,6 +472,7 @@ func wheel_rotate(delta):
 	var comp_kinem = entity.get_comp(C_Kinematics) as C_Kinematics
 	var speed_real = 0.0
 	var wheel_speed = 0.0
+	_on_rails = comp_chassis.is_on_rails
 	if comp_chassis.is_on_rails	:
 		speed_real = comp_chassis.current_speed 
 		wheel_speed =  comp_chassis.wheel_surface_speed 
@@ -482,6 +492,7 @@ func wheel_rotate(delta):
 		_set_wheels_slip(0.0)
 		return
 
+	_spark_dir = 1.0 if wheel_speed >= 0.0 else -1.0
 	for wheel in wheel_nodes:
 		# Диаметр 
 		var _r: float = wheel.radius
@@ -570,13 +581,63 @@ func _set_wheels_slip(value: float) -> void:
 		_set_wheel_slip(wheel, value)
 
 
-## Пишем в меш колеса (instance uniform общего материала) только при изменении: запись каждый кадр на каждое колесо лишняя
+## Пробуксовка колеса: значение, красный цвет (только при debug_slip_color) и искры. Работаем только при изменении:
+## запись каждый кадр на каждое колесо лишняя
 func _set_wheel_slip(wheel: Dictionary, value: float) -> void:
 	if absf(float(wheel.get('slip', -1.0)) - value) < 0.002:
 		return
 	wheel['slip'] = value
-	for _mesh in wheel.meshes:
-		(_mesh as MeshInstance3D).set_instance_shader_parameter("slip_blend", value)
+	if debug_slip_color:
+		for _mesh in wheel.meshes:
+			(_mesh as MeshInstance3D).set_instance_shader_parameter("slip_blend", value)
+	_update_sparks(wheel, value)
+
+
+## Искры колеса (WheelSparks). Эмиттер создаётся при первой заметной пробуксовке, колёса без неё ничего не стоят
+func _update_sparks(wheel: Dictionary, value: float) -> void:
+	var em: Variant = wheel.get("sparks")
+	var has_em := is_instance_valid(em)
+	if not has_em and value < WheelSparks.THRESHOLD:
+		return
+	if not is_instance_valid(wheel.get("wheel_node")):
+		return
+	var allowed := _on_rails and _sparks_allowed()
+	if not has_em and not allowed:
+		return
+	var rail_x := WheelSparks.DEFAULT_RAIL_X if has_em else _rail_x_of(wheel)
+	WheelSparks.update(wheel, value if allowed else 0.0, _spark_dir, rail_x)
+
+
+## Искры разрешены уровнем качества (QualityPreset.wheel_sparks); без менеджера графики (тесты) разрешены
+func _sparks_allowed() -> bool:
+	if not is_instance_valid(GFX):
+		return true
+	var q: QualityPreset = GFX.get_quality()
+	return q == null or q.wheel_sparks
+
+
+## Половина колеи трака под тележкой колеса: из стиля трака (обычный, стрелка), иначе по умолчанию
+func _rail_x_of(wheel: Dictionary) -> float:
+	for bd in bogies_data:
+		if bd.id != int(wheel.get('bogie', -1)) or not is_instance_valid(bd.current_track):
+			continue
+		for cls in [C_FlexVisual, C_SwitchVisual]:
+			var vis = bd.current_track.get_comp(cls)
+			if vis != null and vis.get("style") is TrackStyle:
+				return (vis.get("style") as TrackStyle).rail_x
+	return WheelSparks.DEFAULT_RAIL_X
+
+
+## Красный отладочный шейдер: вешаем на меши колёс или снимаем, текущую пробуксовку пишем сразу
+func _set_debug_slip_color(on: bool) -> void:
+	debug_slip_color = on
+	for wheel in wheel_nodes:
+		for _mesh in wheel.meshes:
+			var mi := _mesh as MeshInstance3D
+			if not is_instance_valid(mi):
+				continue
+			mi.material_overlay = WHEEL_SHADER if on else null
+			mi.set_instance_shader_parameter("slip_blend", float(wheel.get('slip', 0.0)) if on else 0.0)
 
 
 

@@ -9,8 +9,6 @@ class_name C_TrainVisual extends C_Visual
 
 var rb: RigidBody3D # Ссылка на наш физический кузов
 
-const WHEEL_SHADER := preload("res://core/visual/materials/shader_wheel01_material.tres")
-
 # Массив нод с коллизиями
 var collision_nodes: Array[CollisionObject3D] 
 
@@ -66,12 +64,7 @@ func _build_bogies():
 	else:
 		_build_bogies_from_configs()
 
-	#INFO  Шейдер на колеса
-	for wheel in wheel_nodes:
-		for _mesh in wheel.meshes:
-			# Материал один на все колёса: slip_blend это instance uniform, C_Bogie пишет его в сам меш колеса
-			# (set_instance_shader_parameter), поэтому значение у каждого колеса своё и цвет не мерцает
-			(_mesh as MeshInstance3D).set_material_overlay(WHEEL_SHADER)
+	# Красный шейдер пробуксовки это отладка: его вешает C_Bogie по флагу debug_slip_color (F3), по умолчанию колёса без оверлея
 
 	#поднимаем кузов
 	# Коллизия кузова в сцене уже подогнана под меш (обнимает его). Поэтому не пересчитываем её высоту

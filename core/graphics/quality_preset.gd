@@ -65,6 +65,10 @@ class_name QualityPreset extends Resource
 ## Вместо Light3D только светящиеся элементы (LightConfig.glow_*). Дёшево: для Low
 @export var entity_light_emissive_only := false
 
+@export_category("Effects")
+## Искры из-под буксующих колёс (WheelSparks). Выключено на Low
+@export var wheel_sparks := true
+
 @export_category("Room (S7)")
 ## 0 дальний LOD, 1 средний, 2 полный
 @export var room_detail_lod := 0
@@ -83,7 +87,7 @@ static func builtin(_id: StringName) -> QualityPreset:
 				"msaa": 0, "fxaa": true,
 				"ssao": false, "ssil": false, "contact_shadows": false,
 				"tilt_shift": false, "dof": false, "outlines_all": false, "room_detail_lod": 0,
-				"entity_light_max": 3, "entity_light_emissive_only": true,
+				"entity_light_max": 3, "entity_light_emissive_only": true, "wheel_sparks": false,
 			})
 		&"medium":
 			return _make(_id, "Medium", {

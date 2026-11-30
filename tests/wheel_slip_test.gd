@@ -2,12 +2,15 @@
 extends EditorScript
 
 ###########################
-## Проверка общего материала пробуксовки колёс (паровоз: этап K1)
+## Проверка пробуксовки колёс: общий материал (этап K1) и искры (этап K1b)
 ###########################
 ## Запуск: открыть файл, File → Run (Ctrl+Shift+X). Сцена и сущность не нужны. Проверяет:
 ## 1. slip_blend в шейдере колёс объявлен как instance uniform, а в материале .tres значения нет;
 ## 2. C_Bogie._set_wheel_slip пишет значение в меш своего колеса и не трогает соседнее колесо;
-## 3. повторная запись почти того же значения пропускается (порог 0.002), заметное изменение проходит.
+## 3. повторная запись почти того же значения пропускается (порог 0.002), заметное изменение проходит;
+## 4. красный цвет пишется в меш только при debug_slip_color, без флага меш чистый;
+## 5. искры (WheelSparks): нет ниже порога, эмиттер создаётся лениво, ставится в точку касания, разворачивается по ходу,
+##    гаснет при остановке, процессный материал общий на колею.
 ## Итог в Output: «OK» или список ошибок.
 
 
@@ -23,6 +26,7 @@ func _run() -> void:
 
 	# 2. Запись в разные колёса
 	var bg := C_Bogie.new()
+	bg.debug_slip_color = true
 	var mesh_a := MeshInstance3D.new()
 	var mesh_b := MeshInstance3D.new()
 	var wheel_a := {"meshes": [mesh_a]}
@@ -41,9 +45,21 @@ func _run() -> void:
 	bg._set_wheel_slip(wheel_a, 0.0)
 	_near(errors, "сброс в ноль проходит", float(mesh_a.get_instance_shader_parameter("slip_blend")), 0.0)
 
+	# 4. Без флага красный цвет в меш не пишется, а пробуксовка колеса запоминается
+	bg.debug_slip_color = false
+	var mesh_c := MeshInstance3D.new()
+	var wheel_c := {"meshes": [mesh_c]}
+	bg._set_wheel_slip(wheel_c, 0.5)
+	_near(errors, "без флага: пробуксовка запомнена", float(wheel_c.slip), 0.5)
+	var raw = mesh_c.get_instance_shader_parameter("slip_blend")
+	_check(errors, "без флага: в меше колеса нет значения", raw == null or absf(float(raw)) < 0.0001)
+
 	mesh_a.free()
 	mesh_b.free()
+	mesh_c.free()
 	bg.free()
+
+	_test_sparks(errors)
 
 	if errors.is_empty():
 		print("OK: общий материал колёс, slip_blend у каждого меша свой")
@@ -51,6 +67,39 @@ func _run() -> void:
 		print("ОШИБКИ (%d):" % errors.size())
 		for e in errors:
 			print("  - ", e)
+
+
+func _test_sparks(errors: Array[String]) -> void:
+	var pivot := Node3D.new()
+	var axle := Node3D.new()
+	axle.position = Vector3(0.0, 0.0, 1.5)
+	pivot.add_child(axle)
+	var wheel := {"wheel_node": axle, "radius": 0.9, "meshes": []}
+	WheelSparks.update(wheel, 0.1, 1.0, 0.875)
+	_check(errors, "искры: ниже порога эмиттер не создаётся", wheel.get("sparks") == null)
+	WheelSparks.update(wheel, 0.6, 1.0, 0.875)
+	var em := wheel.get("sparks") as GPUParticles3D
+	_check(errors, "искры: выше порога эмиттер создан ребёнком узла тележки", em != null and em.get_parent() == pivot)
+	if em != null:
+		_check(errors, "искры: включены", em.emitting)
+		_check(errors, "искры: частицы в мировых координатах", not em.local_coords)
+		_near(errors, "искры: точка касания по Y", em.position.y, -0.9)
+		_near(errors, "искры: точка касания по Z", em.position.z, 1.5)
+		_near(errors, "искры: ход вперёд, поворот 0", em.rotation.y, 0.0)
+		_check(errors, "искры: доля частиц между 0.25 и 1", em.amount_ratio >= 0.25 and em.amount_ratio <= 1.0)
+		WheelSparks.update(wheel, 0.6, -1.0, 0.875)
+		_near(errors, "искры: ход назад, поворот на 180°", absf(em.rotation.y), PI)
+		_check(errors, "искры: эмиттер один", wheel.get("sparks") == em and pivot.get_child_count() == 2)
+		var mat := em.process_material
+		var wheel2 := {"wheel_node": axle, "radius": 0.9, "meshes": []}
+		WheelSparks.update(wheel2, 0.9, 1.0, 0.875)
+		_check(errors, "искры: процессный материал общий на колею", (wheel2.get("sparks") as GPUParticles3D).process_material == mat)
+		var wheel3 := {"wheel_node": axle, "radius": 0.9, "meshes": []}
+		WheelSparks.update(wheel3, 0.9, 1.0, 1.45)
+		_check(errors, "искры: у другой колеи свой материал", (wheel3.get("sparks") as GPUParticles3D).process_material != mat)
+		WheelSparks.update(wheel, 0.0, 1.0, 0.875)
+		_check(errors, "искры: при остановке гаснут", not em.emitting)
+	pivot.free()
 
 
 func _check(errors: Array[String], name: String, ok: bool) -> void:

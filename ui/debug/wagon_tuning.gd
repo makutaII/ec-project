@@ -30,6 +30,7 @@ const GROUPS: Array[Dictionary] = [
 	{"id": "coupler", "tab": TAB_TUNING, "title": "Coupler (Сцепка)"},
 	{"id": "coupler_feel", "tab": TAB_TUNING, "title": "Coupler: ощущение (не в паспорте)"},
 	{"id": "body", "tab": TAB_TUNING, "title": "Тело RigidBody (не в паспорте)"},
+	{"id": "wheels", "tab": TAB_TUNING, "title": "Колёса: отладка (не в паспорте)"},
 	{"id": "susp_switches", "tab": TAB_SUSPENSION, "title": "Включатели (не в паспорте)"},
 	{"id": "susp_mass", "tab": TAB_SUSPENSION, "title": "Mass"},
 	{"id": "susp_modes", "tab": TAB_SUSPENSION, "title": "Body modes (частота, демпфирование)"},
@@ -114,7 +115,7 @@ const _SPINS := [
 	["pivot_height", "susp_geometry", "Высота оси качания, ю", 0.0, 5.0, 0.05, "susp", "susp", ""],
 ]
 
-## Включатели (C_Chassis). key, group, label, tip
+## Включатели. key, group, label, tip, owner (по умолчанию chs: C_Chassis)
 const _TOGGLES := [
 	["enable_suspension", "susp_switches", "Подвеска включена", "Выключение гасит входы подвески, кузов плавно возвращается в покой"],
 	["debug_susp_vertical", "susp_switches", "Вертикаль (стыки, неровности)", ""],
@@ -122,6 +123,7 @@ const _TOGGLES := [
 	["debug_susp_roll", "susp_switches", "Крен в кривых", ""],
 	["debug_susp_lateral", "susp_switches", "Боковая раскачка", ""],
 	["debug_susp_hunting", "susp_switches", "Рыскание тележек", ""],
+	["debug_slip_color", "wheels", "Красный цвет пробуксовки", "Колесо краснеет при проскальзывании (общий шейдер, instance uniform). По умолчанию выключено: искры идут и без него", "bog"],
 ]
 
 ## Подсказки ручек с пояснением (key -> текст)
@@ -148,7 +150,7 @@ static func params() -> Array[Dictionary]:
 			tab_of[g.id] = g.tab
 		for t in _TOGGLES:
 			_params.append({"key": t[0], "group": t[1], "tab": tab_of[t[1]], "kind": Kind.TOGGLE, "label": t[2],
-					"tip": t[3], "owner": "chs", "dest": "", "field": t[0]})
+					"tip": t[3], "owner": t[4] if t.size() > 4 else "chs", "dest": "", "field": t[0]})
 		for r in _SPINS:
 			_params.append({"key": r[0], "group": r[1], "tab": tab_of[r[1]], "kind": Kind.SPIN, "label": r[2],
 					"tip": _TIPS.get(r[0], ""), "min": r[3], "max": r[4], "step": r[5], "owner": r[6],
@@ -203,6 +205,7 @@ static func var_name(key: String) -> String:
 		"eng": return "C_Engine." + key
 		"cpl": return "C_Coupler." + key
 		"chs": return "C_Chassis." + key
+		"bog": return "C_Bogie." + key
 		"mat": return "rb.physics_material_override." + key
 		"rb": return "rb." + key
 		"susp": return "SuspensionConfig." + key
@@ -224,6 +227,7 @@ static func _owner(entity: Entity, which: String, for_write := false) -> Object:
 		"eng": return entity.get_comp(C_Engine)
 		"cpl": return entity.get_comp(C_Coupler)
 		"chs": return entity.get_comp(C_Chassis)
+		"bog": return entity.get_comp(C_Bogie)
 		"rb": return _body(entity)
 		"mat":
 			var rb := _body(entity)
