@@ -1,0 +1,34 @@
+[gd_resource type="Resource" script_class="TrackStyle" format=3]
+
+[ext_resource type="Script" uid="uid://cfpx56q1cgoy5" path="res://core/components/tracks/track_style.gd" id="1_ts"]
+[ext_resource type="Shader" uid="uid://rhbsjgsh4xd7" path="res://data/roads/shaders/road_surface.gdshader" id="2_sh"]
+
+[sub_resource type="ShaderMaterial" id="Material_asphalt_busstop_l"]
+render_priority = 0
+shader = ExtResource("2_sh")
+shader_parameter/asphalt_color = Color(0.17, 0.17, 0.18, 1)
+shader_parameter/asphalt_roughness = 0.95
+shader_parameter/use_asphalt_texture = false
+shader_parameter/asphalt_tiling = Vector2(0.1, 4)
+shader_parameter/line_color = Color(0.9, 0.9, 0.84, 1)
+shader_parameter/line_pos = 0.5
+shader_parameter/line_width = 0.02
+shader_parameter/dash_length = 2.5
+shader_parameter/gap_length = 2.5
+shader_parameter/line_enabled = true
+shader_parameter/platform_enabled = true
+shader_parameter/platform_color = Color(0.55, 0.55, 0.56, 1)
+shader_parameter/platform_from = 0.0
+shader_parameter/platform_to = 0.2845
+
+[resource]
+script = ExtResource("1_ts")
+id = &"asphalt_busstop_l"
+rail_enabled = false
+rail_profile = null
+sleeper_enabled = false
+ballast_profile = PackedVector2Array(-5.8, 0, -5.8, 0.3, 2.5, 0.3, 2.5, 0)
+ballast_material = SubResource("Material_asphalt_busstop_l")
+ballast_uv_tile = Vector2(1, 0)
+collision_width = 4.0
+collision_end_inset = 0.4

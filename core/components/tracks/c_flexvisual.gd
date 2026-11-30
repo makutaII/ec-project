@@ -101,7 +101,10 @@ func _process(_delta: float) -> void:
 # ==========================================
 
 func _build_instance() -> Node3D:
-	var sk := TrackMeshBuilder.build_skeleton(style, "FlexTrack")
+	# XX claude-car CS4d: слой основания из паспорта (путь ещё не создан): tracks у рельсов, roads у flex дороги
+	var sidc := get_comp(C_Identity) as C_Identity
+	var scfg := sidc.object_config as TrackConfig if sidc else null
+	var sk := TrackMeshBuilder.build_skeleton(style, "FlexTrack", scfg.solid_layer_bit() if scfg != null else (1 << 2))
 	mesh_node = sk.mesh_node
 	sleepers = sk.sleepers
 	ballast = sk.ballast
@@ -136,16 +139,19 @@ func _rebuild() -> void:
 func _rebuild_collision(curve: Curve3D, L: float) -> void:
 	var cuts := TrackMeshBuilder.collision_cuts(curve, L, _preview, false, style.collision_end_inset)
 	var nseg := cuts.size() - 1
-	_resize_pool(nseg)
+	var fpath := get_comp(C_Path) as C_Path
+	var hs := 3 if fpath == null or fpath.has_rail_shapes() else 1   # XX claude-car CS4d: у дороги нет шейпов рельсов
+	_resize_pool(nseg, hs)
 	for i in nseg:
 		var bx := TrackMeshBuilder.segment_boxes(style, curve, L, cuts[i], cuts[i + 1])
 		TrackMeshBuilder.set_box(_ballast_shapes[i], bx.ballast_size, bx.ballast_xf)
-		TrackMeshBuilder.set_box(_head_shapes[3 * i], bx.ballast_size, bx.ballast_xf)
-		TrackMeshBuilder.set_box(_head_shapes[3 * i + 1], bx.rail_size, bx.rail_l_xf)
-		TrackMeshBuilder.set_box(_head_shapes[3 * i + 2], bx.rail_size, bx.rail_r_xf)
+		TrackMeshBuilder.set_box(_head_shapes[hs * i], bx.ballast_size, bx.ballast_xf)
+		if hs == 3:
+			TrackMeshBuilder.set_box(_head_shapes[3 * i + 1], bx.rail_size, bx.rail_l_xf)
+			TrackMeshBuilder.set_box(_head_shapes[3 * i + 2], bx.rail_size, bx.rail_r_xf)
 
 
-func _resize_pool(nseg: int) -> void:
+func _resize_pool(nseg: int, hs: int = 3) -> void:
 	while _ballast_shapes.size() < nseg:
 		var cs := TrackMeshBuilder.new_shape(Vector3.ONE)
 		ballast.add_child(cs)
@@ -153,11 +159,11 @@ func _resize_pool(nseg: int) -> void:
 	while _ballast_shapes.size() > nseg:
 		var old: CollisionShape3D = _ballast_shapes.pop_back()
 		old.queue_free()
-	while _head_shapes.size() < nseg * 3:
+	while _head_shapes.size() < nseg * hs:
 		var cs := TrackMeshBuilder.new_shape(Vector3.ONE)
 		head.add_child(cs)
 		_head_shapes.append(cs)
-	while _head_shapes.size() > nseg * 3:
+	while _head_shapes.size() > nseg * hs:
 		var old2: CollisionShape3D = _head_shapes.pop_back()
 		old2.queue_free()
 

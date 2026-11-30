@@ -106,7 +106,7 @@ func _ready() -> void:
 				var s := load(ROAD_DIR + f) as EntitySetting
 				if s != null:
 					settings.append(s)
-	check("в папке есть объекты дорог (ожидается 19: 4 прямых, 6 поворотов, 2 развилки, 2 Т-образных, 2 пандуса, 3 элемента управления)", settings.size() == 19)
+	check("в папке есть объекты дорог (ожидается 24: 4 прямых, 6 поворотов, 2 развилки, 2 Т-образных, 1 гибкая, 2 остановки, 2 петли, 2 пандуса, 3 элемента управления)", settings.size() == 24)
 	for s in settings:
 		var idc: IdentitySetting = null
 		for c in s.components:

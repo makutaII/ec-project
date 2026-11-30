@@ -471,7 +471,7 @@ func _find_end_socket(world: Vector3) -> Dictionary:
 		if other == null or other == entity or other.is_queued_for_deletion() or other.has_comp(C_Ghost):
 			continue
 		var oc := other.get_comp(C_Socket) as C_Socket
-		if not oc or oc.network() != &"rail":   # XX claude-car CS1: flex цепляется только к рельсам
+		if not oc or oc.network() != C_Path.network_of(entity):   # XX claude-car CS1: flex цепляется только к своей сети (CS4d: рельс к рельсу, дорога к дороге)
 			continue
 		for s in oc.sockets:
 			var a: Area3D = s.socket
@@ -520,7 +520,7 @@ func _neighbor_start() -> Dictionary:
 		if other == null or other == entity or other.is_queued_for_deletion() or other.has_comp(C_Ghost):
 			continue
 		var oc := other.get_comp(C_Socket) as C_Socket
-		if not oc or oc.network() != &"rail":   # XX claude-car CS1: flex цепляется только к рельсам
+		if not oc or oc.network() != C_Path.network_of(entity):   # XX claude-car CS1: flex цепляется только к своей сети (CS4d: рельс к рельсу, дорога к дороге)
 			continue
 		for s in oc.sockets:
 			var a: Area3D = s.socket
