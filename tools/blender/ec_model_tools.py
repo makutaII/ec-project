@@ -1291,6 +1291,14 @@ UV2_WEIGHT_MAX = 8.0
 UV2_FACES_FAST = 20000   # больше граней: упаковка по прямоугольникам (AABB), вогнутая слишком долгая
 
 
+def decode_console(data):
+    """Вывод дочернего процесса в текст: UTF-8, а если байты не UTF-8 (консоль Windows), то cp1251"""
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return data.decode("cp1251", errors="replace")
+
+
 def uv2_weight_of(obj):
     """Вес плотности UV2 меша: Custom Property uv2_weight на объекте (1 = как у всех). Это множитель линейной плотности текселей:
     2 даёт вдвое больше текселей на метр (нужные поверхности, например борта под надписи), 0.25 вчетверо меньше (колёса, шатуны, днище)"""
@@ -1643,9 +1651,11 @@ def run_preflight_tool(glb, kind, brush):
     try:
         # Байты через канал и своя расшифровка: в Blender 5 на Windows subprocess.run(capture_output, text) вернул stdout None
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)   # Windows: без мигающего окна консоли
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=flags)
+        # Python на Windows при выводе в канал берёт кодировку консоли (cp1251): просим UTF-8 явно, иначе в отчёте кракозябры
+        env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=flags, env=env)
         out, _ = proc.communicate(timeout=120)
-        text = (out or b"").decode("utf-8", errors="replace")
+        text = decode_console(out or b"")
         if not text.strip():
             return "glb_preflight.py ничего не вывел (код %s): запустите проверку файла вручную." % proc.returncode
         return text

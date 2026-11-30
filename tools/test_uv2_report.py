@@ -146,6 +146,8 @@ if loaded:
           and abs(big.uv_layers[1].data[2].uv.x - 0.5) < 1e-9, (done, ux))
     cx = sum(ux) / 4
     check("apply_uv2_weights: центр меша на месте (0.65)", abs(cx - 0.65) < 1e-9, cx)
+    s = "Лист UV2 занят на 57%"
+    check("decode_console: UTF-8 как есть, cp1251 расшифровывается, а не превращается в «?»", mod.decode_console(s.encode("utf-8")) == s and mod.decode_console(s.encode("cp1251")) == s)
 
 if loaded:
     check("uv_plan: нет карт, одна карта, две карты без и с пересозданием", mod.uv_plan(0) == (True, True, False) and mod.uv_plan(1) == (False, True, False)
