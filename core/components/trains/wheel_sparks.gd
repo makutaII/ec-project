@@ -14,17 +14,17 @@ class_name WheelSparks extends RefCounted
 ## Порог пробуксовки (0..1, slip_normalized из C_Bogie), с которого идут искры
 const THRESHOLD := 0.15
 ## Частиц на эмиттер при полной пробуксовке и время жизни искры, с
-const AMOUNT := 24
+const AMOUNT := 12
 const LIFETIME := 0.45
 ## Размер искры (сторона квадрата), ед.
-const SIZE := 0.12
+const SIZE := 0.08
 ## Дальше от камеры искры не рисуются (visibility_range_end), ед.
 const VISIBLE_RANGE := 120.0
 ## Колея по умолчанию (половина), если у трака нет стиля: обычный стиль рельсов
 const DEFAULT_RAIL_X := 0.875
 ## Скорость вылета, ед/с. Искры летят назад по ходу и вверх
-const SPEED_MIN := 2.0
-const SPEED_MAX := 5.0
+const SPEED_MIN := 8.0
+const SPEED_MAX := 12.0
 ## Яркость в начале жизни (HDR, для glow) и цвет к концу (альфа 0: затухание)
 const COLOR_HOT := Color(4.0, 2.4, 0.9, 1.0)
 const COLOR_END := Color(1.0, 0.3, 0.05, 0.0)

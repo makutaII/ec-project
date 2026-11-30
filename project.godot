@@ -525,6 +525,8 @@ common/physics_ticks_per_second=120
 [rendering]
 
 rendering_device/driver.windows="d3d12"
+textures/default_filters/anisotropic_filtering_level=3
+textures/decals/filter=5
 
 [version_bumper]
 
