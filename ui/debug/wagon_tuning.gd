@@ -31,6 +31,7 @@ const GROUPS: Array[Dictionary] = [
 	{"id": "coupler_feel", "tab": TAB_TUNING, "title": "Coupler: ощущение (не в паспорте)"},
 	{"id": "body", "tab": TAB_TUNING, "title": "Тело RigidBody (не в паспорте)"},
 	{"id": "wheels", "tab": TAB_TUNING, "title": "Колёса: отладка (не в паспорте)"},
+	{"id": "sparks", "tab": TAB_TUNING, "title": "Искры пробуксовки (SparkTuning)"},
 	{"id": "susp_switches", "tab": TAB_SUSPENSION, "title": "Включатели (не в паспорте)"},
 	{"id": "susp_mass", "tab": TAB_SUSPENSION, "title": "Mass"},
 	{"id": "susp_modes", "tab": TAB_SUSPENSION, "title": "Body modes (частота, демпфирование)"},
@@ -115,6 +116,21 @@ const _SPINS := [
 	["pivot_height", "susp_geometry", "Высота оси качания, ю", 0.0, 5.0, 0.05, "susp", "susp", ""],
 ]
 
+## Искры (SparkTuning): ручки живут на вагоне в C_Bogie.spark_tuning, в паспорт идут в WagonConfig.spark_tuning (dest "spark")
+const _SPARK_SPINS := [
+	["spark_threshold", "Порог пробуксовки (0..1)", 0.0, 1.0, 0.01, "threshold", "Ниже этого значения искр нет. Пробуксовка 1.0 это срыв на 3 м/с и больше"],
+	["spark_amount", "Количество частиц на пару", 1.0, 200.0, 1.0, "amount", "Частиц на колёсную пару при полной пробуксовке (при слабой меньше)"],
+	["spark_lifetime", "Время жизни искры, с", 0.05, 3.0, 0.01, "lifetime", ""],
+	["spark_size", "Размер искры, м", 0.01, 1.0, 0.005, "size", "Сторона квадрата-спрайта"],
+	["spark_speed_min", "Скорость вылета: мин, м/с", 0.0, 30.0, 0.1, "speed_min", ""],
+	["spark_speed_max", "Скорость вылета: макс, м/с", 0.0, 30.0, 0.1, "speed_max", ""],
+	["spark_height", "Высота вылета", 0.0, 4.0, 0.05, "height", "Подъём направления над горизонталью: 0 искры идут вдоль рельса назад, 1 под 45°, больше круче вверх"],
+	["spark_spread", "Разброс, °", 0.0, 90.0, 1.0, "spread_deg", ""],
+	["spark_gravity", "Гравитация, м/с²", 0.0, 30.0, 0.1, "gravity", "Как быстро искры падают"],
+	["spark_brightness", "Яркость (HDR)", 0.1, 20.0, 0.1, "brightness", "Множитель цвета: больше, ярче свечение (если в окружении включен glow)"],
+	["spark_range", "Дальность видимости, м", 5.0, 500.0, 5.0, "visible_range", "Дальше от камеры искры не рисуются"],
+]
+
 ## Включатели. key, group, label, tip, owner (по умолчанию chs: C_Chassis)
 const _TOGGLES := [
 	["enable_suspension", "susp_switches", "Подвеска включена", "Выключение гасит входы подвески, кузов плавно возвращается в покой"],
@@ -140,6 +156,7 @@ static var _params: Array[Dictionary] = []
 static var _index: Dictionary = {}
 static var _default_susp: SuspensionConfig
 static var _default_tuning: UnitTuning
+static var _default_spark: SparkTuning
 
 
 ## Все ручки: {key, group, tab, kind, label, tip, min, max, step, owner, dest, field}
@@ -155,6 +172,9 @@ static func params() -> Array[Dictionary]:
 			_params.append({"key": r[0], "group": r[1], "tab": tab_of[r[1]], "kind": Kind.SPIN, "label": r[2],
 					"tip": _TIPS.get(r[0], ""), "min": r[3], "max": r[4], "step": r[5], "owner": r[6],
 					"dest": r[7], "field": r[8] if r[8] != "" else r[0]})
+		for s in _SPARK_SPINS:
+			_params.append({"key": s[0], "group": "sparks", "tab": TAB_TUNING, "kind": Kind.SPIN, "label": s[1], "tip": s[6],
+					"min": s[2], "max": s[3], "step": s[4], "owner": "spk", "dest": "spark", "field": s[5]})
 		_add_layout_params()
 		for p in _params:
 			_index[p.key] = p
@@ -206,6 +226,7 @@ static func var_name(key: String) -> String:
 		"cpl": return "C_Coupler." + key
 		"chs": return "C_Chassis." + key
 		"bog": return "C_Bogie." + key
+		"spk": return "SparkTuning." + p.field
 		"mat": return "rb.physics_material_override." + key
 		"rb": return "rb." + key
 		"susp": return "SuspensionConfig." + key
@@ -228,6 +249,9 @@ static func _owner(entity: Entity, which: String, for_write := false) -> Object:
 		"cpl": return entity.get_comp(C_Coupler)
 		"chs": return entity.get_comp(C_Chassis)
 		"bog": return entity.get_comp(C_Bogie)
+		"spk":
+			var bc := entity.get_comp(C_Bogie) as C_Bogie
+			return bc.spark_tuning if bc != null else null
 		"rb": return _body(entity)
 		"mat":
 			var rb := _body(entity)
@@ -253,7 +277,9 @@ static func read(entity: Entity, key: String) -> Variant:
 	if p.owner == "layout":
 		return _read_layout(entity, p)
 	var o := _owner(entity, p.owner)
-	return o.get(key) if o else null
+	if o == null:
+		return null
+	return o.get(p.field if p.owner == "spk" else key)
 
 
 ## Записывает значение. Без нужного компонента ничего не делает
@@ -272,6 +298,12 @@ static func write(entity: Entity, key: String, value: Variant) -> void:
 		v = bool(value)
 	else:
 		v = float(value)
+	if p.owner == "spk":
+		# Целые поля (amount) принимают только int; новые числа применяем к уже созданным эмиттерам
+		var fld: String = p.field
+		o.set(fld, roundi(v) if typeof(o.get(fld)) == TYPE_INT else v)
+		(entity.get_comp(C_Bogie) as C_Bogie).refresh_sparks()
+		return
 	o.set(key, v)
 	if key == "mass":
 		var kin := o as C_Kinematics
@@ -364,6 +396,7 @@ static func missing_reason(group_id: String) -> String:
 		"body": return "нет тела или physics material"
 		"kinematics", "yaw": return "нет кинематики (C_Kinematics)"
 		"mesh": return "нет визуала вагона (C_TrainVisual)"
+		"sparks": return "нет колёс (C_Bogie)"
 		"bogies_all", "bogie0", "bogie1", "bogie2", "bogie3": return "нет такой тележки (или нет C_Bogie)"
 	return "нет шасси (C_Chassis)"
 
@@ -398,6 +431,14 @@ static func _passport_source(entity: Entity, which: String, create := false) -> 
 	if which.begins_with("bogie:"):
 		var i := int(which.get_slice(":", 1))
 		return cfg.bogie_configs[i] if i < cfg.bogie_configs.size() else null
+	if which == "spark":
+		if cfg.spark_tuning == null:
+			if not create:
+				if _default_spark == null:
+					_default_spark = SparkTuning.new()
+				return _default_spark
+			cfg.spark_tuning = SparkTuning.new()
+		return cfg.spark_tuning
 	if which.begins_with("tol:"):
 		return _tuning_source(entity, cfg, int(which.get_slice(":", 1)), create)
 	if cfg.suspension == null:
@@ -461,6 +502,7 @@ static func save_to_passport(entity: Entity, tab: String) -> Dictionary:
 	if diff.is_empty():
 		return {"ok": true, "message": "Паспорт уже совпадает с вагоном."}
 	var susp_was_null := cfg.suspension == null
+	var spark_was_null := cfg.spark_tuning == null
 	for d in diff:
 		_field_set(_passport_source(entity, d.dest, true), d.field, d.value)
 	var setting := (entity.get_comp(C_Identity) as C_Identity).setting
@@ -475,6 +517,8 @@ static func save_to_passport(entity: Entity, tab: String) -> Dictionary:
 			_field_set(_passport_source(entity, d.dest, true), d.field, d.old)
 		if susp_was_null:
 			cfg.suspension = null
+		if spark_was_null:
+			cfg.spark_tuning = null
 		return {"ok": false, "message": "Не записано в %s: %s." % [path, error_string(err)]}
 	return {"ok": true, "message": "Записано в %s: %d знач." % [path, diff.size()]}
 
@@ -483,7 +527,8 @@ static func save_to_passport(entity: Entity, tab: String) -> Dictionary:
 static func passport_diff_text(entity: Entity, tab: String) -> String:
 	var lines: PackedStringArray = []
 	for d in passport_diff(entity, tab):
-		lines.append("%s%s = %s" % ["suspension." if d.dest == "susp" else "", d.field, String.num(d.value, 4)])
+		var prefix := "suspension." if d.dest == "susp" else ("spark_tuning." if d.dest == "spark" else "")
+		lines.append("%s%s = %s" % [prefix, d.field, String.num(d.value, 4)])
 	return "\n".join(lines)
 
 
@@ -502,7 +547,7 @@ static func _field_set(src: Object, field: String, value: float) -> void:
 		v[_axis(field.get_slice(":", 1))] = value
 		src.set(fname, v)
 	else:
-		src.set(field, value)
+		src.set(field, roundi(value) if typeof(src.get(field)) == TYPE_INT else value)   # int-поля (amount) не принимают float
 
 
 static func _axis(c: String) -> int:

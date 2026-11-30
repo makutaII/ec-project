@@ -48,6 +48,16 @@ static func clamp_yaw(local_basis: Basis, limit_deg: float) -> Basis:
 	return Basis.from_euler(e, EULER_ORDER_YXZ)
 
 
+## Разворот узла лицом к носу кузова. Базис узла по хорде осей идёт вдоль сплайна, а вагон, посаженный против сплайна (задом),
+## смотрит носом в обратную сторону: узел оказывался развёрнутым на 180° относительно кузова (рама и средние оси зеркально,
+## а предел курса сжимал этот разворот в несколько градусов). Если -Z узла смотрит от носа кузова, поворачиваем его на 180° вокруг своей вертикали.
+## local_basis это базис узла в осях кузова
+static func face_body(local_basis: Basis) -> Basis:
+	if local_basis.z.z >= 0.0:
+		return local_basis
+	return local_basis * Basis(Vector3.UP, PI)
+
+
 ## Фаза в обратную сторону: поза покоя (0) остаётся на месте, цикл идёт назад
 static func reverse_phase(phase: float) -> float:
 	return fposmod(1.0 - phase, 1.0)

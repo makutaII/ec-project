@@ -52,8 +52,18 @@ func _run() -> void:
 	_expect(errors, "фаза: назад на четверть", BogieMath.wheel_phase(PI / 2.0), 0.75)
 	_expect(errors, "фаза: полный оборот", BogieMath.wheel_phase(-TAU), 0.0, 0.0001)
 
+	# 6. Узел лицом к носу кузова (вагон задом на сплайне: узел по хорде развёрнут на 180°)
+	var same := BogieMath.face_body(Basis.IDENTITY)
+	_expect_bool(errors, "узел по носу: без изменений", same.is_equal_approx(Basis.IDENTITY), true)
+	var back := BogieMath.face_body(Basis(Vector3.UP, PI))
+	_expect_bool(errors, "узел задом: разворот на 180°", back.is_equal_approx(Basis.IDENTITY), true)
+	_expect(errors, "узел почти задом (кривая): курс -0.05", BogieMath.face_body(Basis(Vector3.UP, PI - 0.05)).get_euler(EULER_ORDER_YXZ).y, -0.05, 0.0001)
+	_expect(errors, "узел почти по носу: курс 0.05", BogieMath.face_body(Basis(Vector3.UP, 0.05)).get_euler(EULER_ORDER_YXZ).y, 0.05, 0.0001)
+	_expect(errors, "узел задом, предел 3°: курс сжат до -3°, а не до разворота",
+			BogieMath.clamp_yaw(BogieMath.face_body(Basis(Vector3.UP, PI - 0.2)), 3.0).get_euler(EULER_ORDER_YXZ).y, deg_to_rad(-3.0), 0.0001)
+
 	if errors.is_empty():
-		print("OK: оси узла, вес точки кузова и фаза колеса")
+		print("OK: оси узла, вес точки кузова, фаза колеса и разворот узла к носу")
 	else:
 		print("ОШИБКИ (%d):" % errors.size())
 		for e in errors:

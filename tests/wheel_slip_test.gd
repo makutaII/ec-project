@@ -12,7 +12,8 @@ extends EditorScript
 ## 5. ведущие колёса (BogieMath.powered_wheels, ModelRig.driven_of): у паровоза большие колёса, без мотора и с driven = 0 нет;
 ##    юз заблокированных колёс (slip есть, срыва spin нет) искр не даёт;
 ## 6. искры (WheelSparks): нет ниже порога, эмиттер создаётся лениво, ставится в точку касания, разворачивается по ходу,
-##    гаснет при остановке, процессный материал общий на колею.
+##    гаснет при остановке, процессный материал общий на колею;
+## 7. SparkTuning (F3): порог и количество из настроек, configure применяет числа к уже созданному эмиттеру, ручки F3 есть.
 ## Итог в Output: «OK» или список ошибок.
 
 
@@ -63,6 +64,7 @@ func _run() -> void:
 
 	_test_powered(errors)
 	_test_sparks(errors)
+	_test_spark_tuning(errors)
 
 	if errors.is_empty():
 		print("OK: общий материал колёс, slip_blend у каждого меша свой")
@@ -143,6 +145,42 @@ func _test_sparks(errors: Array[String]) -> void:
 		WheelSparks.update(wheel, 0.0, 1.0, 0.875)
 		_check(errors, "искры: при остановке гаснут", not em.emitting)
 	pivot.free()
+
+
+func _test_spark_tuning(errors: Array[String]) -> void:
+	var t := SparkTuning.new()
+	t.threshold = 0.5
+	t.amount = 40
+	var pivot := Node3D.new()
+	var axle := Node3D.new()
+	pivot.add_child(axle)
+	var wheel := {"wheel_node": axle, "radius": 0.9, "meshes": []}
+	WheelSparks.update(wheel, 0.4, 1.0, 0.875, t)
+	_check(errors, "настройки: ниже своего порога искр нет", wheel.get("sparks") == null)
+	WheelSparks.update(wheel, 0.8, 1.0, 0.875, t)
+	var em := wheel.get("sparks") as GPUParticles3D
+	_check(errors, "настройки: выше своего порога эмиттер есть", em != null)
+	if em != null:
+		_check(errors, "настройки: количество частиц 40", em.amount == 40)
+		t.amount = 10
+		t.size = 0.3
+		t.visible_range = 50.0
+		t.height = 2.0
+		var old_mat := em.process_material
+		WheelSparks.configure(em, 0.875, t)
+		_check(errors, "configure: количество 10", em.amount == 10)
+		_near(errors, "configure: размер искры", (em.draw_pass_1 as QuadMesh).size.x, 0.3)
+		_near(errors, "configure: дальность", em.visibility_range_end, 50.0)
+		_check(errors, "configure: другая высота вылета даёт другой материал", em.process_material != old_mat)
+		var pm := em.process_material as ParticleProcessMaterial
+		_near(errors, "configure: направление идёт вверх сильнее", pm.direction.y / pm.direction.z, 2.0)
+	pivot.free()
+	# Ручки F3 и запись целого поля
+	_check(errors, "F3: ручка spark_amount есть", WagonTuning.var_name("spark_amount") == "SparkTuning.amount")
+	_check(errors, "F3: ручка spark_height есть", WagonTuning.var_name("spark_height") == "SparkTuning.height")
+	var raw := SparkTuning.new()
+	WagonTuning._field_set(raw, "amount", 31.6)
+	_check(errors, "F3: целое поле принимает float", raw.amount == 32)
 
 
 func _check(errors: Array[String], name: String, ok: bool) -> void:

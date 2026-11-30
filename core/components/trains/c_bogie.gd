@@ -22,6 +22,8 @@ class BogieData:
 	var calculated_global_basis: Basis
 	## Мировой базис узла по хорде его осей (как его выставил расчёт). Нужен, чтобы после перемещения кузова считать допуски точно
 	var world_basis := Basis.IDENTITY
+	## Узел собран из модели (ModelRig): его разворачиваем носом к носу кузова всегда, а не только при допусках
+	var from_rig := false
 	## Точка узла на рельсе (центровка по BogieConfig.axle_balance), считается только при lateral_play > 0
 	var rail_pos := Vector3.ZERO
 	#var is_front: bool = false # уже не надо
@@ -32,6 +34,17 @@ var is_derailed: bool = false
 ## Выключен: на колёсах нет оверлея. Переключается из F3 (вкладка Tuning, группа «Колёса»)
 const WHEEL_SHADER := preload("res://core/visual/materials/shader_wheel01_material.tres")
 var debug_slip_color := false: set = _set_debug_slip_color
+## Настройки искр этого вагона (SparkTuning): копия из паспорта или по умолчанию, правится из F3 (refresh_sparks применяет).
+## Копия берётся при первом обращении: к этому моменту у сущности уже есть C_Identity с паспортом
+var spark_tuning: SparkTuning:
+	get:
+		if _spark_tuning == null:
+			_spark_tuning = SparkTuning.new()
+			var passport := WagonConfig.from_entity(entity) if is_instance_valid(entity) else null
+			if passport != null and passport.spark_tuning != null:
+				_spark_tuning = passport.spark_tuning.duplicate() as SparkTuning
+		return _spark_tuning
+var _spark_tuning: SparkTuning
 ## Знак хода колёс (+1 вперёд): искры летят назад
 var _spark_dir := 1.0
 ## Вагон на рельсах: вне рельсов (стол, юз) искры не идут
@@ -77,6 +90,10 @@ func on_added() -> void:
 		var bogie = bogie_nodes[i]
 		_create_bogies_data(i, bogie_configs[i], bogie)
 	
+	if comp.rig != null:
+		for bd in bogies_data:
+			bd.from_rig = true
+
 	# Сортировка от первой тележки к последней
 	bogies_data.sort_custom(func(a, b): return a.pivot.position.z < b.pivot.position.z)
 	if bogies_data.size() > 1:
@@ -573,6 +590,8 @@ func _phase_wheel(role: StringName) -> Dictionary:
 ## Узлы без допусков (по умолчанию все) не трогаются
 func has_tolerances() -> bool:
 	for bd in bogies_data:
+		if bd.from_rig:
+			return true   # узлы из модели разворачиваем к носу кузова (BogieMath.face_body), даже без допусков
 		if bd.config != null and (bd.config.lateral_play > 0.0 or bd.config.yaw_limit_deg < 179.0):
 			return true
 	return false
@@ -586,10 +605,12 @@ func apply_tolerances(body_xf: Transform3D) -> void:
 			continue
 		var lateral := cfg.lateral_play > 0.0
 		var limit_yaw := cfg.yaw_limit_deg < 179.0
-		if not lateral and not limit_yaw:
+		if not lateral and not limit_yaw and not bd.from_rig:
 			continue
 		# Базис в осях кузова из мирового по хорде осей: точно по текущему кузову, без отставания на кадр
 		var local_basis := inv.basis * bd.world_basis
+		if bd.from_rig:
+			local_basis = BogieMath.face_body(local_basis)   # вагон задом на сплайне: узел носом к носу кузова
 		if limit_yaw:
 			local_basis = BogieMath.clamp_yaw(local_basis, cfg.yaw_limit_deg)
 		bd.pivot.basis = local_basis
@@ -626,7 +647,7 @@ func _set_wheel_slip(wheel: Dictionary, value: float, spin := -1.0) -> void:
 func _update_sparks(wheel: Dictionary, value: float) -> void:
 	var em: Variant = wheel.get("sparks")
 	var has_em := is_instance_valid(em)
-	if not has_em and value < WheelSparks.THRESHOLD:
+	if not has_em and value < spark_tuning.threshold:
 		return
 	if not is_instance_valid(wheel.get("wheel_node")):
 		return
@@ -634,7 +655,15 @@ func _update_sparks(wheel: Dictionary, value: float) -> void:
 	if not has_em and not allowed:
 		return
 	var rail_x := WheelSparks.DEFAULT_RAIL_X if has_em else _rail_x_of(wheel)
-	WheelSparks.update(wheel, value if allowed else 0.0, _spark_dir, rail_x)
+	WheelSparks.update(wheel, value if allowed else 0.0, _spark_dir, rail_x, spark_tuning)
+
+
+## Применяет spark_tuning к уже созданным эмиттерам (после правки в F3). Не созданные возьмут числа при создании
+func refresh_sparks() -> void:
+	for wheel in wheel_nodes:
+		var em: Variant = wheel.get("sparks")
+		if is_instance_valid(em):
+			WheelSparks.configure(em as GPUParticles3D, _rail_x_of(wheel), spark_tuning)
 
 
 ## Искры разрешены уровнем качества (QualityPreset.wheel_sparks); без менеджера графики (тесты) разрешены
