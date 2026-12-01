@@ -1,4 +1,4 @@
-class_name PaintInscriptions extends Node3D
+class_name PaintInscriptions extends RefCounted
 
 # XX claude-library (новый файл)
 ########################
@@ -8,11 +8,11 @@ class_name PaintInscriptions extends Node3D
 ## краски, ни от раскладки UV2. Картинка строится из текста в SubViewport (белые буквы на прозрачном фоне, без обработки
 ## пикселей в скрипте), цвет задаёт modulate декали. Размер задаётся высотой заглавной буквы в метрах, а кегль картинки
 ## выбирается по «чёткости» (мм на пиксель): знак 10 см при 1.5 мм/px это картинка около 100 px по высоте строки, а не 256.
-## Узел стоит в World3D студии (дочерний узел StudioWorld); позиции и направления в мировых координатах.
+## Класс только статический: шрифты, размеры, картинка текста, построение узла Decal. Данные надписей живут в ModelVariant.decals
+## (InscriptionData), узлы строит InscriptionApplier (общий для Library и игры), редактор в paint.gd правит данные исполнения.
+## Размеры в единицах модели (метры по соглашению glb): узел Decal стоит дочерним у меша, масштаб меша масштабирует и надпись.
 ## Ориентация как у PaintCursor: базис (вправо вдоль строки, нормаль поверхности, вправо x нормаль), картинка читается снаружи
 ## поверхности, «вверх» картинки это ось Y модели (PaintBrushes.decal_right).
-## Запись надписи (entries): decal, size (ширина, высота в мире), а также метаданные, которые ставит вызывающий код
-## (text, font, cap_m, mm, angle, color, pos_local, n_local, scale, img): по ним надпись можно перестроить и сохранить.
 ## Шрифты: встроенные (стандартный, Play, Play Bold) и файлы ttf, otf, woff, woff2 в папках FONT_DIRS (id "f:<имя файла>").
 
 const EM_PER_CAP := 1.4              ## высота кегля (em) в высотах заглавной буквы (у шрифтов по умолчанию заглавная около 0.7 em, ±5%)
@@ -37,11 +37,6 @@ const SHADER_TEXT := "shader_type canvas_item;\nrender_mode blend_premul_alpha;\
 
 static var _fonts := {}
 static var _shaders := {}
-
-var entries: Array[Dictionary] = []
-var selected := -1
-var _frame: Decal
-
 
 # ==========================================
 # ШРИФТЫ
@@ -72,6 +67,8 @@ static func font_title(id: String) -> String:
 
 ## Шрифт по id; неизвестный или не загрузившийся даёт стандартный
 static func font_for(id: String) -> Font:
+	if InscriptionData.font_id(id) != id:
+		return ThemeDB.fallback_font      # путь в имени файла и прочее недопустимое: стандартный
 	if _fonts.has(id):
 		return _fonts[id]
 	var font: Font = null
@@ -170,6 +167,8 @@ static func render_text(host: Node, text: String, font_id := "", cap_m := 0.3, m
 	host.add_child(vp)
 	await host.get_tree().process_frame
 	await RenderingServer.frame_post_draw
+	if not is_instance_valid(vp):
+		return {}                    # узел-хозяин удалён, пока строилась картинка
 	var img := vp.get_texture().get_image()
 	vp.queue_free()
 	if img == null or img.is_empty():
@@ -202,122 +201,38 @@ static func render_text(host: Node, text: String, font_id := "", cap_m := 0.3, m
 # УЗЛЫ DECAL
 # ==========================================
 
-## Ставит надпись: pos и normal в мире, right направление строки (мир), tex картинка, size_xy размер картинки в мире
-## (ширина, высота), color цвет букв. Возвращает узел Decal; запись в entries без метаданных (их добавляет вызывающий код)
-func place(pos: Vector3, normal: Vector3, right: Vector3, tex: Texture2D, size_xy: Vector2, color: Color) -> Decal:
+## Узел Decal надписи: картинка, цвет, размер (ширина, высота картинки в единицах модели), затухание по расстоянию. Место задаёт вызывающий код
+static func build_decal(tex: Texture2D, size_xy: Vector2, color: Color) -> Decal:
 	var d := Decal.new()
+	d.texture_albedo = tex
+	d.modulate = color
 	d.normal_fade = 0.3
 	d.upper_fade = 0.3
 	d.lower_fade = 0.3
 	d.distance_fade_enabled = true
 	d.distance_fade_begin = FADE_BEGIN
 	d.distance_fade_length = FADE_LENGTH
-	add_child(d)
-	entries.append({"decal": d, "size": size_xy})
-	var i := entries.size() - 1
-	restyle(i, tex, size_xy, color)
-	reorient(i, pos, normal, right)
+	d.size = Vector3(size_xy.x, clampf(0.6 * size_xy.y, DEPTH_MIN, DEPTH_MAX), size_xy.y)
 	return d
 
 
-## Новая картинка, размер и цвет у существующей надписи (место и ориентация прежние)
-func restyle(i: int, tex: Texture2D, size_xy: Vector2, color: Color) -> void:
-	if i < 0 or i >= entries.size():
-		return
-	var d: Decal = entries[i]["decal"]
-	d.texture_albedo = tex
-	d.modulate = color
-	d.size = Vector3(size_xy.x, clampf(0.6 * size_xy.y, DEPTH_MIN, DEPTH_MAX), size_xy.y)
-	entries[i]["size"] = size_xy
-	if i == selected:
-		_refresh_frame()
-
-
-## Новое место и направление строки у существующей надписи
-func reorient(i: int, pos: Vector3, normal: Vector3, right: Vector3) -> void:
-	if i < 0 or i >= entries.size():
-		return
+## Базис надписи: X вдоль строки (right, спроецированный на касательную плоскость), Y нормаль, Z = X x Y
+static func decal_basis(normal: Vector3, right: Vector3) -> Basis:
 	var n := normal.normalized()
 	var t := right - n * right.dot(n)
 	if t.length() < 0.00001:
 		t = n.cross(Vector3.RIGHT) if absf(n.dot(Vector3.RIGHT)) < 0.9 else n.cross(Vector3.UP)
 	t = t.normalized()
-	(entries[i]["decal"] as Decal).global_transform = Transform3D(Basis(t, n, t.cross(n)), pos)
-	if i == selected:
-		_refresh_frame()
+	return Basis(t, n, t.cross(n))
 
 
-func count() -> int:
-	return entries.size()
-
-
-## Какая надпись лежит под точкой мира (в её коробке Decal); при нескольких ближайшая к центру, при пересечении верхняя (последняя). -1 если нет
-func pick(world_pos: Vector3) -> int:
-	var best := -1
-	var best_d := INF
-	for i in range(entries.size() - 1, -1, -1):
-		var d: Decal = entries[i]["decal"]
-		var l := d.global_transform.affine_inverse() * world_pos
-		var half := d.size * 0.5
-		if absf(l.x) > half.x or absf(l.y) > half.y or absf(l.z) > half.z:
-			continue
-		var dist := Vector2(l.x / maxf(half.x, 0.0001), l.z / maxf(half.z, 0.0001)).length()
-		if dist < best_d:
-			best_d = dist
-			best = i
-	return best
-
-
-func select(i: int) -> void:
-	selected = i if i >= 0 and i < entries.size() else -1
-	_refresh_frame()
-
-
-func remove(i: int) -> bool:
-	if i < 0 or i >= entries.size():
-		return false
-	var d: Decal = entries[i]["decal"]
-	if is_instance_valid(d):
-		d.queue_free()
-	entries.remove_at(i)
-	if selected == i:
-		selected = -1
-	elif selected > i:
-		selected -= 1
-	_refresh_frame()
-	return true
-
-
-func remove_last() -> bool:
-	return remove(entries.size() - 1)
-
-
-func clear() -> void:
-	for e in entries:
-		var d: Decal = e["decal"]
-		if is_instance_valid(d):
-			d.queue_free()
-	entries.clear()
-	selected = -1
-	_refresh_frame()
-
-
-## Рамка выбранной надписи: тот же Decal с картинкой рамки (как у курсора кисти), чуть больше надписи
-func _refresh_frame() -> void:
-	if selected < 0 or selected >= entries.size():
-		if _frame != null and is_instance_valid(_frame):
-			_frame.visible = false
-		return
-	if _frame == null or not is_instance_valid(_frame):
-		_frame = Decal.new()
-		_frame.normal_fade = 0.3
-		_frame.upper_fade = 0.3
-		_frame.lower_fade = 0.3
-		_frame.texture_albedo = PaintCursor.ring_texture("box")
-		_frame.texture_emission = PaintCursor.ring_texture("box")
-		_frame.modulate = FRAME_COLOR
-		add_child(_frame)
-	var d: Decal = entries[selected]["decal"]
-	_frame.size = Vector3(d.size.x * FRAME_SCALE, d.size.y, d.size.z * FRAME_SCALE)
-	_frame.global_transform = d.global_transform
-	_frame.visible = true
+## Рамка выбранной надписи: Decal с картинкой рамки (как у курсора кисти); размер и положение задаёт вызывающий код
+static func build_frame() -> Decal:
+	var f := Decal.new()
+	f.normal_fade = 0.3
+	f.upper_fade = 0.3
+	f.lower_fade = 0.3
+	f.texture_albedo = PaintCursor.ring_texture("box")
+	f.texture_emission = PaintCursor.ring_texture("box")
+	f.modulate = FRAME_COLOR
+	return f

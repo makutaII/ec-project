@@ -1,9 +1,8 @@
 extends Node3D
 
 # XX claude-library (новый файл)
-## Проверка: надписи узлами Decal (ATTN_22 §22.7.2.1, этапы D1 и D2): PaintInscriptions (кегль по чёткости и высоте буквы, шрифты,
-## картинка текста из SubViewport без обработки пикселей, многострочный текст, постановка узла Decal с нужной ориентацией,
-## выбор по точке, перестановка, перекраска, снятие, затухание по расстоянию).
+## Проверка: надписи узлами Decal (ATTN_22 §22.7.2.1, этапы D1-D3): PaintInscriptions (кегль по чёткости и высоте буквы, шрифты,
+## картинка текста из SubViewport без обработки пикселей, многострочный текст, узел Decal, базис, рамка).
 ## Запуск: открыть tests/library_paint_inscriptions_test.tscn и нажать F6.
 ## Итог в Output: строки PASS/FAIL и «Library paint inscriptions: n/m».
 
@@ -31,8 +30,7 @@ func _test_math() -> void:
 	_check("пиксель надписи при букве 30 см и кегле 256 px около 1.6 мм (%.2f мм)" % (mpp * 1000.0), absf(mpp * 1000.0 - 1.64) < 0.05)
 	var s1 := PaintInscriptions.world_size(1000, 200, 100, 0.3, 1.0)
 	var s2 := PaintInscriptions.world_size(1000, 200, 100, 0.3, 2.0)
-	_check("размер в мире: масштаб модели 2 даёт вдвое больше, пропорции картинки сохранены (%.3f x %.3f)" % [s1.x, s1.y],
-		absf(s2.x - 2.0 * s1.x) < 0.0001 and absf(s1.x / s1.y - 5.0) < 0.0001)
+	_check("размер: масштаб 2 даёт вдвое больше, пропорции картинки сохранены (%.3f x %.3f)" % [s1.x, s1.y], absf(s2.x - 2.0 * s1.x) < 0.0001 and absf(s1.x / s1.y - 5.0) < 0.0001)
 	_check("лимит кластерных элементов читается из настроек проекта и положителен (%d)" % PaintInscriptions.cluster_limit(), PaintInscriptions.cluster_limit() > 0)
 
 
@@ -40,9 +38,10 @@ func _test_fonts() -> void:
 	var ids := PaintInscriptions.font_ids()
 	_check("шрифты: встроенные стандартный, Play, Play Bold идут первыми с названиями", ids.size() >= 3 and ids[0] == "" and ids[1] == "play" and ids[2] == "play_bold"
 		and PaintInscriptions.font_title("play") == "Play" and PaintInscriptions.font_title("f:Arial Narrow.ttf") == "Arial Narrow")
-	_check("шрифт Play загружается, неизвестный шрифт и файл вне папок дают стандартный",
+	_check("шрифт Play загружается; неизвестный, файл вне папок и имя с путём дают стандартный",
 		PaintInscriptions.font_for("play") != null and PaintInscriptions.font_for("play") != ThemeDB.fallback_font
-		and PaintInscriptions.font_for("nope") == ThemeDB.fallback_font and PaintInscriptions.font_for("f:нет_такого.ttf") == ThemeDB.fallback_font)
+		and PaintInscriptions.font_for("nope") == ThemeDB.fallback_font and PaintInscriptions.font_for("f:нет_такого.ttf") == ThemeDB.fallback_font
+		and PaintInscriptions.font_for("f:../../project.godot") == ThemeDB.fallback_font)
 
 
 func _test_render() -> void:
@@ -73,46 +72,25 @@ func _test_render() -> void:
 
 
 func _test_nodes() -> void:
-	var node := PaintInscriptions.new()
-	add_child(node)
 	var tex := PaintDecals.texture("cross")
-	var d := node.place(Vector3(1, 2, 3), Vector3(0, 0, 1), Vector3(1, 0, 0), tex, Vector2(2.0, 0.5), Color(1, 0, 0))
-	var b := d.global_transform.basis
-	_check("надпись на поверхности с нормалью +Z: ось Y декали это нормаль, X вдоль строки", b.y.is_equal_approx(Vector3(0, 0, 1)) and b.x.is_equal_approx(Vector3(1, 0, 0)))
-	_check("«вверх» картинки это +Y мира (читается снаружи, не зеркально)", (-b.z).is_equal_approx(Vector3.UP))
-	_check("позиция и размер: центр (1, 2, 3), ширина 2, высота 0.5, глубина в пределах", d.global_position.is_equal_approx(Vector3(1, 2, 3)) and is_equal_approx(d.size.x, 2.0) and is_equal_approx(d.size.z, 0.5)
-		and d.size.y >= PaintInscriptions.DEPTH_MIN and d.size.y <= PaintInscriptions.DEPTH_MAX)
-	_check("цвет букв это modulate декали, затухание по расстоянию включено (%.0f, %.0f м)" % [d.distance_fade_begin, d.distance_fade_length], d.modulate.is_equal_approx(Color(1, 0, 0)) and d.distance_fade_enabled
-		and is_equal_approx(d.distance_fade_begin, PaintInscriptions.FADE_BEGIN))
-	var tilted := node.place(Vector3(10, 0, 0), Vector3(0, 0, 1), Vector3(1, 0, 1), tex, Vector2(1, 1), Color.WHITE)
-	_check("направление строки с составляющей вдоль нормали проецируется в касательную плоскость (ось X перпендикулярна нормали)", absf(tilted.global_transform.basis.x.dot(Vector3(0, 0, 1))) < 0.0001)
-
-	# выбор по точке, рамка
-	_check("pick: точка внутри первой надписи даёт 0, внутри второй 1, снаружи -1", node.pick(Vector3(1.5, 2.1, 3.0)) == 0 and node.pick(Vector3(10.2, 0.1, 0.0)) == 1 and node.pick(Vector3(5, 5, 5)) == -1)
-	_check("pick: вне глубины коробки (далеко от поверхности) -1", node.pick(Vector3(1.0, 2.0, 5.0)) == -1)
-	node.select(0)
-	_check("выбор: рамка видна, размер чуть больше надписи, место то же", node.selected == 0 and node._frame != null and node._frame.visible and node._frame.size.x > d.size.x and node._frame.global_position.is_equal_approx(d.global_position))
-	node.select(5)
-	_check("выбор несуществующей надписи снимает выбор и прячет рамку", node.selected == -1 and not node._frame.visible)
-
-	# перекраска, перестановка
-	node.select(0)
-	node.restyle(0, tex, Vector2(4.0, 1.0), Color(0, 1, 0))
-	_check("restyle: размер, цвет и рамка следуют за надписью", is_equal_approx(d.size.x, 4.0) and d.modulate.is_equal_approx(Color(0, 1, 0)) and is_equal_approx(node._frame.size.x, 4.0 * PaintInscriptions.FRAME_SCALE))
-	node.reorient(0, Vector3(0, 0, 0), Vector3(1, 0, 0), Vector3(0, 0, 1))
-	_check("reorient: место и нормаль новые, рамка переехала вместе", d.global_position.is_equal_approx(Vector3.ZERO) and d.global_transform.basis.y.is_equal_approx(Vector3(1, 0, 0)) and node._frame.global_position.is_equal_approx(Vector3.ZERO))
-
-	# снятие
-	node.select(1)
-	var removed := node.remove(0)
-	_check("remove: у оставшейся надписи индекс сдвинулся, выбор остался на ней", removed and node.count() == 1 and node.selected == 0)
-	_check("remove выбранной снимает выбор и прячет рамку, remove вне диапазона ложь", node.remove(0) and node.selected == -1 and not node._frame.visible and node.count() == 0 and not node.remove(0) and not node.remove_last())
-	node.place(Vector3.ZERO, Vector3.UP, Vector3.RIGHT, tex, Vector2(1, 1), Color.WHITE)
-	node.place(Vector3.ZERO, Vector3.UP, Vector3.RIGHT, tex, Vector2(1, 1), Color.WHITE)
-	var two := node.count() == 2
-	node.clear()
-	_check("clear: все надписи сняты, выбор снят", two and node.count() == 0 and node.selected == -1)
-	node.queue_free()
+	var d := PaintInscriptions.build_decal(tex, Vector2(2.0, 0.5), Color(1, 0, 0))
+	add_child(d)
+	_check("build_decal: размер (2, глубина в пределах, 0.5), цвет букв это modulate, картинка та же", is_equal_approx(d.size.x, 2.0) and is_equal_approx(d.size.z, 0.5)
+		and d.size.y >= PaintInscriptions.DEPTH_MIN and d.size.y <= PaintInscriptions.DEPTH_MAX and d.modulate.is_equal_approx(Color(1, 0, 0)) and d.texture_albedo == tex)
+	_check("затухание по расстоянию включено (%.0f, %.0f м)" % [d.distance_fade_begin, d.distance_fade_length], d.distance_fade_enabled and is_equal_approx(d.distance_fade_begin, PaintInscriptions.FADE_BEGIN)
+		and is_equal_approx(d.distance_fade_length, PaintInscriptions.FADE_LENGTH))
+	var b := PaintInscriptions.decal_basis(Vector3(0, 0, 1), Vector3(1, 0, 0))
+	_check("базис на поверхности с нормалью +Z: Y это нормаль, X вдоль строки", b.y.is_equal_approx(Vector3(0, 0, 1)) and b.x.is_equal_approx(Vector3(1, 0, 0)))
+	_check("«вверх» картинки это +Y (читается снаружи, не зеркально)", (-b.z).is_equal_approx(Vector3.UP))
+	var tilted := PaintInscriptions.decal_basis(Vector3(0, 0, 1), Vector3(1, 0, 1))
+	_check("направление строки с составляющей вдоль нормали проецируется в касательную плоскость (X перпендикулярна нормали, единичная)", absf(tilted.x.dot(Vector3(0, 0, 1))) < 0.0001 and is_equal_approx(tilted.x.length(), 1.0))
+	var degenerate := PaintInscriptions.decal_basis(Vector3(0, 0, 1), Vector3(0, 0, 1))
+	_check("строка вдоль нормали (вырожденный случай) даёт годный ортонормированный базис", is_equal_approx(degenerate.x.length(), 1.0) and absf(degenerate.x.dot(degenerate.y)) < 0.0001)
+	var f := PaintInscriptions.build_frame()
+	add_child(f)
+	_check("рамка выбора: картинка рамки и цвет", f.texture_albedo != null and f.modulate.is_equal_approx(PaintInscriptions.FRAME_COLOR))
+	d.queue_free()
+	f.queue_free()
 
 
 func _check(title: String, cond: bool) -> void:

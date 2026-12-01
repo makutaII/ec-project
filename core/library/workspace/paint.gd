@@ -79,9 +79,7 @@ var _mask_note: Label
 var _mask_clear_btn: Button
 var _decal_info: Label
 var _decal_rows: Array = []            # строки декали (у остальных скрыты)
-var _ins_node: PaintInscriptions       # надписи узлами Decal (D1, D2), в World3D студии
-var _ins_engine: PaintEngine           # движок, для которого поставлены надписи: смена модели убирает их
-var _ins_btn: CheckButton
+var _ins_btn: CheckButton              # режим надписи: клик работает с надписями (данные в screen.variant.decals, ATTN_22 D3)
 var _ins_mode_opt: OptionButton        # поставить, выбрать, переставить выбранную
 var _ins_text: TextEdit
 var _ins_font_opt: OptionButton
@@ -90,11 +88,15 @@ var _ins_cap: SpinBox
 var _ins_mm: SpinBox
 var _ins_angle: SpinBox
 var _ins_stress_n: SpinBox
+var _ins_stress_unique: CheckBox
 var _ins_info: Label
-var _ins_data := {}                    # картинка текста: tex, w, h, font_px, cap_m, key
+var _ins_data := {}                    # картинка текста для курсора: tex, w, h, font_px, cap_m, key
 var _ins_busy := false
 var _ins_dirty := false
 var _ins_silent := false               # идёт программное заполнение полей надписи
+var _ins_sel := -1                     # выбранная запись: индекс в screen.variant.decals
+var _ins_frame: Decal                  # рамка выбранной надписи
+var _ins_stress_root: Node3D           # временные копии замера нагрузки (в исполнение не попадают)
 var _sample_shift := Vector2.ZERO # сдвиг образца текущего мазка
 var _relief_note: Label
 var _relief_sens_slider: HSlider
@@ -728,13 +730,15 @@ func _fill_decal_options() -> void:
 		_decal_opt.select(maxi(_decal_ids.find(str(_tool_params[_tool]["decal"])), 0))
 
 
-## Надписи (D1, D2): текст строится в картинку и ставится узлом Decal, а не в слой краски. Резкость не зависит от слоя и UV2
+## Надписи (D1-D3): текст строится в картинку и ставится узлом Decal, а не в слой краски. Данные надписей лежат в буфере
+## исполнения (screen.variant.decals, InscriptionData), узлы строит InscriptionApplier при каждом screen.apply_variant(), поэтому
+## надписи сохраняются вместе с исполнением и работают в игре так же, как здесь. Резкость не зависит от слоя и UV2
 func _build_inscription_rows() -> void:
 	_brush_box.add_child(HSeparator.new())
 	_brush_box.add_child(_caption("Надписи (узел Decal, не слой краски)"))
 	_ins_btn = CheckButton.new()
 	_ins_btn.text = "Режим надписи"
-	_ins_btn.tooltip_text = "Включено: клик по модели работает с надписями (кисть не рисует). Надписи пока не сохраняются с исполнением. Ctrl+Z убирает последнюю, Delete выбранную"
+	_ins_btn.tooltip_text = "Включено: клик по модели работает с надписями (кисть не рисует). Надписи сохраняются в исполнении (до %d). Ctrl+Z убирает последнюю, Delete выбранную" % InscriptionData.MAX_PER_VARIANT
 	_brush_box.add_child(_ins_btn)
 	_ins_mode_opt = _option_row("Действие", ["Поставить", "Выбрать", "Переставить выбранную"],
 		"Поставить: клик ставит надпись. Выбрать: клик по надписи выбирает её (рамка), поля показывают её параметры. Переставить выбранную: клик переносит её в новое место")
@@ -754,8 +758,8 @@ func _build_inscription_rows() -> void:
 		if not _ins_silent:
 			_ins_rebuild())
 	_fill_ins_fonts()
-	_ins_cap = _ins_spin_row("Высота букв", 5.0, 150.0, 1.0, 30.0, " см", "Высота заглавной буквы на модели")
-	_ins_mm = _ins_spin_row("Чёткость", 0.5, 5.0, 0.1, PaintInscriptions.DEFAULT_MM_PER_PX, " мм/px", "Сколько миллиметров на модели приходится на пиксель картинки надписи. Меньше: чётче и тяжелее по памяти (картинка не больше 2048 px в ширину)")
+	_ins_cap = _ins_spin_row("Высота букв", InscriptionData.CAP_MIN_CM, InscriptionData.CAP_MAX_CM, 1.0, InscriptionData.DEFAULT_CAP_CM, " см", "Высота заглавной буквы на модели")
+	_ins_mm = _ins_spin_row("Чёткость", InscriptionData.MM_MIN, InscriptionData.MM_MAX, 0.1, InscriptionData.DEFAULT_MM, " мм/px", "Сколько миллиметров на модели приходится на пиксель картинки надписи. Меньше: чётче и тяжелее по памяти (картинка не больше 2048 px в ширину)")
 	_ins_angle = _ins_spin_row("Поворот", 0.0, 359.0, 1.0, 0.0, " °", "")
 	for sb in [_ins_cap, _ins_mm]:
 		(sb as SpinBox).value_changed.connect(func(_v: float) -> void:
@@ -791,9 +795,13 @@ func _build_inscription_rows() -> void:
 	_ins_stress_n.value = 20.0
 	_ins_stress_n.suffix = " шт"
 	row.add_child(_ins_stress_n)
+	_ins_stress_unique = CheckBox.new()
+	_ins_stress_unique.text = "Разные картинки"
+	_ins_stress_unique.tooltip_text = "Каждая копия со своим номером в тексте: показывает цену отдельных текстур (общий атлас декалей); построение занимает несколько секунд"
+	row.add_child(_ins_stress_unique)
 	var stress_btn := Button.new()
 	stress_btn.text = "Замер нагрузки"
-	stress_btn.tooltip_text = "Ставит заданное число копий текущей надписи по виду и сравнивает кадр, draw call и видеопамять до и после. Потом «Убрать все»"
+	stress_btn.tooltip_text = "Ставит временные копии текущей надписи по виду (в исполнение не попадают) и сравнивает кадр, GPU, CPU, draw call и видеопамять до и после. «Убрать все» снимает копии"
 	stress_btn.pressed.connect(_ins_stress)
 	row.add_child(stress_btn)
 	_ins_info = Label.new()
@@ -808,17 +816,17 @@ func _ins_spin_row(caption: String, lo: float, hi: float, step: float, value: fl
 	l.text = caption
 	l.custom_minimum_size = Vector2(100, 0)
 	row.add_child(l)
-	var s := SpinBox.new()
-	s.min_value = lo
-	s.max_value = hi
-	s.step = step
-	s.value = value
-	s.suffix = suffix
-	s.tooltip_text = tip
-	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(s)
+	var sb := SpinBox.new()
+	sb.min_value = lo
+	sb.max_value = hi
+	sb.step = step
+	sb.value = value
+	sb.suffix = suffix
+	sb.tooltip_text = tip
+	sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(sb)
 	_brush_box.add_child(row)
-	return s
+	return sb
 
 
 ## Список шрифтов (встроенные и файлы из папок); выбранный по id сохраняется
@@ -842,6 +850,17 @@ func _ins_action() -> int:
 	return _ins_mode_opt.selected if _ins_mode_opt != null else 0
 
 
+## Записи надписей исполнения (буфер текущей модели)
+func _ins_records() -> Array:
+	return screen.variant.decals
+
+
+## Записи изменены: применить исполнение (узлы надписей строит InscriptionApplier) и обновить строку состояния
+func _ins_commit() -> void:
+	screen.apply_variant()
+	_ins_update_info()
+
+
 ## Параметры надписи из полей
 func _ins_params() -> Dictionary:
 	var font_id := _ins_font_ids[_ins_font_opt.selected] if _ins_font_opt.selected >= 0 and _ins_font_opt.selected < _ins_font_ids.size() else ""
@@ -850,10 +869,10 @@ func _ins_params() -> Dictionary:
 
 ## Ключ картинки: что меняет её пиксели (поворот в него не входит)
 func _ins_key(p: Dictionary) -> String:
-	return "%s|%s|%.3f|%.2f" % [p["text"], p["font"], float(p["cap_m"]), float(p["mm"])]
+	return InscriptionData.key_of(str(p["text"]), str(p["font"]), snappedf(float(p["cap_m"]), 0.0001), snappedf(float(p["mm"]), 0.01))
 
 
-## Картинка надписи под текущие поля (если они изменились). Параллельные вызовы сводятся к одному циклу
+## Картинка надписи для курсора под текущие поля (через общий кэш: та же текстура потом идёт в узел надписи). Параллельные вызовы сводятся к одному циклу
 func _ins_rebuild() -> void:
 	if _ins_busy:
 		_ins_dirty = true
@@ -867,11 +886,10 @@ func _ins_rebuild() -> void:
 		var key := _ins_key(p)
 		if not _ins_data.is_empty() and str(_ins_data["key"]) == key:
 			break
-		var d: Dictionary = await PaintInscriptions.render_text(self, str(p["text"]), str(p["font"]), float(p["cap_m"]), float(p["mm"]))
+		var d: Dictionary = await InscriptionApplier.image_for(self, str(p["text"]), str(p["font"]), snappedf(float(p["cap_m"]), 0.0001), snappedf(float(p["mm"]), 0.01))
 		if d.is_empty():
 			_ins_info.text = "Не удалось построить картинку надписи."
 			break
-		d["key"] = key
 		_ins_data = d
 		_ins_update_info()
 		if not _ins_dirty and _ins_key(_ins_params()) == key:
@@ -879,10 +897,9 @@ func _ins_rebuild() -> void:
 	_ins_busy = false
 
 
-## Размер картинки надписи в мире при масштабе модели из её трансформации (по параметрам, с которыми картинка построена)
-func _ins_world_size(xf: Transform3D, d: Dictionary) -> Vector2:
-	var sc := xf.basis.get_scale()
-	return PaintInscriptions.world_size(int(d["w"]), int(d["h"]), int(d["font_px"]), float(d["cap_m"]), (sc.x + sc.y + sc.z) / 3.0)
+## Размер картинки надписи в единицах модели (дочерний узел меша масштабируется вместе с ним)
+func _ins_size(d: Dictionary) -> Vector2:
+	return PaintInscriptions.world_size(int(d["w"]), int(d["h"]), int(d["font_px"]), float(d["cap_m"]), 1.0)
 
 
 ## Сколько узлов Decal сейчас в сцене студии (надписи, рамка выбора, контур кисти): они делят лимит кластерных элементов со светом
@@ -897,27 +914,17 @@ func _ins_decals_in_scene() -> int:
 func _ins_update_info() -> void:
 	if _ins_info == null:
 		return
-	var n := _ins_node.count() if _ins_node != null and is_instance_valid(_ins_node) else 0
 	var lines: Array[String] = []
-	var sel := _ins_node.selected if _ins_node != null and is_instance_valid(_ins_node) else -1
-	var head := "Надписей: %d" % n
-	if sel >= 0:
-		head += ", выбрана №%d" % (sel + 1)
+	var head := "Надписей: %d из %d" % [_ins_records().size(), InscriptionData.MAX_PER_VARIANT]
+	if _ins_sel >= 0 and _ins_sel < _ins_records().size():
+		head += ", выбрана №%d" % (_ins_sel + 1)
 	lines.append(head + ".")
 	if not _ins_data.is_empty():
 		var mm := PaintInscriptions.meters_per_px(float(_ins_data["cap_m"]), int(_ins_data["font_px"])) * 1000.0
 		lines.append("Картинка %dx%d px, шрифт %d px, пиксель надписи около %.1f мм." % [int(_ins_data["w"]), int(_ins_data["h"]), int(_ins_data["font_px"]), mm])
 	if screen != null and screen.world != null:
-		lines.append("Декалей в сцене: %d из лимита %d (общий со светом)." % [_ins_decals_in_scene(), PaintInscriptions.cluster_limit()])
+		lines.append("Декалей в сцене: %d из лимита %d (общий со светом); бюджет надписей качества %d." % [_ins_decals_in_scene(), PaintInscriptions.cluster_limit(), InscriptionApplier.budget()])
 	_ins_info.text = "\n".join(lines)
-
-
-func _ins_ensure_node() -> PaintInscriptions:
-	if _ins_node == null or not is_instance_valid(_ins_node):
-		_ins_node = PaintInscriptions.new()
-		_ins_node.name = "PaintInscriptions"
-		screen.world.add_child(_ins_node)
-	return _ins_node
 
 
 ## Клик по модели в режиме надписи
@@ -929,11 +936,9 @@ func _ins_click(pos: Vector2) -> void:
 		1:
 			var hit := eng.raycast(screen.world.camera, pos)
 			var xf := eng.target.global_transform
-			var node := _ins_ensure_node()
-			var i := node.pick(xf * (hit["position"] as Vector3)) if not hit.is_empty() else -1
-			node.select(i)
-			if i >= 0:
-				_ins_load_fields(i)
+			_ins_sel = InscriptionApplier.pick(eng.target, xf * (hit["position"] as Vector3)) if not hit.is_empty() else -1
+			if _ins_sel >= 0:
+				_ins_load_fields(_ins_sel)
 			_ins_update_info()
 		2:
 			_ins_move_selected(pos)
@@ -943,110 +948,138 @@ func _ins_click(pos: Vector2) -> void:
 				if _ins_data.is_empty() or str(_ins_data["key"]) != _ins_key(_ins_params()):
 					return
 			_ins_place_at(pos)
-			_ins_update_info()
 
 
-## Ставит надпись в точке экрана по готовой картинке _ins_data. Возвращает, поставлена ли
+## Новая запись надписи в точке экрана по текущим полям. Возвращает, добавлена ли
 func _ins_place_at(pos: Vector2) -> bool:
 	var eng: PaintEngine = screen.paint_engine
 	if eng == null or not eng.is_built or _ins_data.is_empty():
 		return false
+	if _ins_records().size() >= InscriptionData.MAX_PER_VARIANT:
+		_ins_info.text = "Лимит надписей исполнения: %d. Уберите ненужные." % InscriptionData.MAX_PER_VARIANT
+		return false
 	var hit := eng.raycast(screen.world.camera, pos)
 	if hit.is_empty():
 		return false
-	if eng != _ins_engine:
-		_ins_clear()
-		_ins_engine = eng
-	var xf := eng.target.global_transform
 	var p := _ins_params()
-	var n_local: Vector3 = hit["normal"]
-	var p_local: Vector3 = hit["position"]
-	var right := (xf.basis * PaintBrushes.decal_right(n_local, float(p["angle"]))).normalized()
-	var n_world := (xf.basis.inverse().transposed() * n_local).normalized()
-	var node := _ins_ensure_node()
-	node.place(xf * p_local, n_world, right, _ins_data["tex"], _ins_world_size(xf, _ins_data), _color_btn.color)
-	node.entries[node.count() - 1].merge({"img": _ins_data, "text": p["text"], "font": p["font"], "cap_m": _ins_data["cap_m"], "mm": _ins_data["mm"],
-		"angle": p["angle"], "color": _color_btn.color, "pos_local": p_local, "n_local": n_local})
+	var rec := InscriptionData.make(str(p["text"]), str(p["font"]), float(p["cap_m"]) * 100.0, float(p["mm"]), float(p["angle"]), _color_btn.color,
+		str(eng.target.name), hit["position"], hit["normal"])
+	if rec.is_empty():
+		return false
+	_ins_records().append(rec)
+	_ins_commit()
 	return true
 
 
-## Поля надписи показывают параметры выбранной (без перестроения картинки: она уже есть у записи)
+## Поля показывают параметры выбранной записи (картинку для курсора берём из общего кэша)
 func _ins_load_fields(i: int) -> void:
-	var e: Dictionary = _ins_node.entries[i]
-	if not e.has("img"):
+	var recs := InscriptionData.sanitize_indexed(_ins_records())
+	var rec: Dictionary = {}
+	for it in recs:
+		if int(it["i"]) == i:
+			rec = it["rec"]
+	if rec.is_empty():
 		return
 	_ins_silent = true
-	_ins_text.text = str(e["text"])
-	_ins_font_opt.select(maxi(_ins_font_ids.find(str(e["font"])), 0))
-	_ins_cap.value = float(e["cap_m"]) * 100.0
-	_ins_mm.value = float(e["mm"])
-	_ins_angle.value = float(e["angle"])
+	_ins_text.text = str(rec["text"])
+	_ins_font_opt.select(maxi(_ins_font_ids.find(str(rec["font"])), 0))
+	_ins_cap.value = float(rec["cap_cm"])
+	_ins_mm.value = float(rec["mm"])
+	_ins_angle.value = float(rec["angle"])
 	_ins_silent = false
-	_ins_data = e["img"]
+	_ins_rebuild()
 
 
-## Перенос выбранной надписи в точку экрана (поворот и параметры прежние)
+## Перенос выбранной надписи в точку экрана (параметры и поворот прежние)
 func _ins_move_selected(pos: Vector2) -> void:
 	var eng: PaintEngine = screen.paint_engine
-	if _ins_node == null or _ins_node.selected < 0 or eng == null or not eng.is_built:
+	if _ins_sel < 0 or _ins_sel >= _ins_records().size() or eng == null or not eng.is_built:
 		return
 	var hit := eng.raycast(screen.world.camera, pos)
 	if hit.is_empty():
 		return
-	var e: Dictionary = _ins_node.entries[_ins_node.selected]
-	if not e.has("img"):
+	var old := InscriptionData.sanitize_one(_ins_records()[_ins_sel])
+	if old.is_empty():
 		return
-	var xf := eng.target.global_transform
-	var n_local: Vector3 = hit["normal"]
-	var p_local: Vector3 = hit["position"]
-	e["pos_local"] = p_local
-	e["n_local"] = n_local
-	_ins_node.reorient(_ins_node.selected, xf * p_local, (xf.basis.inverse().transposed() * n_local).normalized(),
-		(xf.basis * PaintBrushes.decal_right(n_local, float(e["angle"]))).normalized())
+	var rec := InscriptionData.make(str(old["text"]), str(old["font"]), float(old["cap_cm"]), float(old["mm"]), float(old["angle"]), InscriptionData.color_of(old),
+		str(eng.target.name), hit["position"], hit["normal"])
+	if rec.is_empty():
+		return
+	_ins_records()[_ins_sel] = rec
+	_ins_commit()
 
 
-## Поля и цвет палитры записываются в выбранную надпись: картинка перестраивается, место остаётся
+## Поля и цвет палитры записываются в выбранную надпись: картинка строится заново (из кэша, если такая уже есть), место остаётся
 func _ins_apply_selected() -> void:
-	var eng: PaintEngine = screen.paint_engine
-	if _ins_node == null or _ins_node.selected < 0 or eng == null or not eng.is_built:
+	if _ins_sel < 0 or _ins_sel >= _ins_records().size():
 		return
 	await _ins_rebuild()
-	if _ins_data.is_empty() or str(_ins_data["key"]) != _ins_key(_ins_params()) or _ins_node.selected < 0:
+	if _ins_sel < 0 or _ins_sel >= _ins_records().size():
 		return
-	var i := _ins_node.selected
-	var e: Dictionary = _ins_node.entries[i]
-	if not e.has("img"):
+	var old := InscriptionData.sanitize_one(_ins_records()[_ins_sel])
+	if old.is_empty():
 		return
 	var p := _ins_params()
-	var xf := eng.target.global_transform
-	e.merge({"img": _ins_data, "text": p["text"], "font": p["font"], "cap_m": _ins_data["cap_m"], "mm": _ins_data["mm"], "angle": p["angle"], "color": _color_btn.color})
-	var n_local: Vector3 = e["n_local"]
-	_ins_node.reorient(i, xf * (e["pos_local"] as Vector3), (xf.basis.inverse().transposed() * n_local).normalized(),
-		(xf.basis * PaintBrushes.decal_right(n_local, float(p["angle"]))).normalized())
-	_ins_node.restyle(i, _ins_data["tex"], _ins_world_size(xf, _ins_data), _color_btn.color)
-	_ins_update_info()
+	var rec := InscriptionData.make(str(p["text"]), str(p["font"]), float(p["cap_m"]) * 100.0, float(p["mm"]), float(p["angle"]), _color_btn.color,
+		str(old["mesh"]), InscriptionData.pos_of(old), InscriptionData.normal_of(old))
+	if rec.is_empty():
+		return
+	_ins_records()[_ins_sel] = rec
+	_ins_commit()
 
 
 func _ins_remove_selected() -> void:
-	if _ins_node != null and is_instance_valid(_ins_node):
-		_ins_node.remove(_ins_node.selected)
-	_ins_update_info()
+	if _ins_sel >= 0 and _ins_sel < _ins_records().size():
+		_ins_records().remove_at(_ins_sel)
+		_ins_sel = -1
+		_ins_commit()
 
 
 func _ins_remove_last() -> void:
-	if _ins_node != null and is_instance_valid(_ins_node):
-		_ins_node.remove_last()
-	_ins_update_info()
+	if not _ins_records().is_empty():
+		_ins_records().pop_back()
+		if _ins_sel >= _ins_records().size():
+			_ins_sel = -1
+		_ins_commit()
 
 
+## Убрать все надписи исполнения и временные копии замера
 func _ins_clear() -> void:
-	if _ins_node != null and is_instance_valid(_ins_node):
-		_ins_node.clear()
-	_ins_engine = null
-	_ins_update_info()
+	_ins_clear_stress()
+	if not _ins_records().is_empty():
+		_ins_records().clear()
+		_ins_sel = -1
+		_ins_commit()
+	else:
+		_ins_update_info()
 
 
-## Замер нагрузки: n копий текущей надписи по сетке на виде, кадр, draw call и видеопамять до и после
+func _ins_clear_stress() -> void:
+	if _ins_stress_root != null and is_instance_valid(_ins_stress_root):
+		_ins_stress_root.queue_free()
+	_ins_stress_root = null
+
+
+## Рамка выбранной надписи следует за её узлом (каждый кадр: узлы строятся заново при каждом применении исполнения)
+func _ins_update_frame() -> void:
+	var eng: PaintEngine = screen.paint_engine if screen != null else null
+	var d: Decal = null
+	if _ins_active() and _ins_sel >= 0 and eng != null and eng.is_built and eng.target != null:
+		d = InscriptionApplier.decal_of(eng.target, _ins_sel)
+	if d == null:
+		if _ins_frame != null and is_instance_valid(_ins_frame):
+			_ins_frame.visible = false
+		return
+	if _ins_frame == null or not is_instance_valid(_ins_frame):
+		_ins_frame = PaintInscriptions.build_frame()
+		screen.world.add_child(_ins_frame)
+	_ins_frame.size = Vector3(d.size.x * PaintInscriptions.FRAME_SCALE, d.size.y, d.size.z * PaintInscriptions.FRAME_SCALE)
+	_ins_frame.global_transform = d.global_transform
+	_ins_frame.visible = true
+
+
+## Замер нагрузки: n временных копий текущей надписи по сетке на виде, кадр, GPU, CPU, draw call и видеопамять до и после.
+## Копии в исполнение не попадают (лимит исполнения на замер не действует)
 func _ins_stress() -> void:
 	var eng: PaintEngine = screen.paint_engine
 	if eng == null or not eng.is_built:
@@ -1054,9 +1087,14 @@ func _ins_stress() -> void:
 	await _ins_rebuild()
 	if _ins_data.is_empty():
 		return
+	_ins_clear_stress()
 	var n := int(_ins_stress_n.value)
+	var p := _ins_params()
 	_ins_info.text = "Замер: идёт, не двигайте вид..."
 	var before := await _ins_measure()
+	_ins_stress_root = Node3D.new()
+	_ins_stress_root.name = "InscriptionStress"
+	eng.target.add_child(_ins_stress_root)
 	var view: Vector2 = screen._view_area.size
 	var cells := n * 3
 	var cols := maxi(int(ceil(sqrt(float(cells) * view.x / maxf(view.y, 1.0)))), 1)
@@ -1066,24 +1104,45 @@ func _ins_stress() -> void:
 		for cx in cols:
 			if placed >= n:
 				break
-			if _ins_place_at(Vector2((cx + 0.5) / float(cols) * view.x, (cy + 0.5) / float(rows) * view.y)):
-				placed += 1
+			var hit := eng.raycast(screen.world.camera, Vector2((cx + 0.5) / float(cols) * view.x, (cy + 0.5) / float(rows) * view.y))
+			if hit.is_empty():
+				continue
+			var img := _ins_data
+			if _ins_stress_unique.button_pressed:
+				img = await InscriptionApplier.image_for(self, "%s %d" % [str(p["text"]), placed + 1], str(p["font"]), snappedf(float(p["cap_m"]), 0.0001), snappedf(float(p["mm"]), 0.01))
+				if img.is_empty() or _ins_stress_root == null or not is_instance_valid(_ins_stress_root):
+					return
+			var dec := PaintInscriptions.build_decal(img["tex"], _ins_size(img), _color_btn.color)
+			_ins_stress_root.add_child(dec)
+			var nl: Vector3 = hit["normal"]
+			dec.transform = Transform3D(PaintInscriptions.decal_basis(nl, PaintBrushes.decal_right(nl, float(p["angle"]))), hit["position"])
+			placed += 1
 	var after := await _ins_measure()
-	var text := "Замер: поставлено %d из %d (декалей в сцене %d из лимита %d). Кадр %.1f -> %.1f мс, draw call %d -> %d, видеопамять %.0f -> %.0f МБ (одна и та же картинка у всех копий)." % [
-		placed, n, int(after["decals"]), PaintInscriptions.cluster_limit(), float(before["ms"]), float(after["ms"]),
+	var text := "Замер%s: поставлено %d из %d (декалей в сцене %d из лимита %d). Кадр %.1f -> %.1f мс, GPU %.2f -> %.2f мс, CPU %.2f -> %.2f мс, draw call %d -> %d, видеопамять %.0f -> %.0f МБ." % [
+		" (разные картинки)" if _ins_stress_unique.button_pressed else " (одна картинка)", placed, n, int(after["decals"]), PaintInscriptions.cluster_limit(),
+		float(before["ms"]), float(after["ms"]), float(before["gpu"]), float(after["gpu"]), float(before["cpu"]), float(after["cpu"]),
 		int(before["draws"]), int(after["draws"]), float(before["vram"]), float(after["vram"])]
 	print(text)
 	_ins_update_info()
 	_ins_info.text = text + "\n" + _ins_info.text
 
 
+## Среднее по 60 кадрам: время кадра (упирается в vsync), время рендера GPU и CPU вьюпорта (от vsync не зависит), draw call, видеопамять
 func _ins_measure() -> Dictionary:
+	var vp := screen.world.camera.get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
 	for i in 10:
 		await get_tree().process_frame
 	var t0 := Time.get_ticks_usec()
+	var gpu := 0.0
+	var cpu := 0.0
 	for i in 60:
 		await get_tree().process_frame
-	return {"ms": float(Time.get_ticks_usec() - t0) / 60000.0, "draws": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+		gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
+		cpu += RenderingServer.viewport_get_measured_render_time_cpu(vp)
+	var ms := float(Time.get_ticks_usec() - t0) / 60000.0
+	RenderingServer.viewport_set_measure_render_time(vp, false)
+	return {"ms": ms, "gpu": gpu / 60.0, "cpu": cpu / 60.0, "draws": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 		"vram": Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, "decals": _ins_decals_in_scene()}
 
 
@@ -1453,7 +1512,7 @@ func _update_cursor() -> void:
 	var radius := eng.radius_for(float(p["size"])) * (sc.x + sc.y + sc.z) / 3.0
 	if _ins_active():
 		# надпись: рамка по размеру картинки текста и сама картинка полупрозрачно, как ляжет с текущим поворотом
-		var ws := _ins_world_size(xf, _ins_data)
+		var ws := _ins_size(_ins_data) * ((sc.x + sc.y + sc.z) / 3.0)      # курсор в мире: размер в единицах модели на масштаб модели
 		p = p.duplicate()
 		p["shape"] = "box"
 		p["box"] = Vector2(ws.x / ws.y, 1.0)
@@ -1482,8 +1541,7 @@ func _free_cursor() -> void:
 
 
 func _process(_delta: float) -> void:
-	if _ins_engine != null and screen != null and screen.paint_engine != _ins_engine:
-		_ins_clear()        # модель или её движок сменились: надписи прежней модели убираем
+	_ins_update_frame()
 	_update_cursor()
 	if _stroke_active and bool(_tool_params[_tool]["accumulate"]):
 		_stamp_at(_last_pos)

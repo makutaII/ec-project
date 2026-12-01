@@ -34,6 +34,8 @@ static func apply(meshes: Array, variant: Dictionary, overlays: Dictionary = {})
 		if mi is MeshInstance3D and is_instance_valid(mi):
 			var ov: Variant = all_overlays.get(str(mi.name))
 			_apply_mesh(mi, zones, ov as Material, only_paint)
+	# Надписи (ModelVariant.decals) узлами Decal на мешах кузова, ATTN_22 §22.7.2.1 D3
+	InscriptionApplier.apply(meshes, variant.get("decals"))
 
 
 ## Снять покраску: вернуть материалы модели

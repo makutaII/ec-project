@@ -54,6 +54,10 @@ class_name QualityPreset extends Resource
 @export var tilt_shift := false
 @export var dof := false
 
+@export_category("Inscriptions")
+## Сколько узлов Decal надписей на вагонах можно держать на сцене (они делят лимит кластерных элементов со светом). 0 выключает надписи
+@export var inscription_budget := 200
+
 @export_category("Outlines")
 ## false = только важные контуры (hover, selected, ghost, blocked), без reserve и multi
 @export var outlines_all := false
@@ -90,6 +94,7 @@ static func builtin(_id: StringName) -> QualityPreset:
 				"ssao": false, "ssil": false, "contact_shadows": false,
 				"tilt_shift": false, "dof": false, "outlines_all": false, "room_detail_lod": 0,
 				"entity_light_max": 3, "entity_light_emissive_only": true, "wheel_sparks": false, "emitter_scale": 0.0,
+				"inscription_budget": 64,
 			})
 		&"medium":
 			return _make(_id, "Medium", {

@@ -6,6 +6,7 @@
 script = ExtResource("1_oak5y")
 id = &"low"
 title = "Low"
+inscription_budget = 64
 dir_shadow_max_distance = 450.0
 fill_shadow = false
 entity_light_max = 3
