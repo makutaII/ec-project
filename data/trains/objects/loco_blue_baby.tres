@@ -25,6 +25,8 @@
 [ext_resource type="Script" path="res://core/components/comp_settings/mechanisms_setting.gd" id="24_4b6le"]
 [ext_resource type="Script" path="res://core/components/comp_settings/sound_setting.gd" id="25_2m6ix"]
 [ext_resource type="Texture2D" path="res://ui/icons/transport/steam-locomotive.svg" id="26_ek0p6"]
+[ext_resource type="Script" path="res://setting/emitter_config.gd" id="30_emcfg"]
+[ext_resource type="Script" path="res://core/components/comp_settings/emitters_setting.gd" id="31_emset"]
 [ext_resource type="Script" path="res://core/entity_setting.gd" id="27_8tvvt"]
 
 [sub_resource type="Resource" id="Resource_yxvd4"]
@@ -94,6 +96,7 @@ coupler_travel = 0.05
 coupler_strength = 120.0
 mechanisms = Array[ExtResource("8_70t6v")]([SubResource("Resource_ljdfc")])
 lights = Array[ExtResource("6_g04a0")]([SubResource("Resource_yxvd4"), SubResource("Resource_cobj4"), SubResource("Resource_df26q")])
+emitters = Array[ExtResource("30_emcfg")]([SubResource("Resource_emt01"), SubResource("Resource_emt02"), SubResource("Resource_emt03")])
 metadata/_custom_type_script = "uid://bicjny5dv1h3s"
 
 [sub_resource type="Resource" id="Resource_ldqha"]
@@ -152,6 +155,67 @@ metadata/_custom_type_script = "uid://brbladjp7pfki"
 [sub_resource type="Resource" id="Resource_snd01"]
 script = ExtResource("25_2m6ix")
 
+[sub_resource type="Resource" id="Resource_emt01"]
+script = ExtResource("30_emcfg")
+id = &"chimney"
+title = "Труба"
+position = Vector3(0, 3.9, -6)
+idle = 0.25
+response = 0.8
+amount = 40
+lifetime = 2.5
+size_start = 0.25
+size_end = 1.4
+speed_min = 3.0
+speed_max = 6.0
+spread_deg = 12.0
+rise = 2.0
+damping = 0.3
+color = Color(0.18, 0.18, 0.18, 0.75)
+
+[sub_resource type="Resource" id="Resource_emt02"]
+script = ExtResource("30_emcfg")
+id = &"cyl_l"
+title = "Цилиндр левый (пар)"
+position = Vector3(-1.5, 0.9, -5)
+direction = Vector3(-1, -0.3, 0.4)
+drive = 2
+speed_cutoff = 10.0
+response = 0.3
+amount = 30
+lifetime = 0.9
+size_start = 0.15
+size_end = 0.7
+speed_min = 6.0
+speed_max = 10.0
+spread_deg = 15.0
+rise = 1.0
+damping = 0.6
+color = Color(0.95, 0.95, 0.95, 0.6)
+
+[sub_resource type="Resource" id="Resource_emt03"]
+script = ExtResource("30_emcfg")
+id = &"cyl_r"
+title = "Цилиндр правый (пар)"
+position = Vector3(1.5, 0.9, -5)
+direction = Vector3(1, -0.3, 0.4)
+drive = 2
+speed_cutoff = 10.0
+response = 0.3
+amount = 30
+lifetime = 0.9
+size_start = 0.15
+size_end = 0.7
+speed_min = 6.0
+speed_max = 10.0
+spread_deg = 15.0
+rise = 1.0
+damping = 0.6
+color = Color(0.95, 0.95, 0.95, 0.6)
+
+[sub_resource type="Resource" id="Resource_emts1"]
+script = ExtResource("31_emset")
+
 [resource]
 script = ExtResource("27_8tvvt")
 key = &"train.loco.loco.blue_baby"
@@ -161,5 +225,5 @@ category = &"train"
 tag = &"loco"
 icon = ExtResource("26_ek0p6")
 build_behavior = 1
-components = Array[ExtResource("1_aodhn")]([SubResource("Resource_ldqha"), SubResource("Resource_y13in"), SubResource("Resource_2odj0"), SubResource("Resource_4lulw"), SubResource("Resource_ii5fe"), SubResource("Resource_ywat7"), SubResource("Resource_bbw2b"), SubResource("Resource_d4y6m"), SubResource("Resource_ivg4w"), SubResource("Resource_keywu"), SubResource("Resource_saak8"), SubResource("Resource_nex2q"), SubResource("Resource_mchlt"), SubResource("Resource_snd01")])
+components = Array[ExtResource("1_aodhn")]([SubResource("Resource_ldqha"), SubResource("Resource_y13in"), SubResource("Resource_2odj0"), SubResource("Resource_4lulw"), SubResource("Resource_ii5fe"), SubResource("Resource_ywat7"), SubResource("Resource_bbw2b"), SubResource("Resource_d4y6m"), SubResource("Resource_ivg4w"), SubResource("Resource_keywu"), SubResource("Resource_saak8"), SubResource("Resource_nex2q"), SubResource("Resource_mchlt"), SubResource("Resource_snd01"), SubResource("Resource_emts1")])
 metadata/_custom_type_script = "uid://do5hjkm3r2pdg"

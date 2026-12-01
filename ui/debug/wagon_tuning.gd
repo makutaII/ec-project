@@ -19,6 +19,8 @@ const TAB_SUSPENSION := "suspension"
 const TAB_LAYOUT := "layout"
 ## Сколько тележек поддерживает вкладка Layout (у вагонов 1-2, у сочлененных больше)
 const BOGIE_SLOTS := 4
+## Сколько излучателей дыма и пара показываем в F3 (EmitterConfig из паспорта по порядку)
+const EMIT_SLOTS := 3
 ## Допуски узла (BogieConfig / UnitTuning): в паспорт пишутся в UnitTuning, если тележки собраны из модели (ModelRig)
 const _TOL_PROPS := ["lateral_play", "axle_balance", "yaw_limit_deg"]
 
@@ -32,6 +34,9 @@ const GROUPS: Array[Dictionary] = [
 	{"id": "body", "tab": TAB_TUNING, "title": "Тело RigidBody (не в паспорте)"},
 	{"id": "wheels", "tab": TAB_TUNING, "title": "Колёса: отладка (не в паспорте)"},
 	{"id": "sparks", "tab": TAB_TUNING, "title": "Искры пробуксовки (SparkTuning)"},
+	{"id": "emit0", "tab": TAB_TUNING, "title": "Дым и пар 1 (EmitterConfig)"},
+	{"id": "emit1", "tab": TAB_TUNING, "title": "Дым и пар 2 (EmitterConfig)"},
+	{"id": "emit2", "tab": TAB_TUNING, "title": "Дым и пар 3 (EmitterConfig)"},
 	{"id": "susp_switches", "tab": TAB_SUSPENSION, "title": "Включатели (не в паспорте)"},
 	{"id": "susp_mass", "tab": TAB_SUSPENSION, "title": "Mass"},
 	{"id": "susp_modes", "tab": TAB_SUSPENSION, "title": "Body modes (частота, демпфирование)"},
@@ -131,6 +136,31 @@ const _SPARK_SPINS := [
 	["spark_range", "Дальность видимости, м", 5.0, 500.0, 5.0, "visible_range", "Дальше от камеры искры не рисуются"],
 ]
 
+## Дым и пар (EmitterConfig): ручки живут на вагоне в C_Emitters.emits[i].cfg (рабочая копия), в паспорт идут в WagonConfig.emitters[i] (dest emit:i).
+## Излучатель должен быть описан в паспорте (EmitterConfig в WagonConfig.emitters); F3 правит числа, не добавляет излучатели.
+## field, подпись, min, max, step, подсказка. «position:x» это компонента вектора
+const _EMIT_SPINS := [
+	["position:x", "Позиция X", -6.0, 6.0, 0.05, "Поперёк: + вправо по ходу. В системе родителя (корень модели, если anchor_role пусто)"],
+	["position:y", "Позиция Y (высота)", -3.0, 12.0, 0.05, "Вверх"],
+	["position:z", "Позиция Z", -15.0, 15.0, 0.05, "Вдоль: -Z нос, +Z хвост"],
+	["direction:x", "Направление X", -1.0, 1.0, 0.05, "Куда летят частицы (нормируется)"],
+	["direction:y", "Направление Y", -1.0, 1.0, 0.05, "+1 вверх"],
+	["direction:z", "Направление Z", -1.0, 1.0, 0.05, "-1 вперёд по носу"],
+	["idle", "Холостой ход (0..1)", 0.0, 1.0, 0.01, "Сила при нулевой тяге, пока локо запитано. Только для правила THROTTLE"],
+	["speed_cutoff", "Скорость, где пар гаснет", 0.0, 60.0, 0.5, "Для правила STARTING: выше этой скорости пара нет, юнит/с"],
+	["response", "Нарастание, с", 0.05, 5.0, 0.05, "За сколько секунд сила идёт от нуля до полной"],
+	["amount", "Количество частиц", 1.0, 300.0, 1.0, "При полной силе; качество графики умножает (QualityPreset.emitter_scale)"],
+	["lifetime", "Время жизни, с", 0.1, 10.0, 0.05, ""],
+	["size_start", "Размер в начале", 0.01, 3.0, 0.01, "Клуб растёт от этого размера к размеру в конце"],
+	["size_end", "Размер в конце", 0.05, 6.0, 0.05, ""],
+	["speed_min", "Скорость вылета: мин", 0.0, 40.0, 0.1, ""],
+	["speed_max", "Скорость вылета: макс", 0.0, 40.0, 0.1, ""],
+	["spread_deg", "Разброс, °", 0.0, 90.0, 1.0, ""],
+	["rise", "Подъём (ускорение вверх)", -20.0, 20.0, 0.1, "Тёплый дым и пар всплывают, отрицательное: падают"],
+	["damping", "Торможение воздухом", 0.0, 5.0, 0.05, ""],
+	["visible_range", "Дальность видимости", 10.0, 800.0, 10.0, "Дальше от камеры не рисуется"],
+]
+
 ## Включатели. key, group, label, tip, owner (по умолчанию chs: C_Chassis)
 const _TOGGLES := [
 	["enable_suspension", "susp_switches", "Подвеска включена", "Выключение гасит входы подвески, кузов плавно возвращается в покой"],
@@ -175,6 +205,11 @@ static func params() -> Array[Dictionary]:
 		for s in _SPARK_SPINS:
 			_params.append({"key": s[0], "group": "sparks", "tab": TAB_TUNING, "kind": Kind.SPIN, "label": s[1], "tip": s[6],
 					"min": s[2], "max": s[3], "step": s[4], "owner": "spk", "dest": "spark", "field": s[5]})
+		for i in EMIT_SLOTS:
+			for s in _EMIT_SPINS:
+				_params.append({"key": "em%d_%s" % [i, String(s[0]).replace(":", "_")], "group": "emit%d" % i, "tab": TAB_TUNING,
+						"kind": Kind.SPIN, "label": s[1], "tip": s[5], "min": s[2], "max": s[3], "step": s[4],
+						"owner": "emit:%d" % i, "dest": "emit:%d" % i, "field": s[0]})
 		_add_layout_params()
 		for p in _params:
 			_index[p.key] = p
@@ -220,6 +255,8 @@ static func var_name(key: String) -> String:
 	var p := _def(key)
 	if p.is_empty():
 		return key
+	if String(p.owner).begins_with("emit:"):
+		return "EmitterConfig[%s].%s" % [String(p.owner).get_slice(":", 1), String(p.field).replace(":", ".")]
 	match p.owner:
 		"kin": return "C_Kinematics." + key + (" (+ rb.mass)" if key == "mass" else "")
 		"eng": return "C_Engine." + key
@@ -243,6 +280,10 @@ static func var_name(key: String) -> String:
 static func _owner(entity: Entity, which: String, for_write := false) -> Object:
 	if not is_instance_valid(entity):
 		return null
+	if which.begins_with("emit:"):
+		var ec := entity.get_comp(C_Emitters) as C_Emitters
+		var ei := int(which.get_slice(":", 1))
+		return ec.emits[ei].cfg if ec != null and ei < ec.emits.size() else null
 	match which:
 		"kin": return entity.get_comp(C_Kinematics)
 		"eng": return entity.get_comp(C_Engine)
@@ -279,7 +320,9 @@ static func read(entity: Entity, key: String) -> Variant:
 	var o := _owner(entity, p.owner)
 	if o == null:
 		return null
-	return o.get(p.field if p.owner == "spk" else key)
+	if p.owner == "spk" or String(p.owner).begins_with("emit:"):
+		return _field_get(o, p.field)
+	return o.get(key)
 
 
 ## Записывает значение. Без нужного компонента ничего не делает
@@ -300,9 +343,12 @@ static func write(entity: Entity, key: String, value: Variant) -> void:
 		v = float(value)
 	if p.owner == "spk":
 		# Целые поля (amount) принимают только int; новые числа применяем к уже созданным эмиттерам
-		var fld: String = p.field
-		o.set(fld, roundi(v) if typeof(o.get(fld)) == TYPE_INT else v)
+		_field_set(o, p.field, float(v))
 		(entity.get_comp(C_Bogie) as C_Bogie).refresh_sparks()
+		return
+	if String(p.owner).begins_with("emit:"):
+		_field_set(o, p.field, float(v))   # компонента вектора и int-поля тоже
+		(entity.get_comp(C_Emitters) as C_Emitters).refresh(int(String(p.owner).get_slice(":", 1)))
 		return
 	o.set(key, v)
 	if key == "mass":
@@ -397,6 +443,7 @@ static func missing_reason(group_id: String) -> String:
 		"kinematics", "yaw": return "нет кинематики (C_Kinematics)"
 		"mesh": return "нет визуала вагона (C_TrainVisual)"
 		"sparks": return "нет колёс (C_Bogie)"
+		"emit0", "emit1", "emit2": return "нет такого излучателя (нет C_Emitters или он не описан в WagonConfig.emitters)"
 		"bogies_all", "bogie0", "bogie1", "bogie2", "bogie3": return "нет такой тележки (или нет C_Bogie)"
 	return "нет шасси (C_Chassis)"
 
@@ -431,6 +478,9 @@ static func _passport_source(entity: Entity, which: String, create := false) -> 
 	if which.begins_with("bogie:"):
 		var i := int(which.get_slice(":", 1))
 		return cfg.bogie_configs[i] if i < cfg.bogie_configs.size() else null
+	if which.begins_with("emit:"):
+		var ei := int(which.get_slice(":", 1))
+		return cfg.emitters[ei] if ei < cfg.emitters.size() else null
 	if which == "spark":
 		if cfg.spark_tuning == null:
 			if not create:
@@ -528,6 +578,8 @@ static func passport_diff_text(entity: Entity, tab: String) -> String:
 	var lines: PackedStringArray = []
 	for d in passport_diff(entity, tab):
 		var prefix := "suspension." if d.dest == "susp" else ("spark_tuning." if d.dest == "spark" else "")
+		if String(d.dest).begins_with("emit:"):
+			prefix = "emitters[%s]." % String(d.dest).get_slice(":", 1)
 		lines.append("%s%s = %s" % [prefix, d.field, String.num(d.value, 4)])
 	return "\n".join(lines)
 

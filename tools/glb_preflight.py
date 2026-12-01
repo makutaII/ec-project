@@ -39,7 +39,7 @@ WHEEL_ROLE_RE = re.compile(r"^wheel_(\d+)_(\d+)$")
 FLANGE_DEPTH = 0.05   # реборда колеса уходит ниже головки рельса (единицы = метры прототипа)
 # Префиксы материалов (см. ATTN_24 §24.4). Остальные материалы считаются «как есть», не красятся
 MAT_PREFIXES = ("paint_", "trim_", "glass_", "emit_", "rubber_", "metal_")
-ANCHOR_PREFIXES = ("anchor_", "light_", "lamp_", "headlight", "taillight", "cab_")
+ANCHOR_PREFIXES = ("anchor_", "light_", "lamp_", "headlight", "taillight", "cab_", "emit_")
 # NEM 303 «Puffer» (обязательная норма, издание 2015), H0: высота середины буфера над головкой рельса 12.2 ±0.5 мм,
 # расстояние между осями буферов 20.0 ±0.2 мм, нижняя кромка тарелки не ниже 9.6 мм.
 # В единицах игры (1 единица = 1 м прототипа, масштаб 1:87): 12.2 мм = 1.061, ±0.5 мм = ±0.043, 20.0 мм = 1.74, 9.6 мм = 0.835
@@ -966,6 +966,11 @@ def main():
             ey = math.degrees(math.atan2(2 * (w_ * y + x * z), 1 - 2 * (x * x + y * y)))
             ez = math.degrees(math.atan2(2 * (w_ * z + x * y), 1 - 2 * (x * x + z * z)))
             rtxt = ", rotation_deg = Vector3(%.1f, %.1f, %.1f)" % (ex, ey, ez)
+        if (role_of(i) or "").startswith("emit_"):
+            # Дым и пар: только позиция, направление частиц задаётся в паспорте (EmitterConfig.direction, по умолчанию вверх)
+            rep.add("INFO", "Якорь дыма/пара '%s' (role=%s): EmitterConfig.position = Vector3%s (в системе корня сцены, высота кузова %.3f учтена). "
+                            "Направление частиц задаётся в паспорте (direction, по умолчанию вверх), сам узел в игре не нужен." % (node_name(g, i), role_of(i), fmt3(lifted), abs_y))
+            continue
         rep.add("INFO", "Якорь '%s' (role=%s): LightConfig.position = Vector3%s%s (в системе корня сцены, высота кузова %.3f учтена). "
                         "В конфиг переносим числа, сам узел в игре не нужен." % (node_name(g, i), role_of(i), fmt3(lifted), rtxt, abs_y))
 

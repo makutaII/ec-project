@@ -17,3 +17,4 @@ contact_shadows = true
 tilt_shift = true
 outlines_all = true
 room_detail_lod = 1
+emitter_scale = 0.5

@@ -11,3 +11,4 @@ fill_shadow = false
 entity_light_max = 3
 entity_light_emissive_only = true
 wheel_sparks = false
+emitter_scale = 0.0

@@ -74,6 +74,8 @@ const BUFFER_HEIGHT := 1.061
 @export var unit_tuning: Array[UnitTuning] = []
 ## Искры из-под буксующих колёс (количество, скорость, высота, размер...). Пусто: значения по умолчанию (SparkTuning). Правится в F3
 @export var spark_tuning: SparkTuning
+## Дым и пар (труба, цилиндровые краны): излучатели для C_Emitters (EmittersSetting). Правятся в F3, якоря emit_* в модели дают числа позиции
+@export var emitters: Array[EmitterConfig] = []
 
 
 @export_category("Coupler (Сцепка)")
