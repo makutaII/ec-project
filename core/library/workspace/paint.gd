@@ -1129,7 +1129,7 @@ func _ins_stress() -> void:
 
 ## Среднее по 60 кадрам: время кадра (упирается в vsync), время рендера GPU и CPU вьюпорта (от vsync не зависит), draw call, видеопамять
 func _ins_measure() -> Dictionary:
-	var vp := screen.world.camera.get_viewport().get_viewport_rid()
+	var vp = screen.world.camera.get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(vp, true)
 	for i in 10:
 		await get_tree().process_frame
