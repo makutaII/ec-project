@@ -23,22 +23,12 @@ uniform float gap_length = 2.5;
 // Включить линию. false: чистый асфальт
 uniform bool line_enabled = true;
 
-// Платформа сбоку от полосы (автобусная остановка, CS4d): полоса поперёк от platform_from до platform_to (доли 0..1) красится цветом платформы.
-// Поперёк UV.y это (x + h) / (2 h), h наибольший |x| профиля балласта; у несимметричного профиля полоса не в середине (см. стили asphalt_busstop)
-uniform bool platform_enabled = false;
-uniform vec4 platform_color : source_color = vec4(0.55, 0.55, 0.56, 1.0);
-uniform float platform_from : hint_range(0.0, 1.0) = 0.0;
-uniform float platform_to : hint_range(0.0, 1.0) = 0.0;
-
 void fragment() {
 	float along = -UV.x;
 	float across = UV.y;
 	vec3 base = asphalt_color.rgb;
 	if (use_asphalt_texture) {
 		base = texture(asphalt_texture, vec2(along, across) * asphalt_tiling).rgb;
-	}
-	if (platform_enabled && across >= platform_from && across <= platform_to) {
-		base = platform_color.rgb;
 	}
 	float mask = 0.0;
 	if (line_enabled) {

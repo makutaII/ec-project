@@ -1,64 +1,78 @@
 [gd_resource type="Resource" script_class="EntitySetting" format=3]
 
 [ext_resource type="Script" uid="uid://m4g5jbfwmaa0" path="res://core/component_setting.gd" id="1_cs"]
-[ext_resource type="Script" uid="uid://wi02cu3hgsbm" path="res://core/road/road_config.gd" id="2_rc"]
-[ext_resource type="Script" uid="uid://mpakwrr6lum8" path="res://core/components/comp_settings/identity_setting.gd" id="3_id"]
-[ext_resource type="Script" uid="uid://1xmvhthiwc64" path="res://core/components/comp_settings/stylevisual_setting.gd" id="4_sv"]
-[ext_resource type="Resource" uid="uid://dtc2lk77k3o2p" path="res://data/roads/styles/asphalt.tres" id="5_st"]
-[ext_resource type="Script" uid="uid://b1jwuxb32so7e" path="res://core/components/comp_settings/trackdraggable_setting.gd" id="7_dr"]
-[ext_resource type="Script" uid="uid://djbifkyei01t7" path="res://core/components/comp_settings/pivot_setting.gd" id="8_pv"]
-[ext_resource type="Script" uid="uid://cuumo0qj7r7gb" path="res://core/components/comp_settings/hoverable_setting.gd" id="9_hv"]
-[ext_resource type="Script" uid="uid://deljgsmo4bpow" path="res://core/components/comp_settings/selectable_setting.gd" id="10_sl"]
-[ext_resource type="Script" uid="uid://chprgtlxn3aub" path="res://core/components/comp_settings/blockable_setting.gd" id="11_bl"]
-[ext_resource type="Script" uid="uid://bv065wdiw674c" path="res://core/components/comp_settings/socked_setting.gd" id="12_sk"]
-[ext_resource type="Script" uid="uid://cs257ge2f37bu" path="res://core/components/comp_settings/tracksupport_setting.gd" id="13_su"]
-[ext_resource type="Texture2D" uid="uid://c8tndy1lksot8" path="res://ui/icons/transport/rail-road.svg" id="15_ic"]
-[ext_resource type="Script" uid="uid://do5hjkm3r2pdg" path="res://core/entity_setting.gd" id="16_es"]
-
-[ext_resource type="Resource" path="res://data/roads/styles/asphalt_busstop_l.tres" id="30_bs"]
+[ext_resource type="Script" uid="uid://do5hjkm3r2pdg" path="res://core/entity_setting.gd" id="2_es"]
+[ext_resource type="Script" path="res://core/road/road_bay_config.gd" id="3_cfg"]
+[ext_resource type="Script" uid="uid://mpakwrr6lum8" path="res://core/components/comp_settings/identity_setting.gd" id="4_id"]
+[ext_resource type="Script" uid="uid://b2r1p5dalh514" path="res://core/components/comp_settings/switchvisual_setting.gd" id="5_vis"]
+[ext_resource type="Script" uid="uid://b1jwuxb32so7e" path="res://core/components/comp_settings/trackdraggable_setting.gd" id="6_drag"]
+[ext_resource type="Script" uid="uid://djbifkyei01t7" path="res://core/components/comp_settings/pivot_setting.gd" id="7_piv"]
+[ext_resource type="Script" uid="uid://cuumo0qj7r7gb" path="res://core/components/comp_settings/hoverable_setting.gd" id="8_hov"]
+[ext_resource type="Script" uid="uid://deljgsmo4bpow" path="res://core/components/comp_settings/selectable_setting.gd" id="9_sel"]
+[ext_resource type="Script" uid="uid://chprgtlxn3aub" path="res://core/components/comp_settings/blockable_setting.gd" id="10_blk"]
+[ext_resource type="Script" uid="uid://b7f7dka1i3slu" path="res://core/components/comp_settings/path_setting.gd" id="11_path"]
+[ext_resource type="Script" path="res://core/components/comp_settings/roadbayshape_setting.gd" id="12_shape"]
+[ext_resource type="Script" uid="uid://bv065wdiw674c" path="res://core/components/comp_settings/socked_setting.gd" id="13_sock"]
+[ext_resource type="Script" uid="uid://cs257ge2f37bu" path="res://core/components/comp_settings/tracksupport_setting.gd" id="15_sup"]
+[ext_resource type="Script" uid="uid://dxvppg2gy7tqj" path="res://core/components/comp_settings/switch_setting.gd" id="16_sw"]
+[ext_resource type="Texture2D" path="res://ui/icons/transport/rail-road.svg" id="17_ic"]
+[ext_resource type="Resource" path="res://data/roads/styles/asphalt.tres" id="18_st"]
 
 [sub_resource type="Resource" id="Resource_cfg"]
-script = ExtResource("2_rc")
+script = ExtResource("3_cfg")
 radius = 42.5
+bay_offset = 3.3
+lead = 3.8
+out_len = 8.0
+mid_len = 10.6
+back_len = 7.5
+hand = -1
 
 [sub_resource type="Resource" id="Resource_id"]
-script = ExtResource("3_id")
+script = ExtResource("4_id")
 object_config = SubResource("Resource_cfg")
 
 [sub_resource type="Resource" id="Resource_vis"]
-script = ExtResource("4_sv")
-style = ExtResource("30_bs")
+script = ExtResource("5_vis")
+style = ExtResource("18_st")
 
 [sub_resource type="Resource" id="Resource_drag"]
-script = ExtResource("7_dr")
+script = ExtResource("6_drag")
 
 [sub_resource type="Resource" id="Resource_piv"]
-script = ExtResource("8_pv")
+script = ExtResource("7_piv")
 
 [sub_resource type="Resource" id="Resource_hov"]
-script = ExtResource("9_hv")
+script = ExtResource("8_hov")
 
 [sub_resource type="Resource" id="Resource_sel"]
-script = ExtResource("10_sl")
+script = ExtResource("9_sel")
 
 [sub_resource type="Resource" id="Resource_blk"]
-script = ExtResource("11_bl")
+script = ExtResource("10_blk")
+
+[sub_resource type="Resource" id="Resource_path"]
+script = ExtResource("11_path")
+
+[sub_resource type="Resource" id="Resource_shape"]
+script = ExtResource("12_shape")
 
 [sub_resource type="Resource" id="Resource_sock"]
-script = ExtResource("12_sk")
+script = ExtResource("13_sock")
 
 [sub_resource type="Resource" id="Resource_sup"]
-script = ExtResource("13_su")
+script = ExtResource("15_sup")
+
+[sub_resource type="Resource" id="Resource_sw"]
+script = ExtResource("16_sw")
 
 [resource]
-script = ExtResource("16_es")
+script = ExtResource("2_es")
 key = &"road.special.road_busstop_l"
 sort_order = 61
-name = "161930 · остановка (платформа слева)"
-description = "Faller 161930: автобусная остановка 425 x 83 мм, полоса 50 и платформа 33 мм (42.5 x 8.3 ю). Стоп-магнит навешивается устройством (CS4c)"
+name = "161930 · остановка (карман влево)"
+description = "Faller 161930: остановка с обводным заездом 425 x 83 мм (42.5 x 8.3 ю). Рычаг: прямо или через карман. Стоп-магнит навешивается устройством (CS4c)"
 category = &"road"
 tag = &"special"
-icon = ExtResource("15_ic")
-components = Array[ExtResource("1_cs")]([SubResource("Resource_id"), SubResource("Resource_vis"), SubResource("Resource_drag"), SubResource("Resource_piv"), SubResource("Resource_hov"), SubResource("Resource_sel"), SubResource("Resource_blk"), SubResource("Resource_sock"), SubResource("Resource_sup")])
-pick_layers = Array[StringName]([&"ground"])
-metadata/_custom_type_script = "uid://do5hjkm3r2pdg"
+icon = ExtResource("17_ic")
+components = Array[ExtResource("1_cs")]([SubResource("Resource_id"), SubResource("Resource_vis"), SubResource("Resource_drag"), SubResource("Resource_piv"), SubResource("Resource_hov"), SubResource("Resource_sel"), SubResource("Resource_blk"), SubResource("Resource_path"), SubResource("Resource_shape"), SubResource("Resource_sock"), SubResource("Resource_sup"), SubResource("Resource_sw")])

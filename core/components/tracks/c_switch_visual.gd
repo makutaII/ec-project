@@ -433,6 +433,8 @@ func _place_lever(path: C_Path) -> void:
 	var c1: Curve3D = curves[1]
 	var side := signf(c1.sample_baked(c1.get_baked_length()).x)
 	if side == 0.0:
+		side = signf(c1.sample_baked(c1.get_baked_length() * 0.5).x)   # XX claude-car CS4d: у заезда конец ответвления на оси, сторону даёт середина
+	if side == 0.0:
 		side = 1.0
 	_lever_dir = side
 	var lever := instance.get_node("Lever") as Node3D

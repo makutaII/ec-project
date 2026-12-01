@@ -3,7 +3,7 @@ extends Node
 # XX claude-car CS4d (новый файл)
 ## Тест остальных кусков базового набора Faller (ATTN_28, этап CS4d). Запуск: tests/road_set_test.tscn, F6, смотреть Output.
 ## Сценарии:
-##   1) автобусная остановка 161930: путь 42.5, полотно 8.3 ю с платформой справа или слева, материал с платформой
+##   1) остановка с обводным заездом 161930: форма (прямая и S-карман со слиянием), два порта, рычаг, машина едет прямо и через карман
 ##   2) разворотная петля 161945: U-образный путь (прямые 26 + полуокружность R14), два порта на одном торце, радиус только на дуге, машина проходит петлю
 ##   3) гибкий участок 161931: C_RoadPath, flex-компоненты, слой roads, без шейпов рельсов, свои пределы формы
 ## Красных строк FAIL в Output быть не должно.
@@ -19,6 +19,13 @@ func piece(s: EntitySetting, pos: Vector3) -> Entity:
 	var e: Entity = EntityFactory.new().create_from_setting(s)
 	add_child(e)
 	e.global_transform = Transform3D(Basis.IDENTITY, pos)
+	return e
+
+
+func piece_xf(s: EntitySetting, xf: Transform3D) -> Entity:
+	var e: Entity = EntityFactory.new().create_from_setting(s)
+	add_child(e)
+	e.global_transform = xf
 	return e
 
 
@@ -50,22 +57,70 @@ func check(title: String, ok: bool) -> void:
 func _ready() -> void:
 	var roads := Global.active_layers([&"roads"])
 
-	print("== 1. автобусная остановка")
+	print("== 1. остановка с обводным заездом (161930)")
+	var bs := C_RoadBayShape.build_routes(42.5, 3.3, 3.8, 8.0, 10.6, 7.5, 1.0)
+	check("форма: два маршрута, прямая 42.5 ю", bs.size() == 2 and absf(bs[0].get_baked_length() - 42.5) < 0.05)
+	var bl := bs[1].get_baked_length()
+	check("заезд начинается в A и возвращается в B (общие порты)", bs[1].sample_baked(0.0).distance_to(Vector3.ZERO) < 0.01
+		and bs[1].sample_baked(bl).distance_to(Vector3(0, 0, -42.5)) < 0.05)
+	var maxx := 0.0
+	var sx := 0.0
+	while sx <= bl:
+		maxx = maxf(maxx, absf(bs[1].sample_baked(sx).x))
+		sx += 0.25
+	check("карман отклоняется на 3.3 ю (габарит 83 мм = полоса 50 + 33)", absf(maxx - 3.3) < 0.05)
+	check("путь через карман чуть длиннее прямой (до +1 ю)", bl > 42.5 and bl < 43.5)
+	var s20: EntitySetting = load(ROAD_DIR + "road_s20.tres")
+	var car_s: EntitySetting = load(CAR_PATH)
 	for side in ["r", "l"]:
-		var e := piece(load(ROAD_DIR + "road_busstop_%s.tres" % side), Vector3.ZERO)
+		var bs_s: EntitySetting = load(ROAD_DIR + "road_busstop_%s.tres" % side)
+		var e := piece_xf(bs_s, Transform3D.IDENTITY)
 		await frames(5)
 		var pc := e.get_comp(C_Path) as C_Path
-		var sv := e.get_comp(C_StyleVisual) as C_StyleVisual
-		var ab := sv.mesh_node.mesh.get_aabb() if sv != null and sv.mesh_node != null and sv.mesh_node.mesh != null else AABB()
-		check("остановка %s: путь дороги длиной 42.5" % side, pc is C_RoadPath and absf(pc.curve.get_baked_length() - 42.5) < 0.1)
-		check("остановка %s: полотно 8.3 ю (полоса 5 и платформа 3.3)" % side, absf(ab.size.x - 8.3) < 0.1)
-		var platform_out := ab.end.x > 5.7 if side == "r" else ab.position.x < -5.7
-		check("остановка %s: платформа с нужной стороны" % side, platform_out)
-		var mat := sv.mesh_node.mesh.surface_get_material(0) as ShaderMaterial if sv != null else null
-		check("остановка %s: материал с платформой (platform_enabled, доли)" % side, mat != null and bool(mat.get_shader_parameter(&"platform_enabled"))
-			and float(mat.get_shader_parameter(&"platform_to")) > float(mat.get_shader_parameter(&"platform_from")))
+		var sw := e.get_comp(C_Switch) as C_Switch
+		var sv := e.get_comp(C_SwitchVisual) as C_SwitchVisual
+		check("остановка %s: путь C_RoadPath, два маршрута, переключатель и рычаг" % side, pc is C_RoadPath and pc.routes.size() == 2 and sw != null and sv != null and sv.lever_area != null)
+		check("остановка %s: два порта (общие концы маршрутов слиты)" % side, (e.get_comp(C_Socket) as C_Socket).sockets.size() == 2)
 		check("остановка %s: основание на слое roads, шейпов рельсов нет" % side, sv.ballast.collision_layer == roads and sv.head.get_child_count() == sv.ballast.get_child_count())
+		var side_sign := 1.0 if side == "r" else -1.0
+		var ml := pc.routes[1] as Curve3D
+		var mid := ml.sample_baked(ml.get_baked_length() * 0.5)
+		check("остановка %s: карман уходит в свою сторону" % side, mid.x * side_sign > 3.0)
 		e.free()
+		await frames(2)
+	# машина: прямо и через карман
+	await clear()
+	var bus := piece_xf(load(ROAD_DIR + "road_busstop_r.tres"), Transform3D.IDENTITY)
+	await frames(5)
+	var bpc := bus.get_comp(C_Path) as C_Path
+	var bsw := bus.get_comp(C_Switch) as C_Switch
+	var r0 := bpc.path_node.to_global(bpc.routes[0].sample_baked(0.0))
+	var r1 := bpc.path_node.to_global(bpc.routes[0].sample_baked(bpc.routes[0].get_baked_length()))
+	var dm: Vector3 = (r1 - r0).normalized()
+	var piece_a := piece_xf(s20, Transform3D(Basis.looking_at(dm, Vector3.UP), r0 - dm * 10.0))
+	var piece_b := piece_xf(s20, Transform3D(Basis.looking_at(dm, Vector3.UP), r1 + dm * 10.0))
+	await frames(5)
+	for state in [0, 1]:
+		bsw.request(state, &"manual")
+		var car := piece_xf(car_s, Transform3D.IDENTITY)
+		await frames(3)
+		var v := car.get_comp(C_RoadVehicle) as C_RoadVehicle
+		v.snap_to(piece_a, 0, 2.0, dm)
+		var lat_max := 0.0
+		var reached := false
+		for i in MAX_FRAMES:
+			var rel := car.global_position - r0
+			lat_max = maxf(lat_max, (rel - dm * rel.dot(dm)).length())
+			if v.state.has("track") and v.state.track == piece_b:
+				reached = true
+				break
+			await get_tree().physics_frame
+		check("положение %d: машина проехала остановку на выход B" % state, reached)
+		if state == 0:
+			check("прямо: машина едет по оси (отклонение меньше 0.3 ю)", lat_max < 0.3)
+		else:
+			check("через карман: машина отклоняется до 3.3 ю и возвращается на ось", lat_max > 2.8 and lat_max < 3.8)
+		car.free()
 		await frames(2)
 
 	print("== 2. разворотная петля")
