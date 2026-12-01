@@ -77,6 +77,14 @@ static func from_dict(d: Dictionary) -> ModelVariant:
 	return v
 
 
+## true, если исполнение ничего не меняет в виде модели: нет покраски, слоёв кисти и надписей. Такое исполнение в игру уходит пустым словарём.
+## Надписи (decals) считаются: исполнение только с надписями не пустое (ATTN_22 §22.7.2.1)
+static func is_plain(d: Dictionary) -> bool:
+	var pv: Variant = d.get("paint")
+	var paint_blank := not (pv is Dictionary) or PaintData.is_blank(pv)
+	return paint_blank and InscriptionData.sanitize(d.get("decals")).is_empty()
+
+
 func duplicate_variant() -> ModelVariant:
 	return ModelVariant.from_dict(to_dict())
 

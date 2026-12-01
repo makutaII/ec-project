@@ -461,7 +461,7 @@ func _apply() -> void:
 	_sync_ui()
 	screen.world.remeasure(false)
 	# перестроенный меш получил новые материалы: покраска Library (заливка зон) накладывается заново
-	if not PaintData.is_blank(screen.variant.paint):
+	if not ModelVariant.is_plain(screen.variant.to_dict()):
 		screen.apply_variant()
 
 

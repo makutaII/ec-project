@@ -51,6 +51,12 @@ func _ready() -> void:
 	var round_trip := ModelVariant.from_dict(JSON.parse_string(JSON.stringify(v.to_dict())) as Dictionary)
 	_check("ModelVariant.decals: запись сохраняется и читается из JSON, копия исполнения независима", round_trip.decals.size() == 1 and _same(InscriptionData.sanitize_one(round_trip.decals[0]), rec)
 		and ModelVariant.from_dict(v.to_dict()).duplicate_variant().decals.size() == 1)
+	var with_decals := {"paint": {}, "decals": [rec]}
+	var painted := {}
+	PaintData.set_zone(painted, PaintData.ALL, Color.RED)
+	_check("is_plain: пустое исполнение и мусорные надписи простые, исполнение только с надписями (без покраски) нет, с покраской нет",
+		ModelVariant.is_plain({}) and ModelVariant.is_plain({"paint": {}, "decals": []}) and ModelVariant.is_plain({"paint": {}, "decals": ["мусор", {"text": ""}]})
+		and not ModelVariant.is_plain(with_decals) and not ModelVariant.is_plain(v.to_dict()) and not ModelVariant.is_plain({"paint": painted, "decals": []}))
 	var weird := ModelVariant.from_dict({"decals": "x"})
 	_check("ModelVariant: decals не массив даёт пустой список", weird.decals.is_empty())
 	print("Library inscription data: %d/%d" % [_ok, _all])

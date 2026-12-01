@@ -308,8 +308,8 @@ func _show_object(s: EntitySetting, keep_variant := false) -> void:
 		# Закрытая модель: тёмный силуэт без материалов (ATTN_22 §22.7.1)
 		if catalog.is_locked(s.get_key()):
 			_apply_silhouette(world.subject)
-		elif not PaintData.is_blank(variant.paint):
-			show_variant_layers()   # заливка зон и сохранённые слои кисти (накладки из файлов)
+		elif not ModelVariant.is_plain(variant.to_dict()):
+			show_variant_layers()   # заливка зон, сохранённые слои кисти (накладки из файлов) и надписи
 	_subject_ready = info.ok
 	_last_info = info
 	_last_ms = Time.get_ticks_msec() - t0
@@ -446,8 +446,8 @@ func _on_place_pressed() -> void:
 			PaintData.set_texture_layer(pv, PaintData.TEXTURE_LAYER_ID, str(eng.target.name), eng.res, "", eng.to_png(), eng.mesh_names())
 	elif PaintData.has_texture_layers(pv):
 		v = VariantIO.embed_layers(v, variant.id)   # сохранённый слой: PNG из файла
-	if PaintData.is_blank(v["paint"]):
-		v = {}
+	if ModelVariant.is_plain(v):
+		v = {}          # без покраски и без надписей в игру уходит пустой словарь (вид модели по умолчанию)
 	if workspace != null:
 		workspace.extend_variant(v)   # XX claude-library L8: здание из генератора
 	place_requested.emit(_current, v)
