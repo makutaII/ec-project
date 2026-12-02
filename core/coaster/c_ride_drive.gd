@@ -11,7 +11,8 @@ class_name C_RideDrive extends Component
 ##         (бустер, развёрнутый на 180°, это тормоз).
 ## Привод действует на всё, что стоит на этом траке (вся кривая). Направление direction относительно кривой трака:
 ## +1 к концу кривой, −1 к началу. Разворот трака на 180° (Q/E) разворачивает и привод.
-## Параметры приходят из RideDriveSetting (.tres объекта), в сейв не пишутся.
+## Параметры приходят из RideDriveSetting (.tres объекта). Игрок меняет их в инфопанели (вкладка «Вид», секция «Привод трака»): режим, направление,
+## скорость, предел ускорения, жёсткость; цепь и колёса перестраиваются на лету. Изменённые числа пишутся в сейв (save_data) и идут в дубль (V).
 ## Кэш: тележка запоминает привод своего трака (BogieData.drive_track, BogieData.drive), get_comp идёт один раз на смену трака.
 ## Визуал (шаг C7.2): компонент владеет своими нодами (RideDriveFitting в instance визуала трака, как у упора).
 ##  chain: лента цепи вдоль кривой (в кожухе), звенья рисует шейдер data/coaster/shaders/ride_chain.gdshader, ход привязан к
@@ -51,8 +52,10 @@ var accel_max := 12.0
 var gain := 20.0
 
 
-## Колёса бустера: {node: Node3D, omega: рад/с вокруг «верха» трака}
+## Колёса бустера: {node: Node3D, omega: рад/с вокруг «верха» трака, side: +1 справа, −1 слева}
 var _wheels: Array[Dictionary] = []
+var _fitting: Node3D
+var _chain_mat: ShaderMaterial
 
 
 func _ready() -> void:
@@ -98,6 +101,11 @@ static func sample(bogie_comp: C_Bogie, speed: float) -> Vector3:
 
 ## Путь и визуал трака готовы к on_entity_ready (кривая у C_Path, ноды у C_StyleVisual). Ноды кладём в instance визуала, как упор
 func on_entity_ready() -> void:
+	_build_fitting()
+
+
+## Цепь или колёса по текущим параметрам (при смене режима вызывается заново)
+func _build_fitting() -> void:
 	var path := get_comp(C_Path) as C_Path
 	var vis := get_comp(C_TrackVisual) as C_TrackVisual
 	if path == null or path.curve == null or vis == null or vis.instance == null:
@@ -109,6 +117,7 @@ func on_entity_ready() -> void:
 	var root := Node3D.new()
 	root.name = "RideDriveFitting"
 	vis.instance.add_child(root)
+	_fitting = root
 	var top := path.head_height()   # дно лотка (поверхность катания)
 	if mode == MODE_BOOST:
 		_build_wheels(root, curve, L, top)
@@ -134,6 +143,7 @@ func _build_chain(root: Node3D, curve: Curve3D, L: float, top: float) -> void:
 	var sh := load(CHAIN_SHADER) as Shader
 	if sh != null:
 		var sm := ShaderMaterial.new()
+		_chain_mat = sm
 		sm.shader = sh
 		sm.set_shader_parameter("speed", target_speed * direction)   # + к концу кривой, как рост UV.y
 		sm.set_shader_parameter("pitch", CHAIN_PITCH)
@@ -220,5 +230,118 @@ func _build_wheels(root: Node3D, curve: Curve3D, L: float, top: float) -> void:
 			stripe.position = Vector3(0.0, WHEEL_H * 0.5 + 0.005, 0.0)
 			node.add_child(stripe)
 			root.add_child(node)
-			_wheels.append({"node": node, "omega": RideDriveMath.wheel_omega(target_speed, direction, WHEEL_R, side)})
+			_wheels.append({"node": node, "side": side, "omega": RideDriveMath.wheel_omega(target_speed, direction, WHEEL_R, side)})
 	set_process(not _wheels.is_empty())
+
+
+# ==========================================
+# Настройки в инфопанели, сохранение, дубль
+# ==========================================
+
+## Снести цепь или колёса и построить заново (смена режима, загрузка сохранённых параметров)
+func _rebuild_fitting() -> void:
+	if _fitting != null and is_instance_valid(_fitting):
+		_fitting.queue_free()
+	_fitting = null
+	_chain_mat = null
+	_wheels.clear()
+	set_process(false)
+	_build_fitting()
+
+
+## Скорость и направление в готовых нодах без перестройки: шейдер цепи и вращение колёс
+func _refresh_visual() -> void:
+	if _chain_mat != null:
+		_chain_mat.set_shader_parameter("speed", target_speed * direction)
+	for w in _wheels:
+		w["omega"] = RideDriveMath.wheel_omega(target_speed, direction, WHEEL_R, float(w["side"]))
+
+
+func set_mode(m: StringName) -> void:
+	if m != MODE_CHAIN and m != MODE_BOOST or m == mode:
+		return
+	mode = m
+	_rebuild_fitting()
+
+
+func set_direction(d: float) -> void:
+	direction = 1.0 if d >= 0.0 else -1.0
+	_refresh_visual()
+
+
+func set_target_speed(v: float) -> void:
+	target_speed = maxf(v, 0.0)
+	_refresh_visual()
+
+
+## Секция вкладки «Вид». «Тянет уклон до» это уклон, на котором предел ускорения ещё держит вагон: arcsin(accel_max / (G · grade_k))
+func get_info_sections() -> Array[InfoSection]:
+	return [InfoSection.make("Привод трака", [
+		InfoSection.list("Режим", [MODE_CHAIN, MODE_BOOST], ["Цепь (подъёмник)", "Колёса (бустер)"],
+			func() -> StringName: return mode,
+			func(v: Variant) -> void: set_mode(StringName(v))),
+		InfoSection.list("Направление", [1, -1], ["К концу трака", "К началу трака"],
+			func() -> int: return 1 if direction >= 0.0 else -1,
+			func(v: Variant) -> void: set_direction(float(v))),
+		InfoSection.slider("Скорость, ю/с", 0.5, 30.0, 0.5,
+			func() -> float: return target_speed,
+			func(v: float) -> void: set_target_speed(v)),
+		InfoSection.slider("Предел ускорения", 1.0, 40.0, 0.5,
+			func() -> float: return accel_max,
+			func(v: float) -> void: accel_max = v),
+		InfoSection.slider("Жёсткость", 1.0, 60.0, 1.0,
+			func() -> float: return gain,
+			func(v: float) -> void: gain = v),
+		InfoSection.label("Тянет уклон до", _max_grade_text),
+		InfoSection.note(_hint_text, &"info"),
+	])]
+
+
+func _hint_text() -> String:
+	if mode == MODE_CHAIN:
+		return "Цепь не даёт вагону откатиться и не тормозит быстрый."
+	return "Бустер разгоняет до скорости колёс. Развёрнутый навстречу тормозит и выталкивает вагон."
+
+
+func _max_grade_text() -> String:
+	var g := RailPhysics.G_ROLL * maxf(Coaster.profile().grade_k, 0.01)
+	return "%.0f°" % rad_to_deg(asin(clampf(accel_max / g, 0.0, 1.0)))
+
+
+func _state() -> Dictionary:
+	return {"mode": String(mode), "direction": direction, "target_speed": target_speed, "accel_max": accel_max, "gain": gain}
+
+
+func _set_state(d: Dictionary) -> void:
+	var m := StringName(str(d.get("mode", String(mode))))
+	direction = 1.0 if float(d.get("direction", direction)) >= 0.0 else -1.0
+	target_speed = maxf(float(d.get("target_speed", target_speed)), 0.0)
+	accel_max = float(d.get("accel_max", accel_max))
+	gain = float(d.get("gain", gain))
+	if (m == MODE_CHAIN or m == MODE_BOOST) and m != mode:
+		mode = m
+		if _fitting != null:
+			_rebuild_fitting()
+			return
+	_refresh_visual()
+
+
+func save_data() -> Dictionary:
+	var d := _state()
+	d["comp_path"] = get_script().resource_path
+	d["comp_name"] = get_script().resource_path.get_file().get_basename()
+	return d
+
+
+func load_data(data: Dictionary) -> void:
+	_set_state(data)
+
+
+## Дубль (V): параметры, изменённые игроком, идут в копию
+func on_clone_state_to(data: Dictionary) -> void:
+	var t: Entity = data.target
+	t.send_event("on_receive_ride_drive_state", {"drive_state": _state()})
+
+
+func on_receive_ride_drive_state(data: Dictionary) -> void:
+	_set_state(data.get("drive_state", {}))

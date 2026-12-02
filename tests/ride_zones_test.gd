@@ -21,7 +21,9 @@ func _run() -> void:
 	_expect_bool(errors, "ровно на пределе n", RideDynamics.exceeds(Vector2(0.0, 0.0), 0.0, 1.2), false)
 	_expect_bool(errors, "боковая справа", RideDynamics.exceeds(Vector2(1.0, 1.3), 0.0, 1.2), true)
 	_expect_bool(errors, "боковая слева (знак не важен)", RideDynamics.exceeds(Vector2(1.0, -1.3), 0.0, 1.2), true)
-	_expect_bool(errors, "ровно на пределе l", RideDynamics.exceeds(Vector2(1.0, 1.2), 0.0, 1.2), false)
+	# Vector2 хранит float32: 1,2 в нём больше, чем 1,2 в double, и «ровно на пределе» давало бы true. 1,25 точно представимо
+	_expect_bool(errors, "ровно на пределе l", RideDynamics.exceeds(Vector2(1.0, 1.25), 0.0, 1.25), false)
+	_expect_bool(errors, "чуть выше предела l", RideDynamics.exceeds(Vector2(1.0, 1.3), 0.0, 1.25), true)
 
 	# 2. Горб радиуса 10: κ вниз 1/R, «верх» вверх. n = 1 − v²/(R·g). На v 12: 0,27 (норма), на v 15: −0,15 (отрыв)
 	var crest_k := Vector3(0.0, -0.1, 0.0)
