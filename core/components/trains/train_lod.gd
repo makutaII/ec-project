@@ -12,6 +12,18 @@ class_name TrainLod extends RefCounted
 const MARGIN := 0.15
 
 
+## Что делать с подвеской кузова (визуальное смещение rb: качка, рыскание, стыки) на этом ярусе:
+## RUN считать как обычно, DECAY дальний ярус: входы гасим, подвеска сама возвращается в покой и засыпает,
+## SKIP дальний ярус и подвеска уже спит: не будим, update не зовём
+enum Susp { RUN, DECAY, SKIP }
+
+
+static func suspension_step(near_tier: bool, at_rest: bool) -> int:
+	if near_tier:
+		return Susp.RUN
+	return Susp.SKIP if at_rest else Susp.DECAY
+
+
 ## Новый ярус: true близкий. prev: прежний, dist: расстояние до камеры, detail_range: порог (<= 0: всегда близкий)
 static func near(prev: bool, dist: float, detail_range: float, margin := MARGIN) -> bool:
 	if detail_range <= 0.0:

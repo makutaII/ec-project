@@ -9,7 +9,8 @@ extends EditorScript
 ## 2. visibility_range_end у мешей узла и вложенных (детали привода) и снятие ограничения;
 ## 3. пороги качества: Low 60, Medium 120, High 200;
 ## 4. C_TrainVisual: ярус по умолчанию близкий, сигнал при смене, отладочный lod_off держит близкий;
-## 5. дальний ярус не двигает привод (C_Mechanisms) и не вращает колёса (C_Bogie), искры гасятся.
+## 5. дальний ярус не двигает привод (C_Mechanisms) и не вращает колёса (C_Bogie), искры гасятся;
+## 6. подвеска кузова: вблизи считается, вдали входы гасятся, спящая не будится (TrainLod.suspension_step).
 ## Итог в Output: «OK» или список ошибок.
 
 
@@ -20,6 +21,7 @@ func _run() -> void:
 	_test_quality(errors)
 	_test_visual(errors)
 	_test_far_skips(errors)
+	_test_suspension(errors)
 	if errors.is_empty():
 		print("OK: ярус детализации поезда")
 	else:
@@ -109,6 +111,22 @@ func _test_far_skips(errors: Array[String]) -> void:
 	bg.free()
 	mech.free()
 	far.free()
+
+
+func _test_suspension(errors: Array[String]) -> void:
+	_check(errors, "подвеска: близко считается", TrainLod.suspension_step(true, false) == TrainLod.Susp.RUN)
+	_check(errors, "подвеска: близко и в покое тоже считается (стык, разгон)", TrainLod.suspension_step(true, true) == TrainLod.Susp.RUN)
+	_check(errors, "подвеска: далеко и качается, входы гасим", TrainLod.suspension_step(false, false) == TrainLod.Susp.DECAY)
+	_check(errors, "подвеска: далеко и спит, не будим", TrainLod.suspension_step(false, true) == TrainLod.Susp.SKIP)
+	# Шасси без C_TrainVisual: ярус близкий
+	var chs := C_Chassis.new()
+	_check(errors, "шасси: без C_TrainVisual ярус близкий", chs._lod_near())
+	var far := C_TrainVisual.new()
+	far._set_detail(false)
+	chs._tv_ref = far
+	_check(errors, "шасси: дальний ярус читается", not chs._lod_near())
+	far.free()
+	chs.free()
 
 
 func _check(errors: Array[String], name: String, ok: bool) -> void:

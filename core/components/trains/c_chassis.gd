@@ -64,6 +64,14 @@ var _susp_is_copy := false
 var _bogie: C_Bogie
 var _kin: C_Kinematics
 var _is_loco := false
+var _tv_ref: C_TrainVisual   # ярус детализации вагона (TrainLod): в дальнем подвеску и допуски узлов не считаем
+
+
+## Ярус детализации близкий (по умолчанию да, пока C_TrainVisual не найден)
+func _lod_near() -> bool:
+	if _tv_ref == null:
+		_tv_ref = get_comp(C_TrainVisual) as C_TrainVisual
+	return _tv_ref == null or _tv_ref.detail_near
 
 ### СЦЕПКА 
 ### ==========================================
@@ -558,7 +566,8 @@ func _physics_process(delta: float) -> void:
 	_assist_rb_to_entity()
 
 	# 6. Допуски узлов тележек (поперечный ход, предел курса): когда кузов уже на месте. Без допусков в паспорте ничего не делает
-	if bogie_comp.has_tolerances():
+	# Вдали (TrainLod) допуски не считаем: это только поза узлов, вблизи пересчитается по кузову
+	if bogie_comp.has_tolerances() and _lod_near():
 		bogie_comp.apply_tolerances(rb.global_transform)
 
 
@@ -572,9 +581,13 @@ func _assist_suspension_dynamics(delta: float) -> void:
 	# Выключатель гасит ВХОДЫ (mask/intensity = 0). Состояние не трогаем: моды сами вернутся
 	# в покой по своей динамике, и подвеска уснёт (стоимость 0). Жёсткий reset - только при
 	# драге/сходе/посадке.
+	# Дальний ярус (TrainLod): подвеска это только визуальное смещение кузова, вдали её входы гасим, спящую не будим
+	var lod_step := TrainLod.suspension_step(_lod_near(), _susp.is_at_rest())
+	if lod_step == TrainLod.Susp.SKIP:
+		return
 	var mask := 0
 	var intensity := 0.0
-	if enable_suspension:
+	if enable_suspension and lod_step == TrainLod.Susp.RUN:
 		intensity = effect_multiplier
 		if debug_susp_vertical: mask |= SuspensionState.CH_VERTICAL
 		if debug_susp_pitch: mask |= SuspensionState.CH_PITCH
