@@ -64,8 +64,11 @@ func _rebuild_mech_tab() -> void:
 	_emit_drag = &""
 
 	var comp := _get_mech_comp()
-	var mechs: Array[Dictionary] = comp.get_list() if comp != null else []
-	var lamps: Array[Dictionary] = comp.get_light_list() if comp != null else []
+	var mechs: Array[Dictionary] = []
+	var lamps: Array[Dictionary] = []
+	if comp != null:
+		mechs = comp.get_list()
+		lamps = comp.get_light_list()
 	var emits: Array[Dictionary] = _emit_list()
 	if mechs.is_empty() and lamps.is_empty() and emits.is_empty():
 		return
@@ -246,8 +249,11 @@ func _add_light_row(item: Dictionary) -> void:
 
 
 func _emit_list() -> Array[Dictionary]:
+	var res: Array[Dictionary] = []
 	var ec := _emit_of(target)
-	return ec.get_list() if ec != null else []
+	if ec != null:
+		res = ec.get_list()
+	return res
 
 
 ## Строка излучателя: слайдер «сила» (множитель к силе по тяге) и кнопка «Работает»

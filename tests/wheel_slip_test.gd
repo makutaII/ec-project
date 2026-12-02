@@ -11,7 +11,8 @@ extends EditorScript
 ## 4. красный цвет пишется в меш только при debug_slip_color, без флага меш чистый;
 ## 5. ведущие колёса (BogieMath.powered_wheels, ModelRig.driven_of): у паровоза большие колёса, без мотора и с driven = 0 нет;
 ##    юз заблокированных колёс (slip есть, срыва spin нет) искр не даёт;
-## 6. искры (WheelSparks): нет ниже порога, эмиттер создаётся лениво, ставится в точку касания, разворачивается по ходу,
+## 6. знак «нос вперёд» колеса (вагон задом катится в обратную сторону), искры по ходу вагона задом;
+## 7. искры (WheelSparks): нет ниже порога, эмиттер создаётся лениво, ставится в точку касания, разворачивается по ходу,
 ##    гаснет при остановке, процессный материал общий на колею;
 ## 7. SparkTuning (F3): порог и количество из настроек, configure применяет числа к уже созданному эмиттеру, ручки F3 есть.
 ## Итог в Output: «OK» или список ошибок.
@@ -63,6 +64,7 @@ func _run() -> void:
 	bg.free()
 
 	_test_powered(errors)
+	_test_nose_sign(errors)
 	_test_sparks(errors)
 	_test_spark_tuning(errors)
 
@@ -111,6 +113,29 @@ func _test_powered(errors: Array[String]) -> void:
 	_near(errors, "юз: проскальзывание запомнено", float(wheel.slip), 0.8)
 	_check(errors, "юз: искр нет", wheel.get("sparks") == null)
 	pivot.free()
+	bg.free()
+
+
+func _test_nose_sign(errors: Array[String]) -> void:
+	var bg := C_Bogie.new()
+	var rig := C_Bogie.BogieData.new()
+	rig.id = 3
+	rig.from_rig = true
+	rig.nose_sign = -1.0
+	var old := C_Bogie.BogieData.new()
+	old.id = 5
+	old.nose_sign = -1.0   # у тележки из паспорта узел всегда смотрит по ходу: знак не применяется
+	bg.bogies_data.append(rig)
+	bg.bogies_data.append(old)
+	bg._on_rails = true
+	_near(errors, "нос вперёд: колесо узла из модели, вагон задом", bg._nose_sign_of({"bogie": 3}), -1.0)
+	_near(errors, "нос вперёд: колесо тележки из паспорта", bg._nose_sign_of({"bogie": 5}), 1.0)
+	_near(errors, "нос вперёд: колесо без тележки", bg._nose_sign_of({"bogie": 9}), 1.0)
+	rig.nose_sign = 1.0
+	_near(errors, "нос вперёд: вагон по носу", bg._nose_sign_of({"bogie": 3}), 1.0)
+	rig.nose_sign = -1.0
+	bg._on_rails = false
+	_near(errors, "нос вперёд: вне рельсов скорости от носа, знак 1", bg._nose_sign_of({"bogie": 3}), 1.0)
 	bg.free()
 
 

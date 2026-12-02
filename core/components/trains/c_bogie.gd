@@ -24,6 +24,9 @@ class BogieData:
 	var world_basis := Basis.IDENTITY
 	## Узел собран из модели (ModelRig): его разворачиваем носом к носу кузова всегда, а не только при допусках
 	var from_rig := false
+	## +1: направление положительной скорости (current_speed > 0) совпадает с носом кузова, -1: против (вагон задом).
+	## Считается в apply_tolerances для узлов из модели (BogieMath.nose_sign), по нему идёт вращение колёс и фаза привода
+	var nose_sign := 1.0
 	## Точка узла на рельсе (центровка по BogieConfig.axle_balance), считается только при lateral_play > 0
 	var rail_pos := Vector3.ZERO
 	#var is_front: bool = false # уже не надо
@@ -528,6 +531,10 @@ func wheel_rotate(delta):
 		# Колёса без привода катятся со скоростью шасси; вне рельсов считаем как раньше
 		var ws: float = wheel_speed if (powered or not _on_rails) else speed_real
 
+		# Узел смотрит носом кузова, а скорость идёт вдоль направления тележки: вагон задом катится в обратную сторону,
+		# колесо и привод (по накопленному углу) должны вращаться как при ходе назад
+		ws *= _nose_sign_of(wheel)
+
 		# Переводим линейную скорость колеса в угловую скорость (радианы в секунду)
 		var _angular_velocity = -ws / _r
 		# Применяем вращение к мешам колесных пар вокруг локальной оси X
@@ -538,6 +545,16 @@ func wheel_rotate(delta):
 			_set_wheel_slip(wheel, slip_normalized, spin_normalized)
 		else:
 			_set_wheel_slip(wheel, 0.0)
+
+
+## Знак «нос вперёд» тележки колеса (BogieData.nose_sign). Вне рельсов скорости уже считаются от носа кузова, знак 1
+func _nose_sign_of(wheel: Dictionary) -> float:
+	if not _on_rails:
+		return 1.0
+	for bd in bogies_data:
+		if bd.id == int(wheel.get('bogie', -1)):
+			return bd.nose_sign if bd.from_rig else 1.0
+	return 1.0
 
 
 ## Назначает ведущие колёса (BogieMath.powered_wheels): признак из модели (extras driven), иначе у локо колёса наибольшего радиуса.
@@ -610,6 +627,7 @@ func apply_tolerances(body_xf: Transform3D) -> void:
 		# Базис в осях кузова из мирового по хорде осей: точно по текущему кузову, без отставания на кадр
 		var local_basis := inv.basis * bd.world_basis
 		if bd.from_rig:
+			bd.nose_sign = BogieMath.nose_sign(local_basis)
 			local_basis = BogieMath.face_body(local_basis)   # вагон задом на сплайне: узел носом к носу кузова
 		if limit_yaw:
 			local_basis = BogieMath.clamp_yaw(local_basis, cfg.yaw_limit_deg)
@@ -655,7 +673,7 @@ func _update_sparks(wheel: Dictionary, value: float) -> void:
 	if not has_em and not allowed:
 		return
 	var rail_x := WheelSparks.DEFAULT_RAIL_X if has_em else _rail_x_of(wheel)
-	WheelSparks.update(wheel, value if allowed else 0.0, _spark_dir, rail_x, spark_tuning)
+	WheelSparks.update(wheel, value if allowed else 0.0, _spark_dir * _nose_sign_of(wheel), rail_x, spark_tuning)
 
 
 ## Применяет spark_tuning к уже созданным эмиттерам (после правки в F3). Не созданные возьмут числа при создании

@@ -62,6 +62,13 @@ func _run() -> void:
 	_expect(errors, "узел задом, предел 3°: курс сжат до -3°, а не до разворота",
 			BogieMath.clamp_yaw(BogieMath.face_body(Basis(Vector3.UP, PI - 0.2)), 3.0).get_euler(EULER_ORDER_YXZ).y, deg_to_rad(-3.0), 0.0001)
 
+	# 7. Знак «нос вперёд» (колёса и привод у вагона задом)
+	_expect(errors, "нос вперёд: узел по носу", BogieMath.nose_sign(Basis.IDENTITY), 1.0, 0.0001)
+	_expect(errors, "нос вперёд: узел задом", BogieMath.nose_sign(Basis(Vector3.UP, PI)), -1.0, 0.0001)
+	_expect(errors, "нос вперёд: почти задом (кривая)", BogieMath.nose_sign(Basis(Vector3.UP, PI - 0.1)), -1.0, 0.0001)
+	_expect(errors, "нос вперёд: почти по носу (кривая)", BogieMath.nose_sign(Basis(Vector3.UP, 0.1)), 1.0, 0.0001)
+	_expect(errors, "нос вперёд: узел после face_body всегда по носу", BogieMath.nose_sign(BogieMath.face_body(Basis(Vector3.UP, PI - 0.3))), 1.0, 0.0001)
+
 	if errors.is_empty():
 		print("OK: оси узла, вес точки кузова, фаза колеса и разворот узла к носу")
 	else:

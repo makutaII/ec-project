@@ -53,9 +53,16 @@ static func clamp_yaw(local_basis: Basis, limit_deg: float) -> Basis:
 ## а предел курса сжимал этот разворот в несколько градусов). Если -Z узла смотрит от носа кузова, поворачиваем его на 180° вокруг своей вертикали.
 ## local_basis это базис узла в осях кузова
 static func face_body(local_basis: Basis) -> Basis:
-	if local_basis.z.z >= 0.0:
+	if nose_sign(local_basis) > 0.0:
 		return local_basis
 	return local_basis * Basis(Vector3.UP, PI)
+
+
+## +1: узел по хорде смотрит туда же, куда нос кузова (ход вперёд по current_speed это ход носом вперёд); -1: наоборот
+## (вагон посажен задом на сплайне или полярность трака обратная). Нужен колёсам и приводу: направление их вращения и фаза
+## привода считаются относительно носа кузова, а current_speed это скорость вдоль направления тележки
+static func nose_sign(local_basis: Basis) -> float:
+	return 1.0 if local_basis.z.z >= 0.0 else -1.0
 
 
 ## Фаза в обратную сторону: поза покоя (0) остаётся на месте, цикл идёт назад
