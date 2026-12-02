@@ -52,7 +52,7 @@ const TAGS := {
 	&"decor": [&"portal", &"lamp"],   # XX claude-terra 13.14 H7b; lamp: XX claude-wire W9a
 	&"table": [&"section"],
 	&"coaster_car": [&"car"],   # XX claude-coaster C3
-	&"coaster_track": [&"straight", &"slope", &"bank", &"flex", &"drive"],   # XX claude-coaster C1: дальше slope, curve, vertical, bank (ATTN_27 §27.4); drive: C7
+	&"coaster_track": [&"straight", &"slope", &"bank", &"flex", &"drive", &"gate"],   # XX claude-coaster C1: дальше slope, curve, vertical, bank (ATTN_27 §27.4); drive: C7; gate: C9.2
 	&"dc_controller": [&"2d", &"3d", &"switch", &"wire"],
 }
 
@@ -79,6 +79,7 @@ const TAG_META := {
 		&"slope": {"name": "Подъёмы и спуски"},
 		&"flex": {"name": "Гибкие", "tooltip": "Гибкий трак горок: свои пределы формы (поворот от 8, уклон до 35°)"},
 		&"bank": {"name": "Крен", "tooltip": "Траки с креном: штопор (крен меняется вдоль трака) и вираж (крен постоянный). Стык требует совпадения крена"},
+		&"gate": {"name": "Линия", "tooltip": "Финиш и старт с финишем: проезд головным вагоном засчитывает круг, последний круг заканчивает заезд (кнопка «Заезд»)"},   # XX claude-coaster C9.2
 		&"drive": {"name": "Привод", "tooltip": "Цепной подъёмник и колёсные бустеры: тянут вагон вдоль трака. Направление привода вдоль кривой трака, Q/E разворачивают"},   # XX claude-coaster C7
 	},
 	&"coaster_car": {

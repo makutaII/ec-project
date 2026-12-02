@@ -22,6 +22,8 @@ const PROFILE: RideProfile = preload("res://data/coaster/ride_profile.tres")
 
 ## Группа вагонов горок (в неё входит C_RideCar, по ней вагоны находит RideSession)
 const GROUP_CARS := &"coaster_ride_cars"
+## Группа линий финиша горок (C_RideGate)
+const GROUP_GATES := &"coaster_ride_gates"
 
 ## Идёт заезд (состояние «Заезд» RideSession): стройка заблокирована. Ставит только RideSession.
 ## Общие файлы (ToolController, SelectTool) спрашивают только это поле

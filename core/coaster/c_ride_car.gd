@@ -237,6 +237,17 @@ func speed_abs() -> float:
 	return absf(_chassis.current_speed) if _chassis != null else 0.0
 
 
+## Треки, на которых сейчас стоят тележки вагона (линия финиша ищет среди них свой)
+func tracks_under() -> Array[Entity]:
+	var out: Array[Entity] = []
+	if _bogie != null:
+		for b in _bogie.bogies_data:
+			var t: Entity = b.current_track
+			if is_instance_valid(t) and not out.has(t):
+				out.append(t)
+	return out
+
+
 ## Вагон сошёл с рельс (заезд на таком не начинаем)
 func is_off_rails() -> bool:
 	return _chassis == null or not _chassis.is_on_rails

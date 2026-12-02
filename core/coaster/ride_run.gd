@@ -26,6 +26,9 @@ var air_time := 0.0
 ## Круги: пройдено и сколько нужно для финиша (метка «Старт и финиш», шаг C9.2)
 var laps := 0
 var laps_target := 1
+## Время каждого пройденного круга, с (круг считается с первого пинка или с предыдущей метки)
+var lap_times: Array[float] = []
+var _lap_start := 0.0
 ## Обстоятельства провала (как derail_info вагона: reason, speed, load_n, load_l, track, offset, length)
 var fail_info: Dictionary = {}
 ## Результат лучше прежнего лучшего времени сессии (ставит сессия)
@@ -41,6 +44,8 @@ func reset() -> void:
 	max_l = 0.0
 	air_time = 0.0
 	laps = 0
+	lap_times.clear()
+	_lap_start = 0.0
 	fail_info = {}
 	is_best = false
 
@@ -74,6 +79,8 @@ func lap() -> bool:
 	if phase != Phase.RUNNING:
 		return false
 	laps += 1
+	lap_times.append(time - _lap_start)
+	_lap_start = time
 	if laps >= laps_target:
 		phase = Phase.FINISHED
 		return true

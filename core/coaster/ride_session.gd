@@ -10,8 +10,9 @@ class_name RideSession extends Node
 ##           SelectTool), вагоны ждут пинка. Первый пинок любого вагона запускает часы (RideRun), дальше пинать можно в любой точке.
 ## При входе в «Заезд» стартовые места вагонов запоминаются (позиция, сцепки). «↺ Заново» и возврат в «Строить» ставят вагоны на
 ## эти места тем же путём, что загрузка сейва (C_Chassis.restore_snap_after_load, C_Coupler.restore_links_after_load).
-## Конец заезда: сход, остановка или столкновение любого вагона (state_changed вагона) это провал с причиной; финиш и круги по меткам
-## придут частью C9.2 (RideRun.lap, RideRun.finish). Лучшее время сессии живёт в памяти (Q7: файл рекордов это версия 2).
+## Конец заезда: сход, остановка или столкновение любого вагона (state_changed вагона) это провал с причиной; проезд линии финиша
+## (C_RideGate, RideGateLogic) головным вагоном это круг, последний круг это финиш и лучшее время сессии. Лучшее время живёт в памяти
+## (Q7: файл рекордов это версия 2). Число кругов берётся у линий в начале заезда и после «Заново» (правка в инфопанели действует со следующего заезда).
 ## Сохранения макета ничего о заезде не знают: состояние только в этом узле.
 
 signal ride_changed(on: bool)
@@ -22,6 +23,8 @@ var run := RideRun.new()
 var best_time := 0.0
 
 var _cars: Array[C_RideCar] = []
+## Линии финиша на трассе (на время «Заезда»: стройка закрыта, список не меняется)
+var _gates: Array[C_RideGate] = []
 ## Стартовые места: {entity, xf, coupled}
 var _starts: Array[Dictionary] = []
 var _hud: RideHud
@@ -67,6 +70,7 @@ func restart() -> void:
 		return
 	await _restore_starts()
 	run.reset()
+	_arm_gates()
 
 
 func _begin() -> void:
@@ -81,6 +85,7 @@ func _begin() -> void:
 	if off > 0:
 		LYM.notice.emit("Заезд: вагонов не на траке: %d. Посадите их на трак и начните снова" % off)
 		return
+	_collect_gates()
 	_take_starts()
 	# Инструмент стройки, оставшийся активным, сменяем на выбор до того, как стройка закроется
 	var tc := get_tree().get_first_node_in_group(&"tool_controller") as ToolController
@@ -92,6 +97,9 @@ func _begin() -> void:
 		c.kicked.connect(_on_kicked)
 		c.state_changed.connect(_on_car_state)
 	run.reset()
+	_arm_gates()
+	if _gates.is_empty():
+		LYM.notice.emit("Линии финиша нет: заезд закончится только сходом или остановкой. Поставьте «Финиш» (каталог Coaster Tracks, тег «Линия»)")
 	ride_changed.emit(true)
 
 
@@ -115,6 +123,45 @@ func _collect_cars() -> void:
 		var c := node as C_RideCar
 		if c != null and c.is_inside_tree() and c.entity != null and not c.entity.has_comp(C_Ghost):
 			_cars.append(c)
+
+
+func _collect_gates() -> void:
+	_gates.clear()
+	for node in get_tree().get_nodes_in_group(Coaster.GROUP_GATES):
+		var g := node as C_RideGate
+		if g != null and g.is_inside_tree() and g.entity != null and not g.entity.has_comp(C_Ghost):
+			_gates.append(g)
+
+
+## Линии взводятся, если на них сейчас никто не стоит; число кругов заезда это наибольшее из линий (по умолчанию 1)
+func _arm_gates() -> void:
+	var laps := 1
+	for g in _gates:
+		if is_instance_valid(g):
+			g.armed = RideGateLogic.initial_armed(g.occupied_by(_cars))
+			laps = maxi(laps, g.laps)
+	run.laps_target = laps
+
+
+func _step_gates() -> void:
+	for g in _gates:
+		if not is_instance_valid(g):
+			continue
+		var r := RideGateLogic.step(g.armed, g.occupied_by(_cars))
+		g.armed = r.armed
+		if r.fire and run.phase == RideRun.Phase.RUNNING:
+			_on_gate()
+
+
+## Головной вагон пересёк линию: круг, на последнем финиш
+func _on_gate() -> void:
+	var finished := run.lap()
+	var lap_time: float = run.lap_times[run.lap_times.size() - 1]
+	if finished:
+		_record_best()
+		LYM.notice.emit("Финиш: %s%s" % [RideRun.format_time(run.time), "  · лучшее время сессии!" if run.is_best else ""])
+	else:
+		LYM.notice.emit("Круг %d из %d: %s" % [run.laps, run.laps_target, RideRun.format_time(lap_time)])
 
 
 func _take_starts() -> void:
@@ -141,7 +188,10 @@ func _on_car_state(car: C_RideCar) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if not ride or _resetting or run.phase != RideRun.Phase.RUNNING:
+	if not ride or _resetting:
+		return
+	if run.phase != RideRun.Phase.RUNNING:
+		_step_gates()   # линия взводится, когда вагон съехал с неё (в том числе до первого пинка)
 		return
 	var prof := Coaster.profile()
 	var speed := 0.0
@@ -156,19 +206,12 @@ func _physics_process(delta: float) -> void:
 		l = maxf(l, c.load_l)
 		air = air or c.load_n < prof.air_load
 	run.tick(delta, speed, n, l, air)
+	_step_gates()
 
 
 func _process(_delta: float) -> void:
 	if _hud.visible:
 		_hud.refresh(ride, run, best_time)
-
-
-## Заезд закончен успехом (вызывают метки старта и финиша, шаг C9.2): обновляет лучшее время
-func complete_run() -> void:
-	if run.phase != RideRun.Phase.RUNNING:
-		return
-	run.finish()
-	_record_best()
 
 
 func _record_best() -> void:
