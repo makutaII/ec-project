@@ -41,6 +41,12 @@ var start_slope := 0.0             # dy/ds движения в начале (у�
 var start_roll := 0.0              # крен в начале: берётся у соседа начала (_neighbor_roll)
 var end_roll := 0.0                # крен у привязанного конца: берётся у соседа конца (_snap_to)
 var roll_twist := 0.0              # скручивание свободного конца: end = start + twist (задаёт игрок)
+## XX claude-coaster C8.5: кольца крена на начале, конце и ручках. Ключи крена: начало (KEY_START), изгибы 0..n−1, конец (KEY_END)
+const KEY_START := -1
+const KEY_END := -2
+var start_free_roll := 0.0         # крен начала, когда соседа нет (кольцо на начале); у начала с соседом берётся у него
+var start_locked := false          # начало цепляется за соседа: крен задан соседом, кольцо на начале только показывает
+var bend_rolls: Array = []         # крен в изгибах (параллельно bends): число (задал игрок) или null (авто: линейно между ключами)
 ## Шаг ввода крена клавишей или колесом и предел скручивания, градусы
 const ROLL_STEP := 5.0
 const ROLL_TWIST_MAX := 180.0
@@ -105,7 +111,8 @@ func on_stretch_started(_d: Dictionary) -> void:
 	_snap_id = 0
 	end_levels = 0
 	start_slope = _neighbor_slope()
-	start_roll = _neighbor_roll()   # XX claude-coaster C8.2
+	start_free_roll = 0.0
+	start_roll = _start_roll_now()   # XX claude-coaster C8.2 / C8.5
 	roll_twist = 0.0
 	end_roll = 0.0
 	entity.send_event("on_socket_enabled", {"index": -1, "enabled": false})
@@ -170,20 +177,111 @@ func on_roll_input(d: Dictionary) -> void:
 		_end_edit()
 
 
-## Мышь по кольцу: начало, скручивание, конец правки (откат, если результат невалиден)
-func on_roll_edit_begin(_d: Dictionary) -> void:
-	if not snapped_end:
+## XX claude-coaster C8.5: кольца крена на начале, конце и ручках. Ключ: KEY_START, KEY_END или номер изгиба.
+## Мышь по кольцу: начало правки, крен ключа, конец правки (откат, если результат невалиден)
+func on_roll_key_begin(d: Dictionary) -> void:
+	if roll_key_editable(int(d.get("key", -99))):
 		_begin_edit()
 
 
-func on_roll_twist_set(d: Dictionary) -> void:
-	if snapped_end or not (editing or stretching):
+## roll: крен, на который указал курсор (абсолютный, градусы); step: шаг округления (5°, с Shift 1°). Конец свободен: меняется
+## скручивание (end = start + twist), начало без соседа: start_free_roll (скручивание остаётся), изгиб: свой крен вместо «авто»
+func on_roll_key_set(d: Dictionary) -> void:
+	var key := int(d.get("key", -99))
+	if not (editing or stretching) or not roll_key_editable(key):
 		return
-	_set_twist(float(d.get("twist", 0.0)))
+	var step := float(d.get("step", ROLL_STEP))
+	var roll := float(d.get("roll", 0.0))
+	match key:
+		KEY_START:
+			start_free_roll = _snap_roll(roll, step)
+			start_roll = start_free_roll
+			_apply(true)
+			_validate()
+		KEY_END:
+			_set_twist(JointMath.twist_for(roll, start_roll, step))
+		_:
+			_sync_rolls()
+			bend_rolls[key] = _snap_roll(roll, step)
+			_apply(true)
+			_validate()
 
 
-func on_roll_edit_end(_d: Dictionary) -> void:
+func on_roll_key_end(_d: Dictionary) -> void:
 	_end_edit()
+
+
+## Ключ можно крутить: у конца с соседом и начала с соседом крен задан соседом
+func roll_key_editable(key: int) -> bool:
+	match key:
+		KEY_START:
+			return not start_locked
+		KEY_END:
+			return not snapped_end
+	return key >= 0 and key < bends.size()
+
+
+func roll_key_locked(key: int) -> bool:
+	match key:
+		KEY_START:
+			return start_locked
+		KEY_END:
+			return snapped_end
+	return false
+
+
+## Изгиб без своего крена: авто (линейно между ключами)
+func roll_key_auto(key: int) -> bool:
+	return key >= 0 and key < bend_rolls.size() and bend_rolls[key] == null
+
+
+## Крен ключа сейчас, градусы. У изгиба в «авто» это крен кривой в его месте
+func roll_key_deg(key: int) -> float:
+	match key:
+		KEY_START:
+			return start_roll
+		KEY_END:
+			return end_roll_deg()
+	if key >= 0 and key < bend_rolls.size() and bend_rolls[key] != null:
+		return float(bend_rolls[key])
+	var path := get_comp(C_Path) as C_Path
+	if path == null or path.curve == null or key < 0 or key >= bends.size():
+		return 0.0
+	var L := path.curve.get_baked_length()
+	return rad_to_deg(TrackMeshBuilder.roll_at(path.curve, path.curve.get_closest_offset(bend_local(key)), L))
+
+
+func _snap_roll(roll: float, step: float) -> float:
+	return snappedf(wrapf(roll, -180.0, 180.0), maxf(step, 0.01))
+
+
+## bend_rolls и bends одной длины (старые сейвы и правки изгибов): недостающие «авто», лишние убираются
+func _sync_rolls() -> void:
+	while bend_rolls.size() < bends.size():
+		bend_rolls.append(null)
+	while bend_rolls.size() > bends.size():
+		bend_rolls.pop_back()
+
+
+## Ключи крена вдоль кривой: начало, изгибы со своим креном (доля длины по ближайшей точке кривой), конец
+func _roll_keys(curve: Curve3D) -> Array[Vector2]:
+	var keys: Array[Vector2] = [Vector2(0.0, start_roll)]
+	var pts := curve.get_baked_points()
+	var last_f := 0.0
+	for i in bends.size():
+		if i >= bend_rolls.size() or bend_rolls[i] == null:
+			continue
+		var best := 0
+		var bd := INF
+		for k in pts.size():
+			var d := Vector2(pts[k].x - bends[i].x, -pts[k].z - bends[i].y).length_squared()
+			if d < bd:
+				bd = d
+				best = k
+		last_f = maxf(float(best) / float(maxi(pts.size() - 1, 1)), last_f)
+		keys.append(Vector2(last_f, float(bend_rolls[i])))
+	keys.append(Vector2(1.0, end_roll_deg()))
+	return keys
 
 
 func _set_twist(v: float) -> void:
@@ -247,7 +345,7 @@ func _tick_preshaped() -> void:
 		return
 	_ground_ms = now
 	var s := _neighbor_slope()
-	var sr := _neighbor_roll()   # XX claude-coaster C8.2
+	var sr := _start_roll_now()   # XX claude-coaster C8.2 / C8.5
 	if not is_equal_approx(s, start_slope) or not is_equal_approx(sr, start_roll):
 		start_slope = s
 		start_roll = sr
@@ -293,7 +391,8 @@ func _limits(real := false) -> FlexSolver.Limits:
 func _apply(force := false) -> void:
 	if entity == null:
 		return
-	var key := [snapped_end, _snap_id, end_pos, target.snapped(Vector2(0.05, 0.05)), end_levels, start_slope, relaxed, bends.duplicate(), start_roll, end_roll, roll_twist]
+	_sync_rolls()   # XX claude-coaster C8.5
+	var key := [snapped_end, _snap_id, end_pos, target.snapped(Vector2(0.05, 0.05)), end_levels, start_slope, relaxed, bends.duplicate(), start_roll, end_roll, roll_twist, start_free_roll, bend_rolls.duplicate()]   # C8.5
 	#var key := [snapped_end, _snap_id, end_pos, target.snapped(Vector2(0.05, 0.05)), end_levels, start_slope, relaxed]
 	if not force and key == _last_key:
 		return
@@ -334,10 +433,13 @@ func _apply(force := false) -> void:
 	radius = res.radius
 	var cv: Dictionary = FlexSolver.to_curve3d(pts, 0.0, y1, start_slope, m1)
 	# XX claude-coaster C8.2: крен концов в наклон точек кривой (меш, коллизия, вагон и опоры читают его оттуда)
-	var roll_a := start_roll
-	var roll_b := end_roll if snapped_end else start_roll + roll_twist
-	if roll_a != 0.0 or roll_b != 0.0:
-		TrackMeshBuilder.apply_roll(cv.curve, roll_a, roll_b)
+	# C8.5: ключи крена (начало, изгибы со своим креном, конец); без ключей-изгибов это прежнее линейное скручивание
+	var roll_keys := _roll_keys(cv.curve)
+	var any_roll := false
+	for rk in roll_keys:
+		any_roll = any_roll or rk.y != 0.0
+	if any_roll:
+		TrackMeshBuilder.apply_roll_keys(cv.curve, roll_keys)
 	path.set_curve(cv.curve)   # шлет on_curve_changed: сокеты, опоры, меш
 	length = cv.length
 	grade = cv.max_grade
@@ -414,8 +516,13 @@ func _update_label() -> void:
 	if not reasons.is_empty():
 		txt += "  ✗ " + ", ".join(PackedStringArray(reasons))
 	var roll_b := end_roll if snapped_end else start_roll + roll_twist   # XX claude-coaster C8.2
-	if start_roll != 0.0 or roll_b != 0.0:
+	var own_rolls := 0
+	for br in bend_rolls:
+		own_rolls += 1 if br != null else 0
+	if start_roll != 0.0 or roll_b != 0.0 or own_rolls > 0:
 		txt += "  · крен %+.0f° → %+.0f°" % [start_roll, roll_b]
+		if own_rolls > 0:
+			txt += " (ручек с креном: %d)" % own_rolls   # XX claude-coaster C8.5
 	if _overload_len > 0.05:   # XX claude-coaster C8.4
 		txt += "  · перегрузка %.0f ю при v %.0f" % [_overload_len, Coaster.profile().zone_check_speed]
 	if relaxed:
@@ -548,6 +655,15 @@ func _neighbor_roll() -> float:
 	if n.is_empty():
 		return 0.0
 	return _clean_roll(JointMath.roll_about(n.o, n.up))
+
+
+## XX claude-coaster C8.5: крен начала сейчас: с соседом берётся у него (начало закрыто для кольца), без соседа это start_free_roll
+func _start_roll_now() -> float:
+	var n := _neighbor_start()
+	start_locked = not n.is_empty()
+	if start_locked:
+		return _clean_roll(JointMath.roll_about(n.o, n.up))
+	return start_free_roll
 
 
 ## Шум вычислений (меньше 0.05°) не крен: у соседей без крена наклон точек кривой не пишется
@@ -687,7 +803,9 @@ func on_bend_add(d: Dictionary) -> void:
 	for i in bends.size():
 		if path.curve.get_closest_offset(bend_local(i)) < s:
 			idx += 1
+	_sync_rolls()
 	bends.insert(idx, q)
+	bend_rolls.insert(idx, null)   # XX claude-coaster C8.5: новый изгиб в «авто», форма крена не меняется
 	_apply(true)
 	_validate()
 	_end_edit()
@@ -698,7 +816,9 @@ func on_bend_remove(d: Dictionary) -> void:
 	if i < 0 or i >= bends.size():
 		return
 	_begin_edit()
+	_sync_rolls()
 	bends.remove_at(i)
+	bend_rolls.remove_at(i)   # XX claude-coaster C8.5
 	_apply(true)
 	_validate()
 	_end_edit()
@@ -772,6 +892,9 @@ func _state() -> Dictionary:
 		"start_roll": start_roll,
 		"end_roll": end_roll,
 		"roll_twist": roll_twist,
+		"start_free_roll": start_free_roll,
+		"start_locked": start_locked,
+		"bend_rolls": bend_rolls.duplicate(),
 		"relaxed": relaxed,
 		"bends": bends.duplicate(),
 	}
@@ -789,6 +912,12 @@ func _set_state(d: Dictionary) -> void:
 	if d.has("start_roll"): start_roll = d.start_roll
 	if d.has("end_roll"): end_roll = d.end_roll
 	if d.has("roll_twist"): roll_twist = d.roll_twist
+	if d.has("start_free_roll"): start_free_roll = d.start_free_roll
+	if d.has("start_locked"): start_locked = d.start_locked
+	bend_rolls.clear()   # C8.5: нет в старом сейве: все изгибы «авто»
+	if d.has("bend_rolls"):
+		for r in d.bend_rolls:
+			bend_rolls.append(null if r == null else float(r))
 	if d.has("relaxed"): relaxed = d.relaxed
 	if d.has("bends"):
 		bends.clear()

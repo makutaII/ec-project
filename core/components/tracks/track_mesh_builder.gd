@@ -422,3 +422,30 @@ static func segment_boxes(style: TrackStyle, curve: Curve3D, L: float, s0: float
 		"rail_l_xf": Transform3D(b, rail_c + f.r * x_l),
 		"rail_r_xf": Transform3D(b, rail_c + f.r * x_r),
 	}
+
+
+## Крен по ключам: keys это Vector2(доля длины 0..1, крен в градусах), по возрастанию доли. Кусочно-линейно между ключами,
+## вне ключей значение ближайшего ключа, без ключей 0. XX claude-coaster C8.5 (кольца крена на начале, конце и ручках flex)
+static func roll_interp(keys: Array[Vector2], f: float) -> float:
+	if keys.is_empty():
+		return 0.0
+	if f <= keys[0].x:
+		return keys[0].y
+	for i in range(1, keys.size()):
+		if f <= keys[i].x:
+			var a := keys[i - 1]
+			var b := keys[i]
+			var span := b.x - a.x
+			if span <= 0.000001:
+				return b.y
+			return lerpf(a.y, b.y, (f - a.x) / span)
+	return keys[keys.size() - 1].y
+
+
+## Записывает крен по ключам в наклон контрольных точек кривой (точка i стоит на доле i/(n−1), как у apply_roll).
+## С ключами только на концах результат тот же, что у apply_roll. XX claude-coaster C8.5
+static func apply_roll_keys(curve: Curve3D, keys: Array[Vector2]) -> void:
+	var n := curve.get_point_count()
+	for i in n:
+		curve.set_point_tilt(i, deg_to_rad(roll_interp(keys, float(i) / float(maxi(n - 1, 1)))))
+
