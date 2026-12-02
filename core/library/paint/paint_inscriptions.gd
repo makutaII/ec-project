@@ -17,6 +17,7 @@ class_name PaintInscriptions extends RefCounted
 
 const EM_PER_CAP := 1.4              ## высота кегля (em) в высотах заглавной буквы (у шрифтов по умолчанию заглавная около 0.7 em, ±5%)
 const MAX_TEX_W := 2048              ## наибольшая ширина картинки надписи, px
+const VRAM_BYTES_PER_PX := 21.0      ## видеопамять на пиксель картинки надписи (измерено: текстура с мипами и копия в атласе декалей)
 const MAX_FONT_PX := 256
 const MIN_FONT_PX := 16
 const DEFAULT_MM_PER_PX := 1.5

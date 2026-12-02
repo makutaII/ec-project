@@ -759,7 +759,7 @@ func _build_inscription_rows() -> void:
 			_ins_rebuild())
 	_fill_ins_fonts()
 	_ins_cap = _ins_spin_row("Высота букв", InscriptionData.CAP_MIN_CM, InscriptionData.CAP_MAX_CM, 1.0, InscriptionData.DEFAULT_CAP_CM, " см", "Высота заглавной буквы на модели")
-	_ins_mm = _ins_spin_row("Чёткость", InscriptionData.MM_MIN, InscriptionData.MM_MAX, 0.1, InscriptionData.DEFAULT_MM, " мм/px", "Сколько миллиметров на модели приходится на пиксель картинки надписи. Меньше: чётче и тяжелее по памяти (картинка не больше 2048 px в ширину)")
+	_ins_mm = _ins_spin_row("Чёткость", InscriptionData.MM_MIN, InscriptionData.MM_MAX, 0.1, InscriptionData.DEFAULT_MM, " мм/px", "Сколько миллиметров на модели приходится на пиксель картинки надписи. Меньше: чётче и тяжелее по памяти (картинка не больше 2048 px в ширину). Кегль не ниже 16 px, поэтому у мелких надписей при чёткости 8–10 мм картинка и так крошечная")
 	_ins_angle = _ins_spin_row("Поворот", 0.0, 359.0, 1.0, 0.0, " °", "")
 	for sb in [_ins_cap, _ins_mm]:
 		(sb as SpinBox).value_changed.connect(func(_v: float) -> void:
@@ -1089,9 +1089,10 @@ func _ins_update_frame() -> void:
 	_ins_frame.visible = true
 
 
-## Оценка памяти картинки надписи, МБ: RGBA8 с мипами (1.34) и её копия в общем атласе декалей движка (x2)
+## Оценка видеопамяти под картинку надписи, МБ. Калибровка по замерам (20 разных картинок по 650 тыс. px дали +272 МБ по монитору движка,
+## 2.5 млн px дали +59 МБ): около 21 байта на пиксель картинки (RGBA8 с мипами 5.4 байта и копия в общем атласе декалей движка с запасом)
 func _ins_mem_mb(w: int, h: int) -> float:
-	return float(w * h) * 4.0 * 1.34 * 2.0 / 1048576.0
+	return float(w * h) * PaintInscriptions.VRAM_BYTES_PER_PX / 1048576.0
 
 
 ## Прямоугольник на экране, который занимает опорный меш модели (для сетки замера); весь вид, если меш не виден
