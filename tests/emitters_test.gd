@@ -9,7 +9,9 @@ extends EditorScript
 ## 2. узел частиц из конфига: количество с учётом качества, позиция, время жизни, дальность, общий квадрат, ноль качества прячет узел;
 ## 3. QualityPreset.emitter_scale: low 0, medium 0.5, high 1;
 ## 4. ручки F3 (em<i>_...) и запись компоненты вектора в конфиг;
-## 5. паспорт loco_blue_baby: три излучателя и EmittersSetting в компонентах.
+## 5. паспорт loco_blue_baby: три излучателя и EmittersSetting в компонентах;
+## 6. выхлопы в такт: число границ оборота между кадрами, размер пула частиц, кривая размера от большого к малому;
+## 7. инфопанель и сейв: список, включение, сила, запись и чтение состояния.
 ## Итог в Output: «OK» или список ошибок.
 
 
@@ -20,6 +22,8 @@ func _run() -> void:
 	_test_quality(errors)
 	_test_tuning(errors)
 	_test_passport(errors)
+	_test_chuffs(errors)
+	_test_panel_save(errors)
 	if errors.is_empty():
 		print("OK: дым и пар (правила, узел, качество, F3, паспорт)")
 	else:
@@ -126,6 +130,65 @@ func _test_passport(errors: Array[String]) -> void:
 			_check(errors, "паспорт: труба THROTTLE", cfg.emitters[0].id == &"chimney" and cfg.emitters[0].drive == EmitterConfig.Drive.THROTTLE)
 			_check(errors, "паспорт: краны STARTING", cfg.emitters[1].drive == EmitterConfig.Drive.STARTING and cfg.emitters[2].drive == EmitterConfig.Drive.STARTING)
 			_check(errors, "паспорт: краны по бокам", cfg.emitters[1].position.x < 0.0 and cfg.emitters[2].position.x > 0.0)
+
+
+func _test_chuffs(errors: Array[String]) -> void:
+	_check(errors, "такт: вперёд на одну четверть", C_Emitters.chuffs_between(0, 1, 4) == 1)
+	_check(errors, "такт: через круг вперёд (3 → 0)", C_Emitters.chuffs_between(3, 0, 4) == 1)
+	_check(errors, "такт: назад через круг (0 → 3)", C_Emitters.chuffs_between(0, 3, 4) == 1)
+	_check(errors, "такт: две четверти за кадр", C_Emitters.chuffs_between(1, 3, 4) == 2)
+	_check(errors, "такт: стоим", C_Emitters.chuffs_between(2, 2, 4) == 0)
+	_check(errors, "такт: первого кадра нет, выхлопа нет", C_Emitters.chuffs_between(-1, 2, 4) == 0)
+	var cfg := EmitterConfig.new()
+	cfg.amount = 40
+	cfg.lifetime = 2.5
+	cfg.puff_count = 4
+	cfg.max_puffs_per_sec = 8.0
+	_check(errors, "пул: непрерывный режим берёт amount", C_Emitters.pool_size(cfg) == 40)
+	cfg.chuffs_per_rev = 4
+	_check(errors, "пул: в такт хватает на выхлопы за время жизни (80)", C_Emitters.pool_size(cfg) == 80)
+	var n := C_Emitters.make_node(cfg, 0.5)
+	_check(errors, "пул: качество 0.5 даёт 40", n.amount == 40)
+	n.free()
+	# Клуб сужается: size_start больше size_end, кривая не обрезает начало до конца
+	cfg.size_start = 10.0
+	cfg.size_end = 2.7
+	var n2 := C_Emitters.make_node(cfg, 1.0)
+	var pm := n2.process_material as ParticleProcessMaterial
+	var curve := (pm.scale_curve as CurveTexture).curve
+	_near(errors, "размер: начало кривой 1", curve.get_point_position(0).y, 1.0)
+	_near(errors, "размер: конец кривой 0.27", curve.get_point_position(1).y, 0.27, 0.001)
+	n2.free()
+
+
+func _test_panel_save(errors: Array[String]) -> void:
+	var comp := C_Emitters.new()
+	var e := C_Emitters.Emit.new()
+	e.cfg = EmitterConfig.new()
+	e.cfg.id = &"chimney"
+	e.cfg.title = "Труба"
+	comp.emits.append(e)
+	var list := comp.get_list()
+	_check(errors, "панель: одна строка", list.size() == 1 and list[0].id == &"chimney" and list[0].enabled)
+	comp.set_enabled(&"chimney", false)
+	comp.set_gain(&"chimney", 0.5)
+	_check(errors, "панель: выключили", not e.enabled)
+	_near(errors, "панель: сила 0.5", e.gain, 0.5)
+	comp.set_gain(&"chimney", 3.0)
+	_near(errors, "панель: сила не выше 1", e.gain, 1.0)
+	comp.set_gain(&"chimney", 0.5)
+	var data := comp.save_data()
+	_check(errors, "сейв: состояние записано", data.has("emit") and data.emit.has("chimney") and data.emit.chimney.enabled == false)
+	e.enabled = true
+	e.gain = 1.0
+	comp.load_data(data)
+	_check(errors, "сейв: выключено после загрузки", not e.enabled)
+	_near(errors, "сейв: сила после загрузки", e.gain, 0.5)
+	comp.on_emitter_set({"id": &"chimney", "state": 1.0})
+	_check(errors, "событие on_emitter_set включает", e.enabled)
+	comp.on_emitter_gain({"id": &"chimney", "gain": 0.25})
+	_near(errors, "событие on_emitter_gain задаёт силу", e.gain, 0.25)
+	comp.free()
 
 
 func _check(errors: Array[String], name: String, ok: bool) -> void:

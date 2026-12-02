@@ -34,9 +34,10 @@ script = ExtResource("30_emcfg")
 anchor_aliases = PackedStringArray()
 position = Vector3(0, 3.9, -6)
 response = 0.8
-size_start = 10.0
-size_end = 2.6999999999999997
+size_start = 2.7
+size_end = 2.7
 spread_deg = 13.0
+chuffs_per_rev = 4
 
 [sub_resource type="Resource" id="Resource_emt02"]
 script = ExtResource("30_emcfg")

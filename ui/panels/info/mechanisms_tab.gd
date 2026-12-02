@@ -1,16 +1,18 @@
 class_name InfoMechTab extends InfoTab
 
 ###########################
-## Блок «Механизмы» и «Свет» во вкладке «Вид»: слайдеры, открыть всё, яркость, авто (U5a.3)
+## Блок «Механизмы», «Свет» и «Дым и пар» во вкладке «Вид»: слайдеры, открыть всё, яркость, авто (U5a.3)
 ###########################
 ## Встроен в InfoVisualTab (embed), создается кодом. Виден только у сущностей с C_Mechanisms, у которых есть механизмы
-## или источники света. Цвет статуса из темы (LampBad, LampWarn).
+## или источники света, и у сущностей с C_Emitters (дым и пар локо: включить и сила каждого излучателя). Цвет статуса из темы (LampBad, LampWarn).
 
 var _mech_list: VBoxContainer
 var _mech_rows: Dictionary = {}      # StringName -> {slider, check, enabled, status}
 var _mech_drag: StringName = &""     # id механизма, чей слайдер тянут сейчас
 var _light_rows: Dictionary = {}     # StringName -> {slider, check, enabled, status}
 var _light_drag: StringName = &""    # id источника света, чей слайдер тянут сейчас
+var _emit_rows: Dictionary = {}      # StringName -> {slider, check, level_label, status}
+var _emit_drag: StringName = &""     # id излучателя, чей слайдер тянут сейчас
 
 
 func _setup() -> void:
@@ -18,8 +20,17 @@ func _setup() -> void:
 
 
 func can_show(entity: Entity) -> bool:
+	var ec := _emit_of(entity)
+	if ec != null and not ec.emits.is_empty():
+		return true
 	var comp := _comp_of(entity)
 	return comp != null and not (comp.get_list().is_empty() and comp.get_light_list().is_empty())
+
+
+static func _emit_of(entity: Entity) -> C_Emitters:
+	if entity == null or entity.has_comp(C_Ghost):
+		return null
+	return entity.get_comp(C_Emitters) as C_Emitters
 
 
 static func _comp_of(entity: Entity) -> C_Mechanisms:
@@ -49,13 +60,14 @@ func _rebuild_mech_tab() -> void:
 	_light_rows.clear()
 	_mech_drag = &""
 	_light_drag = &""
+	_emit_rows.clear()
+	_emit_drag = &""
 
 	var comp := _get_mech_comp()
-	if comp == null:
-		return
-	var mechs := comp.get_list()
-	var lamps := comp.get_light_list()
-	if mechs.is_empty() and lamps.is_empty():
+	var mechs: Array[Dictionary] = comp.get_list() if comp != null else []
+	var lamps: Array[Dictionary] = comp.get_light_list() if comp != null else []
+	var emits: Array[Dictionary] = _emit_list()
+	if mechs.is_empty() and lamps.is_empty() and emits.is_empty():
 		return
 
 	if not mechs.is_empty():
@@ -97,6 +109,26 @@ func _rebuild_mech_tab() -> void:
 		l_row.add_child(b_on)
 		l_row.add_child(b_off)
 		_mech_list.add_child(l_row)
+
+	if not emits.is_empty():
+		if not mechs.is_empty() or not lamps.is_empty():
+			_mech_list.add_child(HSeparator.new())
+		var e_head := Label.new()
+		e_head.text = "Дым и пар"
+		e_head.theme_type_variation = &"LabelDim"
+		_mech_list.add_child(e_head)
+		for item in emits:
+			_add_emit_row(item)
+		var e_row := HFlowContainer.new()
+		var e_on := Button.new()
+		e_on.text = "Включить всё"
+		e_on.pressed.connect(_on_emit_all.bind(1.0))
+		var e_off := Button.new()
+		e_off.text = "Выключить всё"
+		e_off.pressed.connect(_on_emit_all.bind(0.0))
+		e_row.add_child(e_on)
+		e_row.add_child(e_off)
+		_mech_list.add_child(e_row)
 	_update_mech_tab()
 
 
@@ -213,8 +245,75 @@ func _add_light_row(item: Dictionary) -> void:
 	_light_rows[id] = {"slider": slider, "gain_label": gain_label, "check": check, "auto": auto, "enabled": en, "status": status}
 
 
+func _emit_list() -> Array[Dictionary]:
+	var ec := _emit_of(target)
+	return ec.get_list() if ec != null else []
+
+
+## Строка излучателя: слайдер «сила» (множитель к силе по тяге) и кнопка «Работает»
+func _add_emit_row(item: Dictionary) -> void:
+	var id: StringName = item.id
+	var status := Label.new()
+	var box := _row_box(item.title, status)
+	var power := HBoxContainer.new()
+	power.add_theme_constant_override("separation", 6)
+	box.add_child(power)
+	var slider := HSlider.new()
+	slider.min_value = 0.0
+	slider.max_value = 1.0
+	slider.step = 0.05
+	slider.tooltip_text = "Сила: множитель к силе, которую даёт тяга (1: как в паспорте)"
+	slider.custom_minimum_size.x = 60
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slider.drag_started.connect(func(): _emit_drag = id)
+	slider.drag_ended.connect(func(_changed): _emit_drag = &"")
+	slider.value_changed.connect(_on_emit_slider.bind(id))
+	power.add_child(slider)
+	var level_label := Label.new()
+	level_label.custom_minimum_size.x = 40
+	level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	power.add_child(level_label)
+	var btns := HFlowContainer.new()
+	btns.add_theme_constant_override("h_separation", 6)
+	box.add_child(btns)
+	var check := CheckButton.new()
+	check.text = "Работает"
+	check.tooltip_text = "Выключенный излучатель не дымит и не парит"
+	check.toggled.connect(func(on): _send_emit(id, 1.0 if on else 0.0))
+	btns.add_child(check)
+	_mech_list.add_child(box)
+	_emit_rows[id] = {"slider": slider, "check": check, "level_label": level_label, "status": status}
+
+
+func _on_emit_slider(v: float, id: StringName) -> void:
+	if _emit_drag == id:
+		_send_emit_gain(id, v)
+
+
+func _update_emit_rows() -> void:
+	for item in _emit_list():
+		var r: Dictionary = _emit_rows.get(item.id, {})
+		if r.is_empty():
+			continue
+		if _emit_drag != item.id:
+			r.slider.set_value_no_signal(item.gain)
+		r.slider.editable = item.enabled
+		r.check.set_pressed_no_signal(item.enabled)
+		r.level_label.text = "%d%%" % roundi(item.gain * 100.0)
+		if item.culled:
+			_set_status(r.status, "качество", &"LampWarn", "Выключено настройками качества графики (QualityPreset.emitter_scale)")
+		elif not item.enabled:
+			_set_status(r.status, "выкл")
+		elif item.level > 0.02:
+			_set_status(r.status, "%d%%" % roundi(item.level * 100.0), &"", "Текущая сила" + (" (выхлопы в такт колеса)" if item.chuff else ""))
+		else:
+			_set_status(r.status, "ждёт", &"", "Нет тяги или питания: не дымит")
+
+
 ## Пока вкладка открыта. Только синхронизация вида, команд не шлёт (set_*_no_signal)
 func _update_mech_tab() -> void:
+	_update_emit_rows()
 	var comp := _get_mech_comp()
 	if comp == null:
 		return
@@ -298,6 +397,21 @@ func _on_light_all(state: float) -> void:
 		return
 	for item in comp.get_light_list():
 		_send_light(item.id, state)
+
+
+func _send_emit(id: StringName, state: float) -> void:
+	if target:
+		target.send_event("on_emitter_set", {"id": id, "state": state})
+
+
+func _send_emit_gain(id: StringName, gain: float) -> void:
+	if target:
+		target.send_event("on_emitter_gain", {"id": id, "gain": gain})
+
+
+func _on_emit_all(state: float) -> void:
+	for item in _emit_list():
+		_send_emit(item.id, state)
 
 
 func _send_mech(id: StringName, state: float) -> void:

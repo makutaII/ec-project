@@ -56,3 +56,16 @@ enum Drive { THROTTLE, ALWAYS, STARTING }
 @export var color: Color = Color(0.18, 0.18, 0.18, 0.75)
 ## Дальше от камеры не рисуется, юнит
 @export var visible_range: float = 150.0
+
+@export_category("Выхлопы в такт колеса")
+## Выхлопов за оборот ведущего колеса (паровоз с двумя цилиндрами двойного действия: 4). 0: непрерывная струя без такта.
+## С тактом частицы выпускаются кодом порциями (GPUParticles3D.emit_particle) по фазе C_Bogie.wheel_phase
+@export_range(0, 12) var chuffs_per_rev: int = 0
+## Сдвиг такта относительно фазы колеса (доля оборота 0..1): подгоняется под положение поршня и дышел
+@export_range(0.0, 1.0, 0.01) var chuff_phase: float = 0.0
+## Частиц в одном выхлопе при полной силе (качество умножает)
+@export_range(1, 30) var puff_count: int = 4
+## Не чаще стольких выхлопов в секунду: на большой скорости такт сливается в ровную струю
+@export var max_puffs_per_sec: float = 8.0
+## Выхлопов в секунду, когда колёса стоят (холостой ход под парами), по таймеру
+@export var idle_puffs_per_sec: float = 2.0
