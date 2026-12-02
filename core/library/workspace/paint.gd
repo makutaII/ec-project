@@ -922,6 +922,17 @@ func _ins_update_info() -> void:
 	if not _ins_data.is_empty():
 		var mm := PaintInscriptions.meters_per_px(float(_ins_data["cap_m"]), int(_ins_data["font_px"])) * 1000.0
 		lines.append("Картинка %dx%d px, шрифт %d px, пиксель надписи около %.1f мм." % [int(_ins_data["w"]), int(_ins_data["h"]), int(_ins_data["font_px"]), mm])
+	var keys := {}
+	var mem := 0.0
+	for rec in InscriptionData.sanitize(_ins_records()):
+		var key := InscriptionData.key(rec)
+		if not keys.has(key):
+			keys[key] = true
+			var cached := InscriptionApplier.cached(key)
+			if not cached.is_empty():
+				mem += _ins_mem_mb(int(cached["w"]), int(cached["h"]))
+	if not keys.is_empty():
+		lines.append("Разных картинок в исполнении: %d, память около %.1f МБ (с копией в атласе декалей)." % [keys.size(), mem])
 	if screen != null and screen.world != null:
 		lines.append("Декалей в сцене: %d из лимита %d (общий со светом); бюджет надписей качества %d." % [_ins_decals_in_scene(), PaintInscriptions.cluster_limit(), InscriptionApplier.budget()])
 	_ins_info.text = "\n".join(lines)
@@ -1078,8 +1089,48 @@ func _ins_update_frame() -> void:
 	_ins_frame.visible = true
 
 
-## Замер нагрузки: n временных копий текущей надписи по сетке на виде, кадр, GPU, CPU, draw call и видеопамять до и после.
-## Копии в исполнение не попадают (лимит исполнения на замер не действует)
+## Оценка памяти картинки надписи, МБ: RGBA8 с мипами (1.34) и её копия в общем атласе декалей движка (x2)
+func _ins_mem_mb(w: int, h: int) -> float:
+	return float(w * h) * 4.0 * 1.34 * 2.0 / 1048576.0
+
+
+## Прямоугольник на экране, который занимает опорный меш модели (для сетки замера); весь вид, если меш не виден
+func _ins_screen_rect(eng: PaintEngine) -> Rect2:
+	var view: Vector2 = screen._view_area.size
+	var cam: Camera3D = screen.world.camera
+	var xf := eng.target.global_transform
+	var aabb := eng.target.get_aabb()
+	var rect := Rect2()
+	var first := true
+	for i in 8:
+		var pt := xf * aabb.get_endpoint(i)
+		if cam.is_position_behind(pt):
+			continue
+		var sp := cam.unproject_position(pt)
+		if first:
+			rect = Rect2(sp, Vector2.ZERO)
+			first = false
+		else:
+			rect = rect.expand(sp)
+	rect = rect.intersection(Rect2(Vector2.ZERO, view))
+	return rect if not first and rect.size.x > 8.0 and rect.size.y > 8.0 else Rect2(Vector2.ZERO, view)
+
+
+## Среднее, минимум и максимум поля key по списку замеров
+func _ins_stat(list: Array, key: String) -> Vector3:
+	var lo := INF
+	var hi := -INF
+	var sum := 0.0
+	for m in list:
+		var v := float(m[key])
+		lo = minf(lo, v)
+		hi = maxf(hi, v)
+		sum += v
+	return Vector3(sum / maxf(float(list.size()), 1.0), lo, hi)
+
+
+## Замер нагрузки: n временных копий текущей надписи по сетке на мешу (в исполнение не попадают). Чередование «с надписями»
+## и «без» (скрытие копий) три раза подряд: частоты GPU дрейфуют на несколько десятых миллисекунды, и однократное «до и после» этого не отличает
 func _ins_stress() -> void:
 	var eng: PaintEngine = screen.paint_engine
 	if eng == null or not eng.is_built:
@@ -1091,20 +1142,21 @@ func _ins_stress() -> void:
 	var n := int(_ins_stress_n.value)
 	var p := _ins_params()
 	_ins_info.text = "Замер: идёт, не двигайте вид..."
-	var before := await _ins_measure()
+	var vram0 := float(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)) / 1048576.0
 	_ins_stress_root = Node3D.new()
 	_ins_stress_root.name = "InscriptionStress"
 	eng.target.add_child(_ins_stress_root)
-	var view: Vector2 = screen._view_area.size
-	var cells := n * 3
-	var cols := maxi(int(ceil(sqrt(float(cells) * view.x / maxf(view.y, 1.0)))), 1)
+	var rect := _ins_screen_rect(eng)
+	var cells := n * 4
+	var cols := maxi(int(ceil(sqrt(float(cells) * rect.size.x / maxf(rect.size.y, 1.0)))), 1)
 	var rows := maxi(int(ceil(float(cells) / float(cols))), 1)
 	var placed := 0
+	var mem := _ins_mem_mb(int(_ins_data["w"]), int(_ins_data["h"]))
 	for cy in rows:
 		for cx in cols:
 			if placed >= n:
 				break
-			var hit := eng.raycast(screen.world.camera, Vector2((cx + 0.5) / float(cols) * view.x, (cy + 0.5) / float(rows) * view.y))
+			var hit := eng.raycast(screen.world.camera, rect.position + Vector2((cx + 0.5) / float(cols) * rect.size.x, (cy + 0.5) / float(rows) * rect.size.y))
 			if hit.is_empty():
 				continue
 			var img := _ins_data
@@ -1112,37 +1164,59 @@ func _ins_stress() -> void:
 				img = await InscriptionApplier.image_for(self, "%s %d" % [str(p["text"]), placed + 1], str(p["font"]), snappedf(float(p["cap_m"]), 0.0001), snappedf(float(p["mm"]), 0.01))
 				if img.is_empty() or _ins_stress_root == null or not is_instance_valid(_ins_stress_root):
 					return
+				if placed > 0:
+					mem += _ins_mem_mb(int(img["w"]), int(img["h"]))
 			var dec := PaintInscriptions.build_decal(img["tex"], _ins_size(img), _color_btn.color)
 			_ins_stress_root.add_child(dec)
 			var nl: Vector3 = hit["normal"]
 			dec.transform = Transform3D(PaintInscriptions.decal_basis(nl, PaintBrushes.decal_right(nl, float(p["angle"]))), hit["position"])
 			placed += 1
-	var after := await _ins_measure()
-	var text := "Замер%s: поставлено %d из %d (декалей в сцене %d из лимита %d). Кадр %.1f -> %.1f мс, GPU %.2f -> %.2f мс, CPU %.2f -> %.2f мс, draw call %d -> %d, видеопамять %.0f -> %.0f МБ." % [
-		" (разные картинки)" if _ins_stress_unique.button_pressed else " (одна картинка)", placed, n, int(after["decals"]), PaintInscriptions.cluster_limit(),
-		float(before["ms"]), float(after["ms"]), float(before["gpu"]), float(after["gpu"]), float(before["cpu"]), float(after["cpu"]),
-		int(before["draws"]), int(after["draws"]), float(before["vram"]), float(after["vram"])]
+	var on: Array = []
+	var off: Array = []
+	for r in 3:
+		if _ins_stress_root == null or not is_instance_valid(_ins_stress_root):
+			return
+		_ins_stress_root.visible = true
+		on.append(await _ins_measure(40))
+		if _ins_stress_root == null or not is_instance_valid(_ins_stress_root):
+			return
+		_ins_stress_root.visible = false
+		off.append(await _ins_measure(40))
+	if _ins_stress_root == null or not is_instance_valid(_ins_stress_root):
+		return
+	_ins_stress_root.visible = true
+	var g_on := _ins_stat(on, "gpu")
+	var g_off := _ins_stat(off, "gpu")
+	var c_on := _ins_stat(on, "cpu")
+	var c_off := _ins_stat(off, "cpu")
+	var d_on := _ins_stat(on, "draws")
+	var d_off := _ins_stat(off, "draws")
+	var vram1 := float(on[2]["vram"])
+	var text := "Замер A/B x3%s: поставлено %d из %d. GPU без надписей %.2f мс (%.2f-%.2f), с надписями %.2f мс (%.2f-%.2f): разница %+.2f мс, на надпись %.3f мс. CPU %.2f -> %.2f мс, draw call %d -> %d, видеопамять по монитору %.0f -> %.0f МБ, оценка памяти картинок %.0f МБ." % [
+		" (разные картинки)" if _ins_stress_unique.button_pressed else " (одна картинка)", placed, n,
+		g_off.x, g_off.y, g_off.z, g_on.x, g_on.y, g_on.z, g_on.x - g_off.x, (g_on.x - g_off.x) / maxf(float(placed), 1.0),
+		c_off.x, c_on.x, int(d_off.x), int(d_on.x), vram0, vram1, mem]
 	print(text)
 	_ins_update_info()
 	_ins_info.text = text + "\n" + _ins_info.text
 
 
-## Среднее по 60 кадрам: время кадра (упирается в vsync), время рендера GPU и CPU вьюпорта (от vsync не зависит), draw call, видеопамять
-func _ins_measure() -> Dictionary:
-	var vp = screen.world.camera.get_viewport().get_viewport_rid()
+## Среднее по frames кадров (после 10 кадров разгона): время кадра (упирается в vsync), время рендера GPU и CPU вьюпорта (от vsync не зависит), draw call, видеопамять
+func _ins_measure(frames := 60) -> Dictionary:
+	var vp := screen.world.camera.get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(vp, true)
 	for i in 10:
 		await get_tree().process_frame
 	var t0 := Time.get_ticks_usec()
 	var gpu := 0.0
 	var cpu := 0.0
-	for i in 60:
+	for i in frames:
 		await get_tree().process_frame
 		gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
 		cpu += RenderingServer.viewport_get_measured_render_time_cpu(vp)
-	var ms := float(Time.get_ticks_usec() - t0) / 60000.0
+	var ms := float(Time.get_ticks_usec() - t0) / (1000.0 * float(frames))
 	RenderingServer.viewport_set_measure_render_time(vp, false)
-	return {"ms": ms, "gpu": gpu / 60.0, "cpu": cpu / 60.0, "draws": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+	return {"ms": ms, "gpu": gpu / float(frames), "cpu": cpu / float(frames), "draws": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 		"vram": Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, "decals": _ins_decals_in_scene()}
 
 

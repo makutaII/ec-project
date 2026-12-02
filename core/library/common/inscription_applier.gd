@@ -122,6 +122,11 @@ static func image_for(host: Node, text: String, font: String, cap_m: float, mm: 
 	return d
 
 
+## Картинка из кэша по ключу (InscriptionData.key) без построения; {} если её там нет
+static func cached(key: String) -> Dictionary:
+	return _cache.get(key, {})
+
+
 ## Сбросить кэш картинок (смена шрифтов в папке и т.п.)
 static func clear_cache() -> void:
 	_cache.clear()
