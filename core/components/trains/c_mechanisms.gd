@@ -177,6 +177,7 @@ var _debug := false                   # у какого-то механизма 
 var _lights_built := false     # on_entity_ready создал источники (set_light_configs пересоздаёт их)
 var _phase_mechs: Array[Mech] = []   # механизмы с source = WHEEL_PHASE: позы ставит _update_phase в physics_process
 var _bogie_ref: C_Bogie
+var _tv_ref: C_TrainVisual   # ярус детализации вагона (TrainLod): в дальнем приводом не двигаем
 ## Направление движения для DIRECTION: 1 носом (-Z) вперёд, -1 хвостом
 var _dir := 1
 var _has_dir := false       # есть источники с правилом DIRECTION
@@ -231,6 +232,9 @@ func on_entity_ready() -> void:
 
 	_create_lamps(vis)
 	_lights_built = true
+	_apply_drive_range()
+	if is_instance_valid(GFX) and not GFX.quality_changed.is_connected(_on_quality_changed):
+		GFX.quality_changed.connect(_on_quality_changed)
 
 
 ## Источники света по light_configs: узлы, правила, шина, бюджет
@@ -414,6 +418,8 @@ func _exit_tree() -> void:
 		GFX.light_budget.unregister(self)
 	if GFX.time_of_day_changed.is_connected(_on_time_of_day_changed):
 		GFX.time_of_day_changed.disconnect(_on_time_of_day_changed)
+	if GFX.quality_changed.is_connected(_on_quality_changed):
+		GFX.quality_changed.disconnect(_on_quality_changed)
 
 
 func on_component_added(type: Script) -> void:
@@ -656,11 +662,30 @@ func _physics_process(_delta: float) -> void:
 	_update_direction()
 
 
+## Детали привода (узлы дорожек механизмов с source = WHEEL_PHASE) не рисуются дальше QualityPreset.train_detail_range:
+## движок прячет их сам (visibility_range_end), вместе с ярусом C_TrainVisual это снимает с дальних поездов и анимацию, и отрисовку
+func _apply_drive_range() -> void:
+	var r := TrainLod.quality_range()
+	for m in _phase_mechs:
+		for e in m.anim_tracks:
+			var n := e.node as Node
+			if is_instance_valid(n):
+				TrainLod.apply_range(n, r)
+
+
+func _on_quality_changed(_id: StringName) -> void:
+	_apply_drive_range()
+
+
 ## Привод от колеса (source = WHEEL_PHASE): состояние механизма это фаза колеса за оборот, позы линейно по анимации.
 ## Колёса стоят: фаза не меняется, ничего не пересчитывается
 func _update_phase() -> void:
 	if _phase_mechs.is_empty():
 		return
+	if _tv_ref == null:
+		_tv_ref = get_comp(C_TrainVisual) as C_TrainVisual
+	if _tv_ref != null and not _tv_ref.detail_near:
+		return   # дальний ярус (TrainLod): привод не двигаем, вблизи возьмёт актуальную фазу колеса
 	if _bogie_ref == null:
 		_bogie_ref = get_comp(C_Bogie) as C_Bogie
 		if _bogie_ref == null:

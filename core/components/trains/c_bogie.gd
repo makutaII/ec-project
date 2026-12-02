@@ -52,6 +52,9 @@ var _spark_tuning: SparkTuning
 var _spark_dir := 1.0
 ## Вагон на рельсах: вне рельсов (стол, юз) искры не идут
 var _on_rails := true
+## Ярус детализации вагона (C_TrainVisual.detail_near): дальний ярус не вращает колёса; _lod_idle: уже погасили искры
+var _tv_ref: C_TrainVisual
+var _lod_idle := false
 ## Ведущие колёса назначены (при первом кадре: к этому моменту у сущности есть все компоненты, в том числе мотор)
 var _powered_ready := false
 
@@ -490,6 +493,16 @@ func _physics_process(delta: float) -> void:
 	
 func wheel_rotate(delta):
 	
+	# Дальний ярус (TrainLod): колёса, привод и искры не считаем, вблизи всё возобновится с накопленного угла
+	if _tv_ref == null:
+		_tv_ref = entity.get_comp(C_TrainVisual) as C_TrainVisual
+	if _tv_ref != null and not _tv_ref.detail_near:
+		if not _lod_idle:
+			_lod_idle = true
+			_set_wheels_slip(0.0)   # погасить искры и красный цвет, раз колёса стоят
+		return
+	_lod_idle = false
+
 	var comp_chassis = entity.get_comp(C_Chassis) as C_Chassis
 	var comp_kinem = entity.get_comp(C_Kinematics) as C_Kinematics
 	var speed_real = 0.0

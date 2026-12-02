@@ -74,6 +74,9 @@ class_name QualityPreset extends Resource
 @export var wheel_sparks := true
 ## Дым и пар локо (C_Emitters): множитель числа частиц. 0: нет вообще, 1: как в паспорте
 @export_range(0.0, 1.0, 0.05) var emitter_scale := 1.0
+## Ярус детализации поезда (TrainLod): дальше этого расстояния от камеры, юнитов, не работают привод, дым, пар, искры и вращение колёс,
+## детали привода (drv_*) не рисуются. 0: всегда полная детализация
+@export var train_detail_range := 200.0
 
 @export_category("Room (S7)")
 ## 0 дальний LOD, 1 средний, 2 полный
@@ -93,7 +96,7 @@ static func builtin(_id: StringName) -> QualityPreset:
 				"msaa": 0, "fxaa": true,
 				"ssao": false, "ssil": false, "contact_shadows": false,
 				"tilt_shift": false, "dof": false, "outlines_all": false, "room_detail_lod": 0,
-				"entity_light_max": 3, "entity_light_emissive_only": true, "wheel_sparks": false, "emitter_scale": 0.0,
+				"entity_light_max": 3, "entity_light_emissive_only": true, "wheel_sparks": false, "emitter_scale": 0.0, "train_detail_range": 60.0,
 				"inscription_budget": 64,
 			})
 		&"medium":
@@ -104,7 +107,7 @@ static func builtin(_id: StringName) -> QualityPreset:
 				"ssao": true, "ssao_half_size": true, "ssao_quality": 1, "ssil": false,
 				"contact_shadows": true,
 				"tilt_shift": true, "dof": false, "outlines_all": true, "room_detail_lod": 1,
-				"entity_light_max": 8, "emitter_scale": 0.5,
+				"entity_light_max": 8, "emitter_scale": 0.5, "train_detail_range": 120.0,
 			})
 		&"high":
 			return _make(_id, "High", {

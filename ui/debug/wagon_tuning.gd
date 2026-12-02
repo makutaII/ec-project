@@ -174,6 +174,7 @@ const _TOGGLES := [
 	["debug_susp_roll", "susp_switches", "Крен в кривых", ""],
 	["debug_susp_lateral", "susp_switches", "Боковая раскачка", ""],
 	["debug_susp_hunting", "susp_switches", "Рыскание тележек", ""],
+	["lod_off", "wheels", "Ярус детализации: всегда близкий", "Отладка: привод, дым, искры и колёса работают на любом расстоянии от камеры (TrainLod)", "vis"],
 	["debug_slip_color", "wheels", "Красный цвет пробуксовки", "Колесо краснеет при проскальзывании (общий шейдер, instance uniform). По умолчанию выключено: искры идут и без него", "bog"],
 ]
 
@@ -268,6 +269,7 @@ static func var_name(key: String) -> String:
 		"cpl": return "C_Coupler." + key
 		"chs": return "C_Chassis." + key
 		"bog": return "C_Bogie." + key
+		"vis": return "C_TrainVisual." + key
 		"spk": return "SparkTuning." + p.field
 		"mat": return "rb.physics_material_override." + key
 		"rb": return "rb." + key
@@ -295,6 +297,7 @@ static func _owner(entity: Entity, which: String, for_write := false) -> Object:
 		"cpl": return entity.get_comp(C_Coupler)
 		"chs": return entity.get_comp(C_Chassis)
 		"bog": return entity.get_comp(C_Bogie)
+		"vis": return entity.get_comp(C_TrainVisual)
 		"spk":
 			var bc := entity.get_comp(C_Bogie) as C_Bogie
 			return bc.spark_tuning if bc != null else null

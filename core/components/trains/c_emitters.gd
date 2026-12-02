@@ -31,6 +31,7 @@ var emits: Array[Emit] = []
 
 var _ghost := false
 var _scale := 1.0
+var _tv_ref: C_TrainVisual
 var _saved: Dictionary = {}      # id(String) -> {enabled, gain}
 
 static var _quad: QuadMesh
@@ -85,9 +86,12 @@ func _physics_process(delta: float) -> void:
 	var throttle := clampf(volt / 100.0, 0.0, 1.0)
 	var speed := absf(chs.current_speed) if chs != null else 0.0
 	var bogie := get_comp(C_Bogie) as C_Bogie
+	if _tv_ref == null:
+		_tv_ref = get_comp(C_TrainVisual) as C_TrainVisual
+	var near := _tv_ref == null or _tv_ref.detail_near   # дальний ярус (TrainLod): дым и пар гасим
 	for e in emits:
 		var target := 0.0
-		if e.enabled and not _ghost and _scale > 0.0:
+		if e.enabled and not _ghost and _scale > 0.0 and near:
 			target = minf(level_of(e.cfg, throttle, powered, speed) * e.gain, 1.0)
 		e.level = move_toward(e.level, target, delta / maxf(e.cfg.response, 0.01))
 		var active := e.level > 0.02

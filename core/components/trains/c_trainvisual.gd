@@ -9,6 +9,15 @@ class_name C_TrainVisual extends C_Visual
 
 var rb: RigidBody3D # Ссылка на наш физический кузов
 
+## Ярус детализации по расстоянию до камеры (TrainLod): true близко, работают привод, дым, пар, искры и вращение колёс.
+## Читают C_Bogie, C_Mechanisms, C_Emitters. Считается раз в LOD_PERIOD, у каждого вагона со своим сдвигом
+var detail_near := true
+signal detail_changed(near: bool)
+## Отладка (F3): ярус не переключается, всегда близкий
+var lod_off := false: set = _set_lod_off
+const LOD_PERIOD := 0.25
+var _lod_t := randf() * LOD_PERIOD
+
 # Массив нод с коллизиями
 var collision_nodes: Array[CollisionObject3D] 
 
@@ -32,6 +41,37 @@ var bogie_collisions: Array[CollisionShape3D] = []
 
 
 # XX claude
+func _process(delta: float) -> void:
+	_lod_t -= delta
+	if _lod_t > 0.0:
+		return
+	_lod_t = LOD_PERIOD
+	update_detail()
+
+
+## Пересчёт яруса по расстоянию до камеры (без камеры или без порога: близкий)
+func update_detail() -> void:
+	var near_now := true
+	if not lod_off and is_inside_tree() and is_instance_valid(entity):
+		var cam := get_viewport().get_camera_3d()
+		if cam != null:
+			near_now = TrainLod.near(detail_near, cam.global_position.distance_to(entity.global_position), TrainLod.quality_range())
+	_set_detail(near_now)
+
+
+func _set_detail(near_now: bool) -> void:
+	if near_now == detail_near:
+		return
+	detail_near = near_now
+	detail_changed.emit(near_now)
+
+
+func _set_lod_off(on: bool) -> void:
+	lod_off = on
+	if on:
+		_set_detail(true)
+
+
 func _on_instance_ready() -> void:
 	rb = instance as RigidBody3D
 	# Вагон видит комнату (пол, стены) независимо от того, что стоит в маске сцены
