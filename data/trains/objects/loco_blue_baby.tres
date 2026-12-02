@@ -25,9 +25,59 @@
 [ext_resource type="Script" path="res://core/components/comp_settings/mechanisms_setting.gd" id="24_4b6le"]
 [ext_resource type="Script" path="res://core/components/comp_settings/sound_setting.gd" id="25_2m6ix"]
 [ext_resource type="Texture2D" path="res://ui/icons/transport/steam-locomotive.svg" id="26_ek0p6"]
+[ext_resource type="Script" path="res://core/entity_setting.gd" id="27_8tvvt"]
 [ext_resource type="Script" path="res://setting/emitter_config.gd" id="30_emcfg"]
 [ext_resource type="Script" path="res://core/components/comp_settings/emitters_setting.gd" id="31_emset"]
-[ext_resource type="Script" path="res://core/entity_setting.gd" id="27_8tvvt"]
+
+[sub_resource type="Resource" id="Resource_emt01"]
+script = ExtResource("30_emcfg")
+anchor_aliases = PackedStringArray()
+position = Vector3(0, 3.9, -6)
+response = 0.8
+size_start = 10.0
+size_end = 2.6999999999999997
+spread_deg = 13.0
+
+[sub_resource type="Resource" id="Resource_emt02"]
+script = ExtResource("30_emcfg")
+id = &"cyl_l"
+title = "Цилиндр левый (пар)"
+anchor_aliases = PackedStringArray()
+position = Vector3(-1.5, 0.9, -5)
+direction = Vector3(-1, -0.3, 0.4)
+drive = 2
+response = 0.3
+amount = 30
+lifetime = 0.9
+size_start = 0.15
+size_end = 0.7
+speed_min = 6.0
+speed_max = 10.0
+spread_deg = 15.0
+rise = 1.0
+damping = 0.6
+color = Color(0.95, 0.95, 0.95, 0.6)
+visible_range = 500.0
+
+[sub_resource type="Resource" id="Resource_emt03"]
+script = ExtResource("30_emcfg")
+id = &"cyl_r"
+title = "Цилиндр правый (пар)"
+anchor_aliases = PackedStringArray()
+position = Vector3(1.5, 0.9, -5)
+direction = Vector3(1, -0.3, 0.4)
+drive = 2
+response = 0.3
+amount = 30
+lifetime = 0.9
+size_start = 0.15
+size_end = 0.7
+speed_min = 6.0
+speed_max = 10.0
+spread_deg = 15.0
+rise = 1.0
+damping = 0.6
+color = Color(0.95, 0.95, 0.95, 0.6)
 
 [sub_resource type="Resource" id="Resource_yxvd4"]
 script = ExtResource("6_g04a0")
@@ -81,64 +131,6 @@ unit = 3
 lateral_play = 0.2
 yaw_limit_deg = 45.0
 
-[sub_resource type="Resource" id="Resource_emt01"]
-script = ExtResource("30_emcfg")
-id = &"chimney"
-title = "Труба"
-position = Vector3(0, 3.9, -6)
-idle = 0.25
-response = 0.8
-amount = 40
-lifetime = 2.5
-size_start = 0.25
-size_end = 1.4
-speed_min = 3.0
-speed_max = 6.0
-spread_deg = 12.0
-rise = 2.0
-damping = 0.3
-color = Color(0.18, 0.18, 0.18, 0.75)
-
-[sub_resource type="Resource" id="Resource_emt02"]
-script = ExtResource("30_emcfg")
-id = &"cyl_l"
-title = "Цилиндр левый (пар)"
-position = Vector3(-1.5, 0.9, -5)
-direction = Vector3(-1, -0.3, 0.4)
-drive = 2
-speed_cutoff = 10.0
-response = 0.3
-amount = 30
-lifetime = 0.9
-size_start = 0.15
-size_end = 0.7
-speed_min = 6.0
-speed_max = 10.0
-spread_deg = 15.0
-rise = 1.0
-damping = 0.6
-color = Color(0.95, 0.95, 0.95, 0.6)
-
-[sub_resource type="Resource" id="Resource_emt03"]
-script = ExtResource("30_emcfg")
-id = &"cyl_r"
-title = "Цилиндр правый (пар)"
-position = Vector3(1.5, 0.9, -5)
-direction = Vector3(1, -0.3, 0.4)
-drive = 2
-speed_cutoff = 10.0
-response = 0.3
-amount = 30
-lifetime = 0.9
-size_start = 0.15
-size_end = 0.7
-speed_min = 6.0
-speed_max = 10.0
-spread_deg = 15.0
-rise = 1.0
-damping = 0.6
-color = Color(0.95, 0.95, 0.95, 0.6)
-
 [sub_resource type="Resource" id="Resource_ybgll"]
 script = ExtResource("10_ua0d2")
 mass = 4.0
@@ -149,12 +141,12 @@ max_theoretical_speed = 50.0
 scene = ExtResource("9_aodhn")
 unit_tuning = Array[ExtResource("8_ewp7k")]([SubResource("Resource_mybpe")])
 spark_tuning = SubResource("Resource_aodhn")
+emitters = Array[ExtResource("30_emcfg")]([SubResource("Resource_emt01"), SubResource("Resource_emt02"), SubResource("Resource_emt03")])
 coupler_offset = 8.04
 coupler_travel = 0.05
 coupler_strength = 120.0
 mechanisms = Array[ExtResource("8_70t6v")]([SubResource("Resource_ljdfc")])
 lights = Array[ExtResource("6_g04a0")]([SubResource("Resource_yxvd4"), SubResource("Resource_cobj4"), SubResource("Resource_df26q")])
-emitters = Array[ExtResource("30_emcfg")]([SubResource("Resource_emt01"), SubResource("Resource_emt02"), SubResource("Resource_emt03")])
 metadata/_custom_type_script = "uid://bicjny5dv1h3s"
 
 [sub_resource type="Resource" id="Resource_ldqha"]
