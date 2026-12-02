@@ -52,7 +52,7 @@ func _process(delta: float) -> void:
 ## Пересчёт яруса по расстоянию до камеры (без камеры или без порога: близкий)
 func update_detail() -> void:
 	var near_now := true
-	if not lod_off and is_inside_tree() and is_instance_valid(entity):
+	if TrainLod.enabled and not lod_off and is_inside_tree() and is_instance_valid(entity):
 		var cam := get_viewport().get_camera_3d()
 		if cam != null:
 			near_now = TrainLod.near(detail_near, cam.global_position.distance_to(entity.global_position), TrainLod.quality_range())

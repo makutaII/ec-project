@@ -11,6 +11,10 @@ class_name TrainLod extends RefCounted
 ## Запас гистерезиса, доля от порога
 const MARGIN := 0.15
 
+## Общий выключатель яруса для сравнения (F3, вкладка Toggles): false: у всех поездов всегда близкий ярус, детали привода
+## не прячутся. Не пишется в сейв и настройки, на старте включено
+static var enabled := true
+
 
 ## Что делать с подвеской кузова (визуальное смещение rb: качка, рыскание, стыки) на этом ярусе:
 ## RUN считать как обычно, DECAY дальний ярус: входы гасим, подвеска сама возвращается в покой и засыпает,
@@ -31,12 +35,17 @@ static func near(prev: bool, dist: float, detail_range: float, margin := MARGIN)
 	return dist <= detail_range * (1.0 + margin) if prev else dist <= detail_range * (1.0 - margin)
 
 
-## Порог уровня качества (QualityPreset.train_detail_range); без менеджера графики 0 (всегда близкий)
+## Порог с учётом общего выключателя: ярус выключен, порог 0 (всегда близкий)
+static func effective_range(q_range: float) -> float:
+	return q_range if enabled else 0.0
+
+
+## Порог уровня качества (QualityPreset.train_detail_range); без менеджера графики или при выключенном ярусе 0 (всегда близкий)
 static func quality_range() -> float:
 	if not is_instance_valid(GFX):
 		return 0.0
 	var q: QualityPreset = GFX.get_quality()
-	return 0.0 if q == null else q.train_detail_range
+	return 0.0 if q == null else effective_range(q.train_detail_range)
 
 
 ## Прячет меши узла (и вложенных) дальше detail_range от камеры средствами движка (visibility_range_end).

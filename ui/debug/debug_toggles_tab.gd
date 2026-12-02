@@ -64,6 +64,12 @@ func _init() -> void:
 			func() -> bool: return Global.drag_physics,
 			func(on: bool) -> void: Global.drag_physics = on)
 
+	add_child(make_header("Поезда"))
+	_add_toggle("Ярус детализации поездов (LOD)", "Выключено: у всех поездов привод, дым, пар, искры, колёса и подвеска работают на любом расстоянии, "
+			+ "детали привода не прячутся. Для сравнения (производительность, вид)", "TrainLod.enabled",
+			func() -> bool: return TrainLod.enabled,
+			func(on: bool) -> void: TrainLod.enabled = on)
+
 	add_child(make_header("Электрика (DCS, D7)"))
 	_preset = OptionButton.new()
 	for id in DCSPresets.ORDER:

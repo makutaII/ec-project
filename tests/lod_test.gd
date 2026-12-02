@@ -10,7 +10,8 @@ extends EditorScript
 ## 3. пороги качества: Low 60, Medium 120, High 200;
 ## 4. C_TrainVisual: ярус по умолчанию близкий, сигнал при смене, отладочный lod_off держит близкий;
 ## 5. дальний ярус не двигает привод (C_Mechanisms) и не вращает колёса (C_Bogie), искры гасятся;
-## 6. подвеска кузова: вблизи считается, вдали входы гасятся, спящая не будится (TrainLod.suspension_step).
+## 6. общий выключатель яруса (TrainLod.enabled): порог 0, ярус возвращается в близкий;
+## 7. подвеска кузова: вблизи считается, вдали входы гасятся, спящая не будится (TrainLod.suspension_step).
 ## Итог в Output: «OK» или список ошибок.
 
 
@@ -21,6 +22,7 @@ func _run() -> void:
 	_test_quality(errors)
 	_test_visual(errors)
 	_test_far_skips(errors)
+	_test_switch(errors)
 	_test_suspension(errors)
 	if errors.is_empty():
 		print("OK: ярус детализации поезда")
@@ -111,6 +113,16 @@ func _test_far_skips(errors: Array[String]) -> void:
 	bg.free()
 	mech.free()
 	far.free()
+
+
+func _test_switch(errors: Array[String]) -> void:
+	var saved := TrainLod.enabled
+	TrainLod.enabled = true
+	_near(errors, "выключатель: включён, порог как в качестве", TrainLod.effective_range(120.0), 120.0)
+	TrainLod.enabled = false
+	_near(errors, "выключатель: выключен, порог 0 (всегда близкий)", TrainLod.effective_range(120.0), 0.0)
+	_check(errors, "выключатель: выключен, дальнее расстояние остаётся близким", TrainLod.near(false, 9999.0, TrainLod.effective_range(120.0)))
+	TrainLod.enabled = saved
 
 
 func _test_suspension(errors: Array[String]) -> void:

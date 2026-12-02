@@ -178,6 +178,7 @@ var _lights_built := false     # on_entity_ready создал источники
 var _phase_mechs: Array[Mech] = []   # механизмы с source = WHEEL_PHASE: позы ставит _update_phase в physics_process
 var _bogie_ref: C_Bogie
 var _tv_ref: C_TrainVisual   # ярус детализации вагона (TrainLod): в дальнем приводом не двигаем
+var _lod_applied := true     # значение TrainLod.enabled, с которым выставлена дальность деталей привода
 ## Направление движения для DIRECTION: 1 носом (-Z) вперёд, -1 хвостом
 var _dir := 1
 var _has_dir := false       # есть источники с правилом DIRECTION
@@ -665,6 +666,7 @@ func _physics_process(_delta: float) -> void:
 ## Детали привода (узлы дорожек механизмов с source = WHEEL_PHASE) не рисуются дальше QualityPreset.train_detail_range:
 ## движок прячет их сам (visibility_range_end), вместе с ярусом C_TrainVisual это снимает с дальних поездов и анимацию, и отрисовку
 func _apply_drive_range() -> void:
+	_lod_applied = TrainLod.enabled
 	var r := TrainLod.quality_range()
 	for m in _phase_mechs:
 		for e in m.anim_tracks:
@@ -682,6 +684,8 @@ func _on_quality_changed(_id: StringName) -> void:
 func _update_phase() -> void:
 	if _phase_mechs.is_empty():
 		return
+	if _lod_applied != TrainLod.enabled:
+		_apply_drive_range()   # общий выключатель яруса переключили (F3, Toggles)
 	if _tv_ref == null:
 		_tv_ref = get_comp(C_TrainVisual) as C_TrainVisual
 	if _tv_ref != null and not _tv_ref.detail_near:
