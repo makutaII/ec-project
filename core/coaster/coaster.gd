@@ -20,6 +20,19 @@ const OBJECTS_DIR := "res://data/coaster/objects/"
 const PROFILE: RideProfile = preload("res://data/coaster/ride_profile.tres")
 
 
+## Группа вагонов горок (в неё входит C_RideCar, по ней вагоны находит RideSession)
+const GROUP_CARS := &"coaster_ride_cars"
+
+## Идёт заезд (состояние «Заезд» RideSession): стройка заблокирована. Ставит только RideSession.
+## Общие файлы (ToolController, SelectTool) спрашивают только это поле
+static var ride_active := false
+
+
+## Стройка закрыта: идёт заезд в режиме Coaster. Спрашивают ToolController и SelectTool (переключение на инструменты стройки, драг, Del)
+static func build_locked() -> bool:
+	return ride_active and Global.current_mode == MODE
+
+
 ## Сейчас включён режим Coaster
 static func is_active() -> bool:
 	return Global.current_mode == MODE

@@ -286,6 +286,8 @@ func _kick_cancel() -> void:
 ## Del: группа, выбранная рамкой, иначе одиночный выбор. Группа проверяется первой и только по живым членам (GroupSelection.clear
 ## чистит members), поэтому после клика по другому объекту Del удаляет именно его, а не прежнюю рамку
 func _delete_selection() -> void:
+	if _ride_locked():   # XX claude-coaster C9
+		return
 	if not _group.members.is_empty():
 		_delete_group()
 	elif selected_entity != null and is_instance_valid(selected_entity):
@@ -293,6 +295,8 @@ func _delete_selection() -> void:
 
 
 func _delete_group() -> void:
+	if _ride_locked():   # XX claude-coaster C9
+		return
 	var removed := 0
 	for e in _group.take_members():
 		if e.is_queued_for_deletion():
@@ -452,6 +456,8 @@ func set_selection(entity_to_select: Entity):
 
 
 func _start_drag(target: Entity):
+	if _ride_locked():   # XX claude-coaster C9
+		return
 	# XX claude-terra 13.13: лист с гипсовым бинтом не таскаем (краска привязана к миру, оболочка к ячейкам). Сначала снять бинт
 	var tl := target.get_comp(C_TerrainLayer) as C_TerrainLayer
 	if tl != null and tl.smooth > 0:
@@ -460,6 +466,14 @@ func _start_drag(target: Entity):
 	controller.drag_tool.target_entity = target
 	controller.switch_tool(controller.drag_tool)
 
+
+
+## XX claude-coaster C9: в «Заезде» режима Coaster драг и удаление закрыты (выбор и пинки остаются), подсказка в панели
+func _ride_locked() -> bool:
+	if not Coaster.build_locked():
+		return false
+	_tooltip.set_note("Идёт заезд: стройка закрыта. Вернитесь в «Строить»")
+	return true
 
 
 # ---- HOVER ---

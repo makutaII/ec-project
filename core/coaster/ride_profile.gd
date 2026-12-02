@@ -22,6 +22,9 @@ class_name RideProfile extends Resource
 @export var derail_hold_time: float = 0.1
 ## Ниже этой скорости (ю/с) нагрузки не проверяются
 @export var load_check_min_speed: float = 0.5
+## Нормальная нагрузка ниже этого значения (в долях g) считается «временем в воздухе» в показателях заезда (C9). Это только отчёт, сход
+## по отрыву определяет airtime_min_load
+@export var air_load: float = 0.25
 ## Расчётная скорость (ю/с) для зоны «перегрузка» в подсветке flex (FlexZones, C8.4): участки, где на этой скорости нагрузка
 ## выходит за airtime_min_load или side_load_max, красятся пурпурным. Подсказка игроку при построении, постановку не блокирует
 @export var zone_check_speed: float = 12.0

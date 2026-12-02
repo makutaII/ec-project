@@ -50,6 +50,11 @@ func _ready() -> void:
 	#⚡Сигнал о выборе режима из панели коннектится с контроллером
 	_mode_panel.mode_selected.connect(on_mode_selected)
 
+	# XX claude-coaster C9: сессия заезда режима Coaster живёт рядом с ModeController (ATTN_27 §27.8)
+	var ride_session := RideSession.new()
+	ride_session.name = &"RideSession"
+	add_child(ride_session)
+
 	var toolbar := get_node_or_null("%ToolbarController")
 	_handlers = {
 		&"build": toolbar,

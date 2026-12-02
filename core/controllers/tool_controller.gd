@@ -181,6 +181,8 @@ var to_drag := false
 
 # Выбор инструмента/tool
 func switch_tool(new_tool: Node):
+	if Coaster.build_locked() and new_tool != select_tool:
+		return   # XX claude-coaster C9: в «Заезде» стройка закрыта, только выбор и пинки (ATTN_27 §27.8)
 	if active_tool: 
 		# При выходе в драг надо без  отмены селект
 		var _to_drag = active_tool == $%SelectTool and new_tool == %DragTool

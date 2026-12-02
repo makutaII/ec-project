@@ -27,6 +27,8 @@ const HAND_HEIGHT := 1.0
 ## Состояние вагона для сессии заезда: ready (стоит), running (едет), stalled (остановился, не хватило энергии),
 ## derailed (сошёл). state_changed шлётся при смене
 signal state_changed(car: C_RideCar)
+## Вагон пнули (событие on_train_kicked: мышью, PgUp и PgDn): RideSession считает пинки и запускает по первому часы
+signal kicked(car: C_RideCar)
 
 const STATE_READY := &"ready"
 const STATE_RUNNING := &"running"
@@ -66,6 +68,7 @@ func on_entity_ready() -> void:
 		push_warning("C_RideCar: у вагона нет C_Chassis, профиль заезда не применён")
 		return
 	_chassis.grade_k = Coaster.profile().grade_k
+	add_to_group(Coaster.GROUP_CARS)   # шаг C9: сессия заезда находит вагоны по группе
 
 
 func _input(event: InputEvent) -> void:
@@ -222,6 +225,33 @@ func _physics_process(delta: float) -> void:
 			"reason": reason,
 			"current_velocity_3d": _chassis.current_velocity_3d,
 		})
+
+
+## Пинок (любой: мышью, PgUp и PgDn): сообщаем сессии заезда. Силу пинка считает шасси (C_Chassis.on_train_kicked)
+func on_train_kicked(_data: Dictionary) -> void:
+	kicked.emit(self)
+
+
+## Скорость по модулю, ю/с (для показателей заезда)
+func speed_abs() -> float:
+	return absf(_chassis.current_speed) if _chassis != null else 0.0
+
+
+## Вагон сошёл с рельс (заезд на таком не начинаем)
+func is_off_rails() -> bool:
+	return _chassis == null or not _chassis.is_on_rails
+
+
+## Вагон поставлен на стартовое место (RideSession): состояние «стоит», обстоятельства схода и счётчики нагрузки сброшены
+func reset_state() -> void:
+	derail_info = {}
+	bumps = 0
+	load_n = 1.0
+	load_l = 0.0
+	_viol_t = 0.0
+	_viol_reason = ""
+	_stall_t = 0.0
+	_set_state(STATE_READY)
 
 
 ## Любой сход вагона (наш по нагрузке, от конца трака, сцепки, препятствия): запоминаем обстоятельства и печатаем
