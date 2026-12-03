@@ -22,6 +22,13 @@ var _tool_tab: InfoToolTab
 signal s_select_entity( sel_entity:Variant, spdmetr_on: bool, vert :bool)
 
 var _tabs: Array[InfoTab] = []
+## Вкладка, которую игрок выбрал сам (клик или колесо над заголовками вкладок). Автоматические
+## переходы её не меняют: «Сведения» из-за того, что у объекта нет нужной вкладки, выбором не считается
+var _wanted: InfoTab
+## Вкладка, выбранная игроком, по категориям объектов: {category: InfoTab}
+var _tab_by_category: Dictionary = {}
+## Идёт смена вкладки самой панелью: tab_changed в это время не от игрока
+var _auto_switch := false
 var _power: InfoPowerTab
 var _main: InfoMainTab
 var _acc := 0.0
@@ -56,6 +63,8 @@ func _ready() -> void:
 	_tool_tab = InfoToolTab.new()
 	_add_tab(_tool_tab)   # H2d: настройки активного инструмента (ToolSettings), видна без выбранной сущности
 	_update_tab_visibility()
+	tab_container.tab_changed.connect(_on_tab_chosen)
+	tab_container.tab_clicked.connect(_on_tab_chosen)   # клик по уже открытой вкладке tab_changed не даёт
 
 	# Трак питания обновляется по сигналам менеджера, поезд живыми значениями вкладки
 	PGM.power_tab_updated.connect(_power.update_tab)
@@ -140,23 +149,75 @@ func refresh_tab_visibility() -> void:
 	_update_tab_visibility()
 
 
-## Прячет вкладки, которые не подходят цели. Если активная спряталась, открывается первая
+## Показывает вкладки, которые подходят цели, и выбирает активную (см. _pick_tab).
+## Порядок важен: сначала открываем нужные вкладки и выбираем активную, потом прячем лишние. Если спрятать
+## активную вкладку первой, TabContainer сам перепрыгнет на ближайшую видимую, а ею оказывалась «Подсказки»
 func _update_tab_visibility() -> void:
+	var ok: Dictionary = {}   # InfoTab -> bool; can_show у некоторых вкладок не дешёвый, зовём один раз
 	for tab in _tabs:
-		var idx := tab_container.get_tab_idx_from_control(tab.control)
-		tab_container.set_tab_hidden(idx, not tab.can_show(current_target))
-	var current := tab_container.get_current_tab_control()
-	var idx_now := tab_container.get_tab_idx_from_control(current)
-	if idx_now < 0 or tab_container.is_tab_hidden(idx_now):
-		tab_container.current_tab = _first_visible_tab()   # H2d: без сущности первая вкладка скрыта, открывается видимая
+		ok[tab] = tab.can_show(current_target)
+	var want := _pick_tab(ok)
+	_auto_switch = true
+	for tab in _tabs:
+		if ok[tab]:
+			tab_container.set_tab_hidden(tab_container.get_tab_idx_from_control(tab.control), false)
+	if want != null:
+		tab_container.current_tab = tab_container.get_tab_idx_from_control(want.control)
+	for tab in _tabs:
+		if not ok[tab]:
+			tab_container.set_tab_hidden(tab_container.get_tab_idx_from_control(tab.control), true)
+	_auto_switch = false
 
 
-## H2d: первая не скрытая вкладка (0, если скрыты все)
-func _first_visible_tab() -> int:
-	for i in tab_container.get_tab_count():
-		if not tab_container.is_tab_hidden(i):
-			return i
-	return 0
+## Какую вкладку открыть цели. ok: какие вкладки цели подходят.
+## 1) Вкладка, которую игрок выбрал сам, если она есть у цели (общая вкладка остаётся при смене объекта).
+## 2) Иначе вкладка, которую игрок выбирал у объектов этой категории.
+## 3) Иначе первая подходящая («Сведения»). «Подсказки» сами не открываются никогда
+func _pick_tab(ok: Dictionary) -> InfoTab:
+	if current_target == null:   # без сущности (настройки инструмента): остаётся открытая вкладка, если подходит
+		var cur := _tab_of_control(tab_container.get_current_tab_control())
+		if cur != null and ok.get(cur, false):
+			return cur
+		return _first_tab(ok)
+	if _wanted != null and ok.get(_wanted, false):
+		return _wanted
+	var remembered := _tab_by_category.get(_category_of(current_target)) as InfoTab
+	if remembered != null and ok.get(remembered, false):
+		return remembered
+	return _first_tab(ok)
+
+
+## Первая подходящая вкладка в порядке панели (null, если подходящих нет)
+func _first_tab(ok: Dictionary) -> InfoTab:
+	for tab in _tabs:
+		if ok.get(tab, false):
+			return tab
+	return null
+
+
+func _tab_of_control(c: Control) -> InfoTab:
+	for tab in _tabs:
+		if tab.control == c:
+			return tab
+	return null
+
+
+## Категория объекта (&"track", &"train", ...) по паспорту; у объекта без паспорта пустая
+func _category_of(entity: Entity) -> StringName:
+	var identity := entity.get_comp(C_Identity) as C_Identity
+	return identity.get_category() if identity != null else &""
+
+
+## Вкладку выбрал игрок (клик, колесо над заголовками): запоминаем её и для категории объекта.
+## Переходы самой панели (_auto_switch) и выбор без объекта не считаются
+func _on_tab_chosen(idx: int) -> void:
+	if _auto_switch or not is_instance_valid(current_target):
+		return
+	var tab := _tab_of_control(tab_container.get_tab_control(idx))
+	if tab == null:
+		return
+	_wanted = tab
+	_tab_by_category[_category_of(current_target)] = tab
 
 
 ## H2d: ToolController.tool_settings_changed. Инструмент показывает или убирает свои настройки (контракт ToolSettings)

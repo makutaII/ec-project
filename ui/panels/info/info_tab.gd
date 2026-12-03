@@ -170,14 +170,31 @@ func make_page(title: String) -> VBoxContainer:
 
 # --- подвал вкладки ---
 
-## Строит подвал внизу страницы: распорка прижимает его ко дну, пустой подвал скрыт
+## Содержимое страницы кладёт в прокрутку: высота вкладки не растягивает панель, лишнее прокручивается,
+## подвал остаётся внизу страницы вне прокрутки
+func _wrap_page_in_scroll() -> void:
+	var scroll := ScrollContainer.new()
+	scroll.name = "TabScroll"
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var body := VBoxContainer.new()
+	body.name = "TabBody"
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.add_child(body)
+	control.add_child(scroll)
+	for child in control.get_children():
+		if child == scroll or child.is_queued_for_deletion():
+			continue
+		child.reparent(body, false)   # владелец узлов сцены сохраняется
+
+
+## Строит подвал внизу страницы: прокрутка занимает всё место над ним, пустой подвал скрыт
 func _build_footer() -> void:
 	if control == null:
 		return
-	var spacer := Control.new()
-	spacer.name = "FooterSpacer"
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	control.add_child(spacer)
+	_wrap_page_in_scroll()
 	_footer = VBoxContainer.new()
 	_footer.name = "TabFooter"
 	_footer.visible = false
