@@ -42,9 +42,7 @@ static func effective_range(q_range: float) -> float:
 
 ## Порог уровня качества (QualityPreset.train_detail_range); без менеджера графики или при выключенном ярусе 0 (всегда близкий)
 static func quality_range() -> float:
-	if not is_instance_valid(GFX):
-		return 0.0
-	var q: QualityPreset = GFX.get_quality()
+	var q := QualityPreset.current()
 	return 0.0 if q == null else effective_range(q.train_detail_range)
 
 

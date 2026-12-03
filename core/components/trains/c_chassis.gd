@@ -69,7 +69,7 @@ var _tv_ref: C_TrainVisual   # ярус детализации вагона (Tra
 
 ## Ярус детализации близкий (по умолчанию да, пока C_TrainVisual не найден)
 func _lod_near() -> bool:
-	if _tv_ref == null:
+	if _tv_ref == null and is_instance_valid(entity):
 		_tv_ref = get_comp(C_TrainVisual) as C_TrainVisual
 	return _tv_ref == null or _tv_ref.detail_near
 

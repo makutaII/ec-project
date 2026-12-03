@@ -83,6 +83,17 @@ class_name QualityPreset extends Resource
 @export var room_detail_lod := 0
 
 
+## Текущий пресет качества или null, если менеджера графики нет или он не работает. В редакторе (EditorScript, тесты) GFX это узел-заглушка:
+## скрипт не @tool, методы на нём не вызываются (Script.can_instantiate() ложно), и is_instance_valid(GFX) для проверки мало
+static func current() -> QualityPreset:
+	if not is_instance_valid(GFX):
+		return null
+	var s := GFX.get_script() as Script
+	if s == null or not s.can_instantiate():
+		return null
+	return GFX.get_quality()
+
+
 static func builtin_ids() -> Array:
 	return [&"low", &"medium", &"high"]
 

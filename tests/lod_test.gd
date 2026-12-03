@@ -116,6 +116,9 @@ func _test_far_skips(errors: Array[String]) -> void:
 
 
 func _test_switch(errors: Array[String]) -> void:
+	# В редакторе менеджер графики не работает: доступ к качеству безопасный, порог 0 (всегда близкий)
+	_check(errors, "качество: без работающего менеджера графики пресета нет", QualityPreset.current() == null)
+	_near(errors, "качество: порог яруса без менеджера 0", TrainLod.quality_range(), 0.0)
 	var saved := TrainLod.enabled
 	TrainLod.enabled = true
 	_near(errors, "выключатель: включён, порог как в качестве", TrainLod.effective_range(120.0), 120.0)

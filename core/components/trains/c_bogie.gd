@@ -699,9 +699,7 @@ func refresh_sparks() -> void:
 
 ## Искры разрешены уровнем качества (QualityPreset.wheel_sparks); без менеджера графики (тесты) разрешены
 func _sparks_allowed() -> bool:
-	if not is_instance_valid(GFX):
-		return true
-	var q: QualityPreset = GFX.get_quality()
+	var q := QualityPreset.current()
 	return q == null or q.wheel_sparks
 
 

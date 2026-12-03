@@ -175,9 +175,7 @@ func _on_quality_changed(_id: StringName) -> void:
 
 
 func _quality_scale() -> float:
-	if not is_instance_valid(GFX):
-		return 1.0
-	var q: QualityPreset = GFX.get_quality()
+	var q := QualityPreset.current()
 	return 1.0 if q == null else q.emitter_scale
 
 
