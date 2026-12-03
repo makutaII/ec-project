@@ -1,6 +1,5 @@
 [gd_scene format=3 uid="uid://57xnplsftgls"]
 
-[ext_resource type="Script" uid="uid://7pycdybk266ox" path="res://ui/hud/dc_panel_host.gd" id="20_dchost"]
 [ext_resource type="Script" uid="uid://cvw0jh02ub51b" path="res://ui/mode_controller.gd" id="2_bi8hs"]
 [ext_resource type="Script" uid="uid://daixlawn7cjwi" path="res://ui/observe_controller.gd" id="4_ju45i"]
 [ext_resource type="Script" uid="uid://bm2guc8626oc2" path="res://ui/operate_controller.gd" id="4_mf2ns"]
@@ -13,6 +12,7 @@
 [ext_resource type="PackedScene" path="res://ui/windows/settings_window.tscn" id="17_settings"]
 [ext_resource type="PackedScene" uid="uid://jnegqea1hrg8" path="res://ui/hud/side_dock.tscn" id="18_sidedock"]
 [ext_resource type="PackedScene" path="res://ui/hud/tool_dock.tscn" id="19_tooldock"]
+[ext_resource type="Script" uid="uid://bspdnixkkk6mt" path="res://ui/hud/dc_panel_host.gd" id="20_dchost"]
 [ext_resource type="Script" uid="uid://b1a08tultjehh" path="res://ui/ui.gd" id="99_uigd"]
 
 [node name="UI" type="CanvasLayer" unique_id=1965858759]
@@ -82,7 +82,7 @@ offset_top = 44.0
 offset_right = 287.0
 offset_bottom = 293.0
 
-[node name="DCPanelHost" type="Control" parent="HUD"]
+[node name="DCPanelHost" type="Control" parent="HUD" unique_id=1335267070]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15

@@ -37,12 +37,12 @@ script = ExtResource("8_sl")
 
 [resource]
 script = ExtResource("10_es")
-key = &"car.passenger.car_red"
+key = &"road.passenger.car_red"
 sort_order = 10
 name = "Легковая красная"
 description = "Легковая машина, красная"
-category = &"car"
-tag = &"passenger"
+category = &"road"
+tag = &"passenger car"
 icon = ExtResource("9_ic")
 components = Array[ExtResource("1_cs")]([SubResource("Resource_id"), SubResource("Resource_vis"), SubResource("Resource_drag"), SubResource("Resource_veh"), SubResource("Resource_hov"), SubResource("Resource_sel")])
 pick_layers = Array[StringName]([&"ground", &"roads"])

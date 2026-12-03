@@ -16,7 +16,8 @@ class_name CatalogMeta extends RefCounted
 ## Категории по режимам, в порядке показа кнопок
 const MODE_CATEGORIES := {
 	# XX claude-car CS1: road, CS2: car (ATTN_28)
-	&"build": [&"train", &"track", &"road", &"car", &"building", &"decor", &"terrain"],
+	#&"build": [&"train", &"track", &"road", &"car", &"building", &"decor", &"terrain"],
+	&"build": [&"train", &"track", &"road", &"building", &"decor", &"terrain"],
 	&"operate": [&"dc_controller", &"dcc_controller"],
 	&"sections": [&"table"],   # XX claude-table T2: секции подмакетника, не категория Build
 	&"coaster": [&"coaster_track", &"coaster_car"],   # XX claude-coaster C1, C3: ATTN_27, режим «горки»
@@ -26,8 +27,8 @@ const CATEGORIES := {
 	&"train": {"name": "Trains", "icon": preload("res://ui/icons/transport/steam-locomotive.svg")},
 	&"track": {"name": "Tracks", "icon": preload("res://ui/icons/transport/railway.svg")},
 	# XX claude-car CS1: дороги и машины (ATTN_28). Иконки пока взяты из набора transport, свои нарисуем позже
-	&"road": {"name": "Roads", "icon": preload("res://ui/icons/transport/rail-road.svg")},
-	&"car": {"name": "Cars", "icon": preload("res://ui/icons/transport/mine-truck.svg")},
+	&"road": {"name": "Roads", "icon": preload("res://ui/icons/transport/mine-truck.svg")},
+	#&"car": {"name": "Cars", "icon": preload("res://ui/icons/transport/mine-truck.svg")},
 	&"building": {"name": "Building", "icon": preload("res://ui/icons/house/house.svg")},
 	&"decor": {"name": "Decor", "icon": preload("res://ui/icons/house/beech.svg")},
 	&"terrain": {"name": "Terrain", "icon": preload("res://ui/icons/tool/spade.svg")},

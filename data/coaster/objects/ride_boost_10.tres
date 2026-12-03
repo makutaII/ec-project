@@ -1,10 +1,10 @@
-[gd_resource type="Resource" script_class="EntitySetting" format=3]
+[gd_resource type="Resource" script_class="EntitySetting" format=3 uid="uid://bfgxepotvsmmc"]
 
 [ext_resource type="Script" uid="uid://m4g5jbfwmaa0" path="res://core/component_setting.gd" id="1_cs"]
 [ext_resource type="Script" uid="uid://b7ds2l6clrm61" path="res://setting/track_config.gd" id="2_tc"]
 [ext_resource type="Script" uid="uid://mpakwrr6lum8" path="res://core/components/comp_settings/identity_setting.gd" id="3_id"]
 [ext_resource type="Script" uid="uid://1xmvhthiwc64" path="res://core/components/comp_settings/stylevisual_setting.gd" id="4_sv"]
-[ext_resource type="Resource" path="res://data/tracks/styles/coaster.tres" id="5_41atf"]
+[ext_resource type="Resource" uid="uid://bbeytped68e3v" path="res://data/tracks/styles/coaster.tres" id="5_41atf"]
 [ext_resource type="Script" uid="uid://b1jwuxb32so7e" path="res://core/components/comp_settings/trackdraggable_setting.gd" id="7_dr"]
 [ext_resource type="Script" uid="uid://djbifkyei01t7" path="res://core/components/comp_settings/pivot_setting.gd" id="8_pv"]
 [ext_resource type="Script" uid="uid://cuumo0qj7r7gb" path="res://core/components/comp_settings/hoverable_setting.gd" id="9_hv"]
@@ -14,8 +14,7 @@
 [ext_resource type="Script" uid="uid://cs257ge2f37bu" path="res://core/components/comp_settings/tracksupport_setting.gd" id="14_su"]
 [ext_resource type="Texture2D" uid="uid://c8tndy1lksot8" path="res://ui/icons/transport/rail-road.svg" id="15_ic"]
 [ext_resource type="Script" uid="uid://do5hjkm3r2pdg" path="res://core/entity_setting.gd" id="16_es"]
-
-[ext_resource type="Script" path="res://core/components/comp_settings/ridedrive_setting.gd" id="20_drive"]
+[ext_resource type="Script" uid="uid://dci77gvvthb1m" path="res://core/components/comp_settings/ridedrive_setting.gd" id="20_drive"]
 
 [sub_resource type="Resource" id="Resource_cfg"]
 script = ExtResource("2_tc")
@@ -53,7 +52,6 @@ script = ExtResource("14_su")
 [sub_resource type="Resource" id="Resource_drive"]
 script = ExtResource("20_drive")
 mode = "boost"
-direction = 1
 target_speed = 12.0
 accel_max = 10.0
 gain = 6.0
