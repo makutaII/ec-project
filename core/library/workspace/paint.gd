@@ -434,6 +434,11 @@ func _on_save(as_new: bool) -> void:
 				var bytes := VariantIO.load_layer_png(old_id, f)
 				if not bytes.is_empty():
 					files[f] = bytes
+			elif f == "" and layer.get("data") is PackedByteArray and not (layer["data"] as PackedByteArray).is_empty():
+				# слой пришёл байтами внутри исполнения (вагон из игры): сохраняем его файлом исполнения
+				f = str(layer.get("id", PaintData.TEXTURE_LAYER_ID)) + ".png"
+				files[f] = layer["data"]
+				layer["file"] = f
 	var err := VariantIO.save_layers(v.id, files)
 	if err == OK:
 		err = VariantIO.save_variant(v)
@@ -471,8 +476,8 @@ func _sync_engine_from_variant() -> void:
 		_synced_engine = eng
 		_synced_variant = v
 		var bytes := PackedByteArray()
-		if not layers.is_empty() and layers[0].has("file"):
-			bytes = VariantIO.load_layer_png(v.id, str(layers[0]["file"]))
+		if not layers.is_empty():
+			bytes = VariantIO.layer_bytes(layers[0], v.id)      # файл исполнения или байты внутри (вагон из игры, ATTN_22 I2)
 		if bytes.is_empty():
 			await eng.wait_idle()
 			if not eng.is_empty():

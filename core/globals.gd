@@ -70,6 +70,10 @@ var flex_limits: bool:
 	set(v):
 		build_options.flex_limits = v
 
+## XX claude-library I2: игрок просит открыть выбранный объект в Library с его исполнением (кнопка «Открыть в Library» во вкладке
+## «Вид»). Слушает ModeController, он открывает экран и принимает правку обратно
+signal library_edit_requested(entity: Entity)
+
 ## 13.1.7: зоны проблем flex (радиус меньше предела, уклон больше предела, близко к пределу) цветной полосой
 ## над рельсами, клавиша Z. Сигнал: C_FlexShape перерисовывает полосу
 signal flex_zones_changed

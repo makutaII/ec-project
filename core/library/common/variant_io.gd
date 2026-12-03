@@ -137,6 +137,16 @@ static func load_layer_png(id: String, file: String, dir: String = DEFAULT_DIR) 
 	return FileAccess.get_file_as_bytes(path)
 
 
+## PNG слоя кисти: байты внутри исполнения (data: так приходит вагон из игры или сейва) или файл исполнения id (file).
+## Пусто, если нет ни того, ни другого
+static func layer_bytes(layer: Dictionary, id: String, dir: String = DEFAULT_DIR) -> PackedByteArray:
+	var d: Variant = layer.get("data")
+	if d is PackedByteArray and not (d as PackedByteArray).is_empty():
+		return d
+	var f := str(layer.get("file", ""))
+	return load_layer_png(id, f, dir) if f != "" else PackedByteArray()
+
+
 ## Копия исполнения, где слои кисти, у которых есть файл, получили PNG внутри словаря (поле data): для сейва макета и игры
 static func embed_layers(variant: Dictionary, id: String, dir: String = DEFAULT_DIR) -> Dictionary:
 	var out := variant.duplicate(true)

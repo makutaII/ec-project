@@ -15,6 +15,8 @@ extends Control
 signal place_requested(setting: EntitySetting, variant: Dictionary)
 ## Движок кисти построен (true) или недоступен (false): его ждёт область «Покраска» (C2.1)
 signal paint_engine_ready(ok: bool)
+## XX claude-library I2: «Применить к вагону» или «Применить ко всем однотипным» (правка стоящего объекта). variant как у place_requested
+signal apply_requested(variant: Dictionary, all_of_type: bool)
 
 const StudioWorld := preload("res://core/library/icon_studio/studio_world.gd")
 const StudioSettings := preload("res://core/library/icon_studio/studio_settings.gd")
@@ -57,6 +59,16 @@ var paint_engine: PaintEngine
 var paint_overlays: Dictionary = {}
 ## Буфер исполнения показанной модели: его правит рабочая область «Покраска». Сбрасывается при выборе другой модели
 var variant: ModelVariant = ModelVariant.new()
+
+## XX claude-library I2: правка стоящего объекта. Задаёт LibraryScreen до входа в дерево: открыться на этой модели с копией исполнения.
+## edit_setting null: обычный запуск
+var edit_setting: EntitySetting
+var edit_variant: Dictionary = {}
+var edit_same_type_count := 0
+var _pending_variant: ModelVariant
+var _apply_btn: Button
+var _apply_all_btn: Button
+var _confirm_all: ConfirmationDialog
 ## Показанная модель (null, пока ничего не выбрано)
 var current_setting: EntitySetting:
 	get:
@@ -240,6 +252,8 @@ func _build_right() -> Control:
 	_place_btn.tooltip_text = "Поставить выбранную модель в игре вместе с покраской. Доступно при запуске из игры"
 	_place_btn.pressed.connect(_on_place_pressed)
 	v.add_child(_place_btn)
+	if edit_setting != null:
+		_build_apply_buttons(v)
 	return p
 
 
@@ -278,6 +292,14 @@ func _build_world() -> void:
 
 ## Последний показанный объект (или первый в списке), без повторной загрузки, если он уже выбран
 func _select_last() -> void:
+	if edit_setting != null:
+		# правка стоящего объекта: его модель и копия его исполнения (буфер берёт _show_object)
+		_pending_variant = ModelVariant.from_dict(edit_variant)
+		_pending_variant.base = String(edit_setting.get_key())
+		if catalog.select_key(edit_setting.get_key()):
+			return
+		_pending_variant = null
+		push_warning("Library: модель %s правки объекта не найдена в каталоге" % edit_setting.get_key())
 	var last := str(settings.get_value("state", "last_key", ""))
 	if last != "" and catalog.select_key(StringName(last)):
 		return
@@ -292,10 +314,15 @@ func _show_object(s: EntitySetting, keep_variant := false) -> void:
 		return
 	_current = s
 	_subject_ready = false
+	_update_apply_buttons()
 	_free_paint_engine()
 	if not keep_variant:
-		variant = ModelVariant.new()
-		variant.base = String(s.get_key())
+		if _pending_variant != null and _pending_variant.base == String(s.get_key()):
+			variant = _pending_variant      # правка стоящего объекта: исполнение объекта
+		else:
+			variant = ModelVariant.new()
+			variant.base = String(s.get_key())
+		_pending_variant = null
 	settings.set_value("state", "last_key", String(s.get_key()))
 	if workspace != null:
 		workspace.on_loading(s)
@@ -314,6 +341,7 @@ func _show_object(s: EntitySetting, keep_variant := false) -> void:
 	_last_info = info
 	_last_ms = Time.get_ticks_msec() - t0
 	_place_btn.disabled = not embedded or not info.ok or catalog.is_locked(s.get_key())
+	_update_apply_buttons()
 	if workspace != null:
 		workspace.on_subject(s, info, _last_ms)
 
@@ -417,10 +445,9 @@ func _free_paint_engine() -> void:
 func show_variant_layers() -> void:
 	paint_overlays = {}
 	for layer in PaintData.texture_layers(variant.paint):
-		var file := str(layer.get("file", ""))
-		if file == "" or not bool(layer.get("visible", true)):
+		if not bool(layer.get("visible", true)):
 			continue
-		var tex := PaintLayers.texture_from_png(VariantIO.load_layer_png(variant.id, file))
+		var tex := PaintLayers.texture_from_png(VariantIO.layer_bytes(layer, variant.id))     # файл исполнения или байты внутри (вагон из игры)
 		if tex == null:
 			continue
 		for mesh_name in PaintData.layer_meshes(layer):
@@ -432,9 +459,53 @@ func is_current_locked() -> bool:
 	return _current != null and catalog.is_locked(_current.get_key())
 
 
+## Кнопки правки стоящего объекта (только при запуске с edit_setting): применить к нему и ко всем однотипным
+func _build_apply_buttons(box: VBoxContainer) -> void:
+	_apply_btn = Button.new()
+	_apply_btn.text = "Применить к вагону"
+	_apply_btn.disabled = true
+	_apply_btn.tooltip_text = "Записать это исполнение на объект, который вы открыли из игры, и закрыть Library. Закрытие без этой кнопки объект не меняет"
+	_apply_btn.pressed.connect(_on_apply_pressed.bind(false))
+	box.add_child(_apply_btn)
+	_apply_all_btn = Button.new()
+	_apply_all_btn.text = "Применить ко всем однотипным (%d)" % edit_same_type_count
+	_apply_all_btn.disabled = true
+	_apply_all_btn.tooltip_text = "Записать это исполнение на все объекты этой модели, которые стоят в игре (включая открытый). Прежнее исполнение у них заменится"
+	_apply_all_btn.pressed.connect(func() -> void: _confirm_all.popup_centered())
+	box.add_child(_apply_all_btn)
+	_confirm_all = ConfirmationDialog.new()
+	_confirm_all.title = "Применить ко всем однотипным"
+	_confirm_all.dialog_text = "Исполнение будет записано на все объекты этой модели в игре (%d). Прежнее исполнение у них заменится. Продолжить?" % edit_same_type_count
+	_confirm_all.confirmed.connect(_on_apply_pressed.bind(true))
+	add_child(_confirm_all)
+
+
+## Кнопки правки доступны, пока показана модель, с которой экран открыт, и она загружена
+func _update_apply_buttons() -> void:
+	if _apply_btn == null:
+		return
+	var ok := edit_setting != null and _current == edit_setting and _subject_ready and not catalog.is_locked(edit_setting.get_key())
+	_apply_btn.disabled = not ok
+	_apply_all_btn.disabled = not ok
+
+
+func _on_apply_pressed(all_of_type: bool) -> void:
+	if edit_setting == null or _current != edit_setting or not _subject_ready:
+		return
+	var v := await _game_variant()
+	apply_requested.emit(v, all_of_type)
+
+
 func _on_place_pressed() -> void:
 	if _current == null or not _subject_ready or catalog.is_locked(_current.get_key()):
 		return
+	var v := await _game_variant()
+	place_requested.emit(_current, v)
+
+
+## Исполнение для игры: живой слой кисти уходит байтами PNG внутри; {} если исполнение простое (вид модели по умолчанию).
+## Для «В игру» и «Применить к вагону»
+func _game_variant() -> Dictionary:
 	var v := variant.to_dict()
 	var pv: Dictionary = v["paint"]
 	var eng := paint_engine
@@ -450,7 +521,7 @@ func _on_place_pressed() -> void:
 		v = {}          # без покраски и без надписей в игру уходит пустой словарь (вид модели по умолчанию)
 	if workspace != null:
 		workspace.extend_variant(v)   # XX claude-library L8: здание из генератора
-	place_requested.emit(_current, v)
+	return v
 
 
 # ==========================================

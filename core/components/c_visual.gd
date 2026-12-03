@@ -27,6 +27,14 @@ func on_added() -> void:
 	_on_instance_ready()   # хук для наследников
 
 
+## XX claude-library I2: заново применить исполнение сущности после замены entity.variant (покраска, слои кисти, надписи).
+## Пустое исполнение возвращает вид модели по умолчанию. Красятся только меши кузова, как при создании
+func reapply_variant() -> void:
+	if mesh_nodes.is_empty():
+		return
+	VariantApplier.apply(mesh_nodes, entity.variant)
+
+
 ## Переопределяется в наследниках. Вызывается сразу после создания инстанса, до PartRegistry.build и сбора мешей
 func _prepare_instance() -> void:
 	pass

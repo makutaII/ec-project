@@ -31,7 +31,7 @@ func _setup() -> void:
 	_blocks_box = VBoxContainer.new()
 	_blocks_box.add_theme_constant_override("separation", 6)
 	root.add_child(_blocks_box)
-	_embed_blocks([InfoMechTab.new(), InfoTerrainTab.new()])
+	_embed_blocks([InfoMechTab.new(), InfoTerrainTab.new(), InfoLibraryTab.new()])   # XX claude-library I2: блок «Исполнение»
 
 
 func can_show(entity: Entity) -> bool:

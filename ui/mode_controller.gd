@@ -38,6 +38,8 @@ var _library_place_setting: EntitySetting
 var _library_place_variant: Dictionary = {}
 ## «Оставить активной» из Room Studio (ATTN_25 RM4): комната, которую надо сделать активной после закрытия экрана
 var _library_keep_room: StringName = &""
+## XX claude-library I2: объект, открытый из игры для правки исполнения (кнопка «Открыть в Library» во вкладке «Вид»)
+var _library_edit_entity: Entity
 ## Кнопки режимов живут в TopBar (U9). Берём через TopBar: изнутри его сцены % снаружи не виден
 @onready var _mode_panel = %TopBar.get_mode_panel()
 
@@ -49,6 +51,7 @@ func _enter_tree() -> void:
 func _ready() -> void:
 	#⚡Сигнал о выборе режима из панели коннектится с контроллером
 	_mode_panel.mode_selected.connect(on_mode_selected)
+	Global.library_edit_requested.connect(_on_library_edit_requested)   # XX claude-library I2
 
 	# XX claude-coaster C9: сессия заезда режима Coaster живёт рядом с ModeController (ATTN_27 §27.8)
 	var ride_session := RideSession.new()
@@ -146,7 +149,7 @@ func _hide_mode_ui(mode: StringName) -> void:
 
 # XX claude-library L1
 ## Открыть экран Library поверх игры. Пауза и выключение 3D игры делает сам экран
-func _open_library() -> void:
+func _open_library(edit_setting: EntitySetting = null, edit_variant: Dictionary = {}, same_count := 0) -> void:
 	if is_instance_valid(_library_screen):
 		return
 	_library_prev_mode = Global.current_mode
@@ -157,6 +160,11 @@ func _open_library() -> void:
 	_library_screen = LIBRARY_SCREEN.instantiate()
 	_library_screen.closed.connect(_on_library_closed)
 	_library_screen.place_requested.connect(_on_library_place)
+	_library_screen.apply_requested.connect(_on_library_apply)
+	if edit_setting != null:
+		_library_screen.edit_setting = edit_setting
+		_library_screen.edit_variant = edit_variant
+		_library_screen.edit_same_type_count = same_count
 	_library_screen.room_keep_requested.connect(_on_library_room_keep)
 	_library_layer.add_child(_library_screen)
 	get_parent().add_child(_library_layer)
@@ -165,6 +173,7 @@ func _open_library() -> void:
 ## Экран закрыт: кнопка режима возвращается на прежний режим (сам режим не менялся)
 func _on_library_closed() -> void:
 	_library_screen = null
+	_library_edit_entity = null
 	if is_instance_valid(_library_layer):
 		_library_layer.queue_free()
 	_library_layer = null
@@ -181,6 +190,53 @@ func _on_library_closed() -> void:
 		_library_place_setting = null
 		_library_place_variant = {}
 		_start_build_from_library.call_deferred(setting, variant)
+
+
+## XX claude-library I2: «Открыть в Library» у выбранного объекта: экран открывается на его модели с копией его исполнения
+func _on_library_edit_requested(entity: Entity) -> void:
+	if is_instance_valid(_library_screen) or not is_instance_valid(entity) or entity.is_queued_for_deletion():
+		return
+	var setting := InfoLibraryTab.setting_of(entity)
+	if setting == null:
+		return
+	_library_edit_entity = entity
+	_open_library(setting, entity.variant.duplicate(true), _entities_of(setting).size())
+
+
+## Объекты той же модели, что стоят в игре (без призраков)
+func _entities_of(setting: EntitySetting) -> Array[Entity]:
+	var out: Array[Entity] = []
+	var key := setting.get_key()
+	for e in tool_controller.entities_root.get_children():
+		var ent := e as Entity
+		if ent == null or ent.is_queued_for_deletion() or ent.has_comp(C_Ghost):
+			continue
+		var s := InfoLibraryTab.setting_of(ent)
+		if s != null and s.get_key() == key:
+			out.append(ent)
+	return out
+
+
+## XX claude-library I2: «Применить к вагону» или «Применить ко всем однотипным»: исполнение записывается на объект (или на все
+## объекты его модели), вид обновляется, экран закрывается. variant пуст: исполнение простое, вид модели по умолчанию
+func _on_library_apply(variant: Dictionary, all_of_type: bool) -> void:
+	if not is_instance_valid(_library_edit_entity):
+		if is_instance_valid(_library_screen):
+			_library_screen.close()
+		return
+	var setting := InfoLibraryTab.setting_of(_library_edit_entity)
+	var targets: Array[Entity] = []
+	if all_of_type and setting != null:
+		targets = _entities_of(setting)
+	if not targets.has(_library_edit_entity):
+		targets.append(_library_edit_entity)
+	for e in targets:
+		e.variant = variant.duplicate(true)
+		var vis := e.get_comp(C_Visual) as C_Visual
+		if vis != null:
+			vis.reapply_variant()
+	if is_instance_valid(_library_screen):
+		_library_screen.close()
 
 
 ## Room Studio просит оставить комнату активной (админ): применяется после закрытия экрана

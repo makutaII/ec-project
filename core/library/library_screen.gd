@@ -21,8 +21,17 @@ signal place_requested(setting: EntitySetting, variant: Dictionary)
 ## Админ оставил комнату активной в Room Studio (ATTN_25 RM4): при закрытии экрана ModeController просит RoomBuilder сменить комнату.
 ## Приходит перед closed. id комнаты, которую надо сделать активной
 signal room_keep_requested(id: StringName)
+## XX claude-library I2: правка стоящего объекта. «Применить к вагону» и «Применить ко всем однотипным» в Model Studio: ModeController
+## записывает исполнение на объект (all_of_type: на все объекты той же модели) и закрывает экран. variant пуст, если исполнение простое
+signal apply_requested(variant: Dictionary, all_of_type: bool)
 
 const ModelStudio := preload("res://core/library/model_studio.gd")
+
+## XX claude-library I2: правка стоящего объекта. Задаёт ModeController до входа в дерево: Model Studio откроется на этой модели
+## с копией исполнения edit_variant; edit_same_type_count: сколько таких объектов стоит в игре (подпись кнопки «ко всем однотипным»)
+var edit_setting: EntitySetting
+var edit_variant: Dictionary = {}
+var edit_same_type_count := 0
 
 ## Выключать 3D главного вьюпорта, пока открыт экран (в игре под экраном рисовать нечего)
 const DISABLE_GAME_3D := true
@@ -66,6 +75,10 @@ func _ready() -> void:
 	_model.name = "ModelStudio"
 	_model.embedded = _embedded
 	_model.place_requested.connect(place_requested.emit)
+	_model.apply_requested.connect(apply_requested.emit)
+	_model.edit_setting = edit_setting
+	_model.edit_variant = edit_variant
+	_model.edit_same_type_count = edit_same_type_count
 	_mount(_model)
 	_active = _model
 	_enter_overlay_state()
