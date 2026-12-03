@@ -19,6 +19,8 @@ const KEEP_Y := 28.0
 const EDGE := 12.0
 ## Снизу по умолчанию оставляем место под ToolDock (138 + ручка 4) и подсказку внизу экрана
 const DEFAULT_BOTTOM := 160.0
+## Нижний край панели при открытии не ниже этой отметки от низа экрана: ToolDock (138) + ручка (4) + зазор
+const BOTTOM_LIMIT := 146.0
 
 ## Минимальный размер, не меньше размера содержимого
 var min_panel_size := Vector2(420, 240)
@@ -36,6 +38,8 @@ var _want_size := Vector2.ZERO
 var _collapsed := false
 var _placed := false
 var _frac := Vector2.ZERO   # левый верхний угол в долях экрана
+## Первое размещение в этой сессии: сохранённое положение подтягивается так, чтобы низ панели был над ToolDock
+var _fit_pending := true
 
 var _drag := false
 var _drag_off := Vector2.ZERO
@@ -98,8 +102,18 @@ func set_collapsed(on: bool) -> void:
 	_collapse_btn.text = "+" if on else "–"
 	_update_min()
 	_apply_size()
+	if not on:
+		_fit_bottom()   # развёрнутая панель не должна уйти низом под ToolDock
 	_clamp_position()
 	_save()
+
+
+## Колесо над панелью. ScrollContainer на краю прокрутки отдаёт событие выше, и без этого оно доходило бы до зума камеры
+func _gui_input(event: InputEvent) -> void:
+	var mb := event as InputEventMouseButton
+	if mb != null and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN \
+			or mb.button_index == MOUSE_BUTTON_WHEEL_LEFT or mb.button_index == MOUSE_BUTTON_WHEEL_RIGHT):
+		accept_event()
 
 
 # ---------------- размещение ----------------
@@ -120,10 +134,15 @@ func _place() -> void:
 	_apply_size()
 	if _placed:
 		position = _clamped(_frac * vp)
+		if _fit_pending:   # сохранённое положение могло остаться от большой панели: низ не должен уходить за экран
+			_fit_pending = false
+			_fit_bottom()
 		return
 	_placed = true
+	_fit_pending = false
 	_frac = Vector2((vp.x - size.x - EDGE) / vp.x, (vp.y - size.y - DEFAULT_BOTTOM) / vp.y)
 	position = _clamped(_frac * vp)
+	_fit_bottom()
 
 
 func _apply_size() -> void:
@@ -132,7 +151,7 @@ func _apply_size() -> void:
 	if _collapsed:
 		size = Vector2(w, 0.0)   # контейнер сожмёт до высоты заголовка
 	else:
-		var h := clampf(_want_size.y, custom_minimum_size.y, maxf(custom_minimum_size.y, vp.y - TOP_LIMIT))
+		var h := clampf(_want_size.y, custom_minimum_size.y, maxf(custom_minimum_size.y, vp.y - BOTTOM_LIMIT - TOP_LIMIT))
 		size = Vector2(w, h)
 
 
@@ -153,6 +172,14 @@ func _clamped(p: Vector2) -> Vector2:
 	return Vector2(
 		clampf(p.x, KEEP_X - size.x, vp.x - KEEP_X),
 		clampf(p.y, TOP_LIMIT, maxf(TOP_LIMIT, vp.y - KEEP_Y)))
+
+
+## Поднимает панель, если её низ ниже BOTTOM_LIMIT от низа экрана (выше TopBar не поднимает).
+## Руками панель по-прежнему можно увести за край: вызывается только при размещении и разворачивании
+func _fit_bottom() -> void:
+	var limit := _viewport_size().y - BOTTOM_LIMIT
+	position.y = maxf(TOP_LIMIT, minf(position.y, limit - size.y))
+	_remember_fraction()
 
 
 func _clamp_position() -> void:
