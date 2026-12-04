@@ -2,7 +2,7 @@
 extends EditorScript
 
 ###########################
-## Проверка математики ручки свободного конца flex горок: C_FlexEndHandle.ahead_dir, target_for и C_FlexShape.end_gap_ok (ATTN_27, шаг C9.1)
+## Проверка математики ручки конца flex горок: C_FlexEndHandle.ahead_dir, target_for, C_FlexShape.end_gap_ok и levels_for (ATTN_27, шаги C9.1, C9.2)
 ###########################
 ## Запуск: открыть файл, File → Run. Сцена не нужна. Итог в Output: «OK» или список ошибок.
 
@@ -46,8 +46,14 @@ func _run() -> void:
 	_expect_b(errors, "далеко от изгиба", C_FlexShape.end_gap_ok(Vector2(0, 10), Vector2(0, 5)), true)
 	_expect_b(errors, "конец в начале", C_FlexShape.end_gap_ok(Vector2.ZERO, Vector2.ZERO), false)
 
+	# 4. Уровни высоты конца по высоте над началом (отцепление сохраняет высоту)
+	_expect_i(errors, "высота 3 при слое 1,5", C_FlexShape.levels_for(3.0, 1.5), 2)
+	_expect_i(errors, "высота -1,4 при слое 1,5 округляется до -1", C_FlexShape.levels_for(-1.4, 1.5), -1)
+	_expect_i(errors, "высота 0", C_FlexShape.levels_for(0.0, 1.5), 0)
+	_expect_i(errors, "нулевой слой: без деления на ноль", C_FlexShape.levels_for(3.0, 0.0), 0)
+
 	if errors.is_empty():
-		print("OK: ручка конца flex: ход в конце, цель по курсору и зазор считаются верно")
+		print("OK: ручка конца flex: ход в конце, цель по курсору, зазор и уровни считаются верно")
 	else:
 		print("ОШИБКИ (%d):" % errors.size())
 		for e in errors:
@@ -61,6 +67,11 @@ func _expect_v(errors: Array[String], name: String, got: Vector3, want: Vector3)
 
 func _expect_v2(errors: Array[String], name: String, got: Vector2, want: Vector2) -> void:
 	if got.distance_to(want) > TOL:
+		errors.append("%s: получили %s, ждали %s" % [name, got, want])
+
+
+func _expect_i(errors: Array[String], name: String, got: int, want: int) -> void:
+	if got != want:
 		errors.append("%s: получили %s, ждали %s" % [name, got, want])
 
 

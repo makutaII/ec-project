@@ -440,7 +440,7 @@ func load_data(data: Dictionary) -> void:
 
 
 ## Проверка: занят ли сокет стабильно установленным (не таскиваемым) рельсом
-func _is_socket_occupied(socket_area: Area3D) -> bool:
+func _is_socket_occupied(socket_area: Area3D, ignore: Entity = null) -> bool:
 	# XX claude-switch: сокет выключен (закрытый стык упора, flex в растяжке): get_overlapping_areas() на нем
 	# ошибка, а подключаться к нему нельзя. Считаем занятым
 	if not socket_area.monitoring:
@@ -456,6 +456,10 @@ func _is_socket_occupied(socket_area: Area3D) -> bool:
 		
 		# 2. Игнорируем ВСЕ коллизии нашей же сущности (балласт, другие сокеты)
 		if other_entity == my_entity:
+			continue
+
+		# XX claude-coaster C9.2: свой же flex на правке конца (ignore) не занимает сокет соседа
+		if ignore != null and other_entity == ignore:
 			continue
 			
 		# XX claude-car CS1: сокет другой сети (рельс и дорога в одной точке) стык не занимает
@@ -621,8 +625,8 @@ func clear_snap_rejection() -> void:
 
 
 ## Публичная проверка для вертикального магнита: сокет свободен (нет стабильного соседа)
-func is_socket_free(area: Area3D) -> bool:
-	return not _is_socket_occupied(area)
+func is_socket_free(area: Area3D, ignore: Entity = null) -> bool:
+	return not _is_socket_occupied(area, ignore)
 
 
 ## Форма пути изменилась (flex): переставляем СУЩЕСТВУЮЩИЕ Area3D, не пересоздаем.

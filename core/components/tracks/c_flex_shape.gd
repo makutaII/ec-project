@@ -590,7 +590,7 @@ func _find_end_socket(world: Vector3) -> Dictionary:
 				d *= SNAP_HYST
 			if d >= best_d:
 				continue
-			if not oc.is_socket_free(a):
+			if not oc.is_socket_free(a, entity):   # XX claude-coaster C9.2: свой конец не занимает сокет (правка конца)
 				continue
 			best_d = d
 			best = {"area": a, "pos": sp, "out": -a.global_basis.z, "up": oc._joint_up_world(a)}   # XX claude-coaster C8.2: «верх» сокета для крена
@@ -824,25 +824,56 @@ func on_bend_remove(d: Dictionary) -> void:
 	_end_edit()
 
 
-## XX claude-coaster C9.1: ручка свободного конца (C_FlexEndHandle) ведёт конец свободно в плоскости начала.
-## Привязанный к соседу конец не двигаем. Невалидный результат откатывается в _end_edit, как у изгибов
+## XX claude-coaster C9.1, C9.2: ручка конца (C_FlexEndHandle) ведёт конец. pos: цель конца в плоскости начала, world: она же
+## в мире (поиск сокета). Рядом со свободным сокетом соседа (flex_snap_radius) конец привязывается (форма Эрмита), иначе идёт
+## свободно (дуга). Привязанный конец отцепляется, когда курсор уходит из радиуса: высота и крен конца остаются, меняется только ход.
+## Невалидный результат откатывается в _end_edit, как у изгибов
 func on_end_moved(d: Dictionary) -> void:
-	if not editing or snapped_end:
+	if not editing:
 		return
 	var p: Vector2 = d.pos
+	var was_snapped := snapped_end
 	var prev := Vector2.ZERO
 	if not bends.is_empty():
 		prev = bends.back()
-	if not end_gap_ok(p, prev):
-		return
-	target = p
+	var sock := _find_end_socket(d.get("world", entity.to_global(Vector3(p.x, 0.0, -p.y))))
+	if not sock.is_empty():
+		var l: Vector3 = entity.to_local(sock.pos)
+		if not end_gap_ok(Vector2(l.x, -l.z), prev):
+			sock = {}   # сокет слишком близко к началу или изгибу: не цепляем
+	if not sock.is_empty():
+		_snap_to(sock)
+	if not snapped_end:
+		if not end_gap_ok(p, prev):
+			return
+		if was_snapped:   # отцепили: конец остаётся на той же высоте и с тем же креном
+			end_levels = levels_for(end_dy, Global.settings.layer_height)
+			roll_twist = JointMath.twist_for(end_roll, _start_roll_now(), 1.0)
+		target = p
+		_snap_id = 0
 	_apply()
+	_validate()
+
+
+## Подъём свободного конца клавишами во время драга ручки (R/F: ±1, Shift+R/F и PgUp/PgDn: ±5 уровней)
+func on_end_level(d: Dictionary) -> void:
+	if not editing or snapped_end:
+		return
+	end_levels += int(d.get("levels", 0))
+	_apply(true)
 	_validate()
 
 
 ## Конец не ближе BEND_MIN_GAP к началу и к последнему изгибу (prev: последний изгиб или начало)
 static func end_gap_ok(p: Vector2, prev: Vector2) -> bool:
 	return p.length() >= BEND_MIN_GAP and p.distance_to(prev) >= BEND_MIN_GAP
+
+
+## Уровни высоты конца по его высоте над началом (при отцеплении конец остаётся на той же высоте)
+static func levels_for(dy_units: float, layer_h: float) -> int:
+	if layer_h <= 0.0001:
+		return 0
+	return roundi(dy_units / layer_h)
 
 
 func _begin_edit() -> void:

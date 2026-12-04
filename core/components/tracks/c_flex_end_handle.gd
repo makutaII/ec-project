@@ -3,12 +3,13 @@ class_name C_FlexEndHandle extends ICapability
 ###########################
 ## Способность. Ручка свободного конца flex горок (ATTN_27 §27.15, шаг C9.1)
 ###########################
-## Шар стоит чуть впереди свободного конца вдоль его хода: кольцо крена конца (C_FlexRollGizmo) лежит на самом конце, и шар
-## не должен накрывать его захват. ЛКМ по шару и тянуть: конец (C_FlexShape.target) идёт за курсором свободно в плоскости
-## начала, то есть меняются и длина, и направление конца. Видна только у выбранного готового flex со свободным концом;
-## у привязанного к соседу конца ручки нет (стык не рвём), у начала ручки нет. Данные хранит C_FlexShape, здесь только ввод и нод.
+## Шар стоит чуть впереди конца вдоль его хода: кольцо крена конца (C_FlexRollGizmo) лежит на самом конце, и шар не должен
+## накрывать его захват. ЛКМ по шару и тянуть: конец (C_FlexShape.target) идёт за курсором свободно в плоскости начала, то есть
+## меняются и длина, и направление конца. Рядом со свободным сокетом соседа конец привязывается (C9.2); привязанный конец тоже
+## можно тянуть: он отцепляется, когда курсор уходит из радиуса снапа. Пока тянем, R/F (±1), Shift+R/F и PgUp/PgDn (±5) меняют
+## высоту свободного конца. Видна только у выбранного готового flex. У начала ручки нет. Данные хранит C_FlexShape, здесь только ввод и нод.
 ## Ввод идёт теми же событиями, что у ручек изгибов (on_pointer_pressed, on_handle_drag, on_handle_released); правка
-## уходит в C_FlexShape событиями on_bend_edit_begin, on_end_moved, on_bend_edit_end (откат невалидного результата там же).
+## уходит в C_FlexShape событиями on_bend_edit_begin, on_end_moved, on_end_level, on_bend_edit_end (откат невалидного результата там же).
 ## Ставится в список компонентов flex горок (FlexEndHandleSetting); у рельсового flex её нет.
 
 const RADIUS := 1.2
@@ -23,6 +24,10 @@ var _area: Area3D
 var _dragging := false
 var _drag_y := 0.0
 var _grab := Vector2.ZERO   # смещение курсора от конца в плоскости начала в момент нажатия
+
+
+func _init() -> void:
+	set_process_unhandled_input(false)   # клавиши нужны только пока тянем ручку
 
 
 func on_entity_ready() -> void:
@@ -49,8 +54,7 @@ func on_curve_changed(_d: Dictionary) -> void:
 
 
 func _is_active() -> bool:
-	return _shape != null and has_comp(C_Selected) and not has_comp(C_Ghost) and not has_comp(C_Drag) \
-			and not _shape.snapped_end and not _shape.stretching
+	return _shape != null and has_comp(C_Selected) and not has_comp(C_Ghost) and not has_comp(C_Drag) and not _shape.stretching
 
 
 ## Единичный ход в конце кривой в горизонтали, в осях Entity. Нулевой ход (кривая короче метра): вперёд, -Z
@@ -86,6 +90,8 @@ func _sync() -> void:
 		var path := get_comp(C_Path) as C_Path
 		var ahead := ahead_dir(path.curve if path else null)
 		_area.position = _shape.end_local + ahead * AHEAD + Vector3(0.0, LIFT, 0.0)
+		if _dragging:
+			_drag_y = _area.global_position.y   # шар поднялся (R/F) или конец сел на сокет: плоскость драга за ним
 
 
 func _make_handle() -> Area3D:
@@ -130,6 +136,7 @@ func on_pointer_pressed(d: Dictionary) -> void:
 	_grab = Vector2(l.x, -l.z) - end_xz
 	_drag_y = _area.global_position.y
 	_dragging = true
+	set_process_unhandled_input(true)
 	entity.send_event("on_bend_edit_begin", {})
 	d["consumed"] = true
 	d["drag"] = true
@@ -146,14 +153,33 @@ func on_handle_drag(d: Dictionary) -> void:
 	if t < 0.0:
 		return
 	var l: Vector3 = entity.to_local(from + dir * t)
-	entity.send_event("on_end_moved", {"pos": target_for(l, _grab)})
+	var pos := target_for(l, _grab)
+	entity.send_event("on_end_moved", {"pos": pos, "world": entity.to_global(Vector3(pos.x, 0.0, -pos.y))})
 
 
 func on_handle_released(_d: Dictionary) -> void:
 	_end_drag()
 
 
+## Высота свободного конца, пока тянем ручку: те же клавиши, что у растягиваемого flex (BuildTool)
+func _unhandled_input(event: InputEvent) -> void:
+	if not _dragging:
+		return
+	var n := 0
+	var shift := Actions.shift()
+	if Actions.pressed_shift_ok(event, &"level_up") and not shift:
+		n = 1
+	elif Actions.pressed_shift_ok(event, &"level_down") and not shift:
+		n = -1
+	else:
+		n = ElevationInput.levels_from_event(event)
+	if n != 0:
+		entity.send_event("on_end_level", {"levels": n})
+		get_viewport().set_input_as_handled()
+
+
 func _end_drag() -> void:
 	if _dragging:
 		_dragging = false
+		set_process_unhandled_input(false)
 		entity.send_event("on_bend_edit_end", {})
