@@ -1,23 +1,23 @@
-[gd_resource type="Resource" script_class="EntitySetting" format=3]
+[gd_resource type="Resource" script_class="EntitySetting" format=3 uid="uid://c7hp45ki8uvse"]
 
-[ext_resource type="Script" path="res://core/component_setting.gd" id="1_cs"]
-[ext_resource type="Script" path="res://setting/car_config.gd" id="2_cc"]
+[ext_resource type="Script" uid="uid://m4g5jbfwmaa0" path="res://core/component_setting.gd" id="1_cs"]
+[ext_resource type="Script" uid="uid://dclx8ggot671d" path="res://setting/car_config.gd" id="2_cc"]
 [ext_resource type="Script" uid="uid://mpakwrr6lum8" path="res://core/components/comp_settings/identity_setting.gd" id="3_id"]
-[ext_resource type="Script" path="res://core/car/car_visual_setting.gd" id="4_cv"]
-[ext_resource type="Script" path="res://core/car/car_draggable_setting.gd" id="5_cd"]
-[ext_resource type="Script" path="res://core/car/road_vehicle_setting.gd" id="6_rv"]
+[ext_resource type="Script" uid="uid://nl6k72huwysw" path="res://core/car/car_visual_setting.gd" id="4_cv"]
+[ext_resource type="Script" uid="uid://dt1cmwnylmxpe" path="res://core/car/car_draggable_setting.gd" id="5_cd"]
+[ext_resource type="Script" uid="uid://2jd7muuq6v0h" path="res://core/car/road_vehicle_setting.gd" id="6_rv"]
 [ext_resource type="Script" uid="uid://cuumo0qj7r7gb" path="res://core/components/comp_settings/hoverable_setting.gd" id="7_hv"]
 [ext_resource type="Script" uid="uid://deljgsmo4bpow" path="res://core/components/comp_settings/selectable_setting.gd" id="8_sl"]
-[ext_resource type="Texture2D" path="res://ui/icons/transport/mine-truck.svg" id="9_ic"]
+[ext_resource type="Texture2D" uid="uid://b84xfah1iwf43" path="res://ui/icons/transport/mine-truck.svg" id="9_ic"]
 [ext_resource type="Script" uid="uid://do5hjkm3r2pdg" path="res://core/entity_setting.gd" id="10_es"]
 
 [sub_resource type="Resource" id="Resource_cfg"]
 script = ExtResource("2_cc")
-body_color = Color(0.95, 0.75, 0.1, 1)
 length = 12.0
 width = 2.6
 height = 2.9
 wheel_radius = 0.6
+body_color = Color(0.95, 0.75, 0.1, 1)
 flags = Array[StringName]([&"bus"])
 
 [sub_resource type="Resource" id="Resource_id"]
@@ -41,11 +41,11 @@ script = ExtResource("8_sl")
 
 [resource]
 script = ExtResource("10_es")
-key = &"car.bus.car_bus"
+key = &"road.bus.car_bus"
 sort_order = 20
 name = "Автобус (флаг bus)"
 description = "Автобус 12 x 2.6 ю с флагом-магнитом bus: сенсор 161673 отправляет его на остановку"
-category = &"car"
+category = &"road"
 tag = &"bus"
 icon = ExtResource("9_ic")
 components = Array[ExtResource("1_cs")]([SubResource("Resource_id"), SubResource("Resource_vis"), SubResource("Resource_drag"), SubResource("Resource_veh"), SubResource("Resource_hov"), SubResource("Resource_sel")])
