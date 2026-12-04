@@ -8,10 +8,15 @@ class_name InscriptionData extends RefCounted
 ##   type "text", text (до 200 символов, до 6 строк, строки через \n), font ("" стандартный, "play", "play_bold" или "f:<имя файла>"),
 ##   cap_cm (высота заглавной буквы, см), mm (чёткость, мм на пиксель картинки), angle (градусы), color "#rrggbb",
 ##   mesh (имя меша, в локальных координатах которого заданы pos и n), pos [x, y, z] и n [x, y, z] (нормаль поверхности, единичная).
+## Запись-картинка (ATTN_22 I3): type "image", decal (идентификатор из PaintDecals: встроенная форма, например "star", или файл
+##   "f:<имя>" из папки игры res://data/library/paint_decals; в записи только идентификатор, сама картинка в исполнение не вкладывается),
+##   width_cm (ширина картинки на модели, высота по её пропорциям), color (тинт: множится на цвета картинки, белый оставляет как есть),
+##   angle, mesh, pos, n как у текста.
 ## Исполнение хранит не больше MAX_PER_VARIANT записей. Всё, что не проходит проверку, отбрасывается (файл исполнения не доверяем),
 ## числа зажимаются в границы, неизвестные ключи не переносятся. Тип записи оставлен для будущих видов декалей (логотип, картинка).
 
 const TYPE_TEXT := "text"
+const TYPE_IMAGE := "image"
 const MAX_PER_VARIANT := 32
 const MAX_TEXT := 200
 const MAX_LINES := 6
@@ -23,6 +28,10 @@ const MM_MIN := 0.3
 const MM_MAX := 30.0
 const DEFAULT_CAP_CM := 30.0
 const DEFAULT_MM := 1.5
+const WIDTH_MIN_CM := 2.0
+const WIDTH_MAX_CM := 600.0
+const DEFAULT_WIDTH_CM := 50.0
+const MAX_PICTURE_ID := 80
 const COORD_LIMIT := 100000.0
 
 
@@ -32,15 +41,19 @@ static func make(text: String, font: String, cap_cm: float, mm: float, angle: fl
 		"mesh": mesh, "pos": [pos.x, pos.y, pos.z], "n": [normal.x, normal.y, normal.z]})
 
 
+## Новая запись картинки (уже проверенная); {} если не годится (плохой идентификатор, плохие координаты)
+static func make_image(decal: String, width_cm: float, angle: float, color: Color, mesh: String, pos: Vector3, normal: Vector3) -> Dictionary:
+	return sanitize_one({"type": TYPE_IMAGE, "decal": decal, "width_cm": width_cm, "angle": angle, "color": "#" + color.to_html(false),
+		"mesh": mesh, "pos": [pos.x, pos.y, pos.z], "n": [normal.x, normal.y, normal.z]})
+
+
 ## Проверенная копия записи или {} если запись негодна
 static func sanitize_one(raw: Variant) -> Dictionary:
 	if not (raw is Dictionary):
 		return {}
 	var d: Dictionary = raw
-	if str(d.get("type", TYPE_TEXT)) != TYPE_TEXT:
-		return {}
-	var text := _clean_text(str(d.get("text", "")))
-	if text.is_empty():
+	var type := str(d.get("type", TYPE_TEXT))
+	if type != TYPE_TEXT and type != TYPE_IMAGE:
 		return {}
 	var pv: Variant = _vec3(d.get("pos"))
 	var nv: Variant = _vec3(d.get("n"))
@@ -51,18 +64,30 @@ static func sanitize_one(raw: Variant) -> Dictionary:
 		return {}
 	n = n.normalized()
 	var p: Vector3 = pv
-	return {
-		"type": TYPE_TEXT,
-		"text": text,
-		"font": font_id(str(d.get("font", ""))),
-		"cap_cm": snappedf(clampf(_num(d.get("cap_cm"), DEFAULT_CAP_CM), CAP_MIN_CM, CAP_MAX_CM), 0.01),
-		"mm": snappedf(clampf(_num(d.get("mm"), DEFAULT_MM), MM_MIN, MM_MAX), 0.01),
+	var common := {
 		"angle": snappedf(fposmod(_num(d.get("angle"), 0.0), 360.0), 0.01),
 		"color": "#" + Color.from_string(str(d.get("color", "#ffffff")), Color.WHITE).to_html(false),
 		"mesh": str(d.get("mesh", "")).substr(0, MAX_MESH_NAME),
 		"pos": [snappedf(p.x, 0.0001), snappedf(p.y, 0.0001), snappedf(p.z, 0.0001)],
 		"n": [snappedf(n.x, 0.0001), snappedf(n.y, 0.0001), snappedf(n.z, 0.0001)],
 	}
+	if type == TYPE_IMAGE:
+		var pid := picture_id(str(d.get("decal", "")))
+		if pid.is_empty():
+			return {}
+		common["type"] = TYPE_IMAGE
+		common["decal"] = pid
+		common["width_cm"] = snappedf(clampf(_num(d.get("width_cm"), DEFAULT_WIDTH_CM), WIDTH_MIN_CM, WIDTH_MAX_CM), 0.01)
+		return common
+	var text := _clean_text(str(d.get("text", "")))
+	if text.is_empty():
+		return {}
+	common["type"] = TYPE_TEXT
+	common["text"] = text
+	common["font"] = font_id(str(d.get("font", "")))
+	common["cap_cm"] = snappedf(clampf(_num(d.get("cap_cm"), DEFAULT_CAP_CM), CAP_MIN_CM, CAP_MAX_CM), 0.01)
+	common["mm"] = snappedf(clampf(_num(d.get("mm"), DEFAULT_MM), MM_MIN, MM_MAX), 0.01)
+	return common
 
 
 ## Годные записи с их номерами в исходном массиве: [{i: int, rec: Dictionary}], не больше MAX_PER_VARIANT.
@@ -95,11 +120,24 @@ static func font_id(id: String) -> String:
 		return ""
 	if id == "" or id == "play" or id == "play_bold":
 		return id
-	if id.begins_with("f:"):
-		var name := id.trim_prefix("f:")
-		if not name.is_empty() and not name.contains("/") and not name.contains("\\") and not name.contains("..") and not name.contains(":"):
-			return id
+	if id.begins_with("f:") and _safe_file_name(id.trim_prefix("f:")):
+		return id
 	return ""
+
+
+## Идентификатор картинки (PaintDecals): имя встроенной формы (строчные латинские буквы, цифры, подчёркивание) или "f:<имя файла>"
+## без путей; иное даёт "" (запись отбрасывается). Существует ли такая картинка на этом ПК, проверяет загрузчик
+static func picture_id(id: String) -> String:
+	if id.length() > MAX_PICTURE_ID or id.is_empty():
+		return ""
+	if id.begins_with("f:"):
+		return id if _safe_file_name(id.trim_prefix("f:")) else ""
+	for i in id.length():
+		var c := id.unicode_at(i)
+		var ok := (c >= 97 and c <= 122) or (i > 0 and ((c >= 48 and c <= 57) or c == 95))
+		if not ok:
+			return ""
+	return id
 
 
 ## Ключ картинки надписи: что меняет её пиксели (место, поворот и цвет в него не входят). Одинаковые надписи делят одну текстуру
@@ -108,7 +146,23 @@ static func key_of(text: String, font: String, cap_m: float, mm: float) -> Strin
 
 
 static func key(rec: Dictionary) -> String:
+	if is_image(rec):
+		return picture_key(str(rec["decal"]))
 	return key_of(str(rec["text"]), str(rec["font"]), cap_m(rec), float(rec["mm"]))
+
+
+## Ключ картинки-декали: зависит только от самой картинки (размер и тинт на ней не меняют)
+static func picture_key(decal: String) -> String:
+	return "img|" + decal
+
+
+static func is_image(rec: Dictionary) -> bool:
+	return str(rec.get("type", TYPE_TEXT)) == TYPE_IMAGE
+
+
+## Ширина картинки на модели, единицы модели (метры)
+static func width_m(rec: Dictionary) -> float:
+	return float(rec["width_cm"]) / 100.0
 
 
 static func cap_m(rec: Dictionary) -> float:
@@ -132,6 +186,11 @@ static func normal_of(rec: Dictionary) -> Vector3:
 # ==========================================
 # ВНУТРЕННЕЕ
 # ==========================================
+
+## Имя файла без путей, схем, обратных слэшей и «..»
+static func _safe_file_name(name: String) -> bool:
+	return not name.is_empty() and not name.contains("/") and not name.contains("\\") and not name.contains("..") and not name.contains(":")
+
 
 static func _num(v: Variant, default_value: float) -> float:
 	if v is float or v is int:

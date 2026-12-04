@@ -127,6 +127,28 @@ static func cached(key: String) -> Dictionary:
 	return _cache.get(key, {})
 
 
+## Можно ли брать картинку-декаль в запись исполнения: встроенная форма или файл из папки игры (res://). Файлы из папки пользователя
+## (user://) на другом ПК и в сейве не появятся, их подключит этап I4
+static func picture_allowed(id: String) -> bool:
+	if PaintDecals.is_builtin(id):
+		return true
+	return id.begins_with(PaintDecals.FILE_PREFIX) and PaintDecals.file_path(id).begins_with("res://")
+
+
+## Картинка-декаль для узла надписи: {tex (с мипами), w, h, key, decal} или {}, если такой нет, она не из папки игры или не читается.
+## Текстуру кэширует PaintDecals: все надписи с одной картинкой делят её
+static func picture_for(id: String) -> Dictionary:
+	if id.begins_with(PaintDecals.FILE_PREFIX) and not PaintDecals.has(id):
+		PaintDecals.refresh()          # в игре списка файлов ещё нет: Library его не перечитывала
+	if not picture_allowed(id):
+		return {}
+	var tex := PaintDecals.texture(id)
+	var img := PaintDecals.image(id)
+	if tex == null or img == null:
+		return {}
+	return {"tex": tex, "w": img.get_width(), "h": img.get_height(), "key": InscriptionData.picture_key(id), "decal": id}
+
+
 ## Сбросить кэш картинок (смена шрифтов в папке и т.п.)
 static func clear_cache() -> void:
 	_cache.clear()
@@ -189,6 +211,12 @@ static func _build(meshes: Array[MeshInstance3D], items: Array, token: int) -> v
 		var key := InscriptionData.key(rec)
 		if images.has(key):
 			continue
+		if InscriptionData.is_image(rec):
+			var pic := picture_for(str(rec["decal"]))
+			if pic.is_empty():
+				push_warning("InscriptionApplier: картинка %s недоступна на этом ПК (нет в папке игры res://data/library/paint_decals), запись пропущена" % str(rec["decal"]))
+			images[key] = pic
+			continue
 		var d := await image_for(host, str(rec["text"]), str(rec["font"]), InscriptionData.cap_m(rec), float(rec["mm"]))
 		if _superseded(meshes, token):
 			return
@@ -208,7 +236,12 @@ static func _build(meshes: Array[MeshInstance3D], items: Array, token: int) -> v
 			skipped += 1
 			continue
 		room -= 1
-		var size := PaintInscriptions.world_size(int(img["w"]), int(img["h"]), int(img["font_px"]), InscriptionData.cap_m(rec), 1.0)
+		var size: Vector2
+		if InscriptionData.is_image(rec):
+			var wm := InscriptionData.width_m(rec)
+			size = Vector2(wm, wm * float(img["h"]) / maxf(float(img["w"]), 1.0))
+		else:
+			size = PaintInscriptions.world_size(int(img["w"]), int(img["h"]), int(img["font_px"]), InscriptionData.cap_m(rec), 1.0)
 		var dec := PaintInscriptions.build_decal(img["tex"], size, InscriptionData.color_of(rec))
 		dec.set_meta(META, int(it["i"]))
 		mi.add_child(dec)

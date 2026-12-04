@@ -59,6 +59,27 @@ func _ready() -> void:
 		and not ModelVariant.is_plain(with_decals) and not ModelVariant.is_plain(v.to_dict()) and not ModelVariant.is_plain({"paint": painted, "decals": []}))
 	var weird := ModelVariant.from_dict({"decals": "x"})
 	_check("ModelVariant: decals не массив даёт пустой список", weird.decals.is_empty())
+	# картинка вместо текста (ATTN_22 I3)
+	var img_rec := InscriptionData.make_image("star", 50.0, 15.0, Color(1, 0, 0), "Wagon_Body", Vector3(1, 2, 3), Vector3(0, 0, 2))
+	_check("make_image: запись картинки с типом, идентификатором, шириной, тинтом и нормированной нормалью, без полей текста",
+		not img_rec.is_empty() and img_rec["type"] == "image" and img_rec["decal"] == "star" and is_equal_approx(float(img_rec["width_cm"]), 50.0) and InscriptionData.is_image(img_rec)
+		and InscriptionData.normal_of(img_rec).is_equal_approx(Vector3(0, 0, 1)) and img_rec["color"] == "#ff0000" and not img_rec.has("text") and not img_rec.has("font") and not InscriptionData.is_image(rec))
+	_check("запись картинки переживает JSON; ключ зависит только от картинки (ширина и цвет не влияют), у текста ключ прежний",
+		_same(InscriptionData.sanitize_one(JSON.parse_string(JSON.stringify(img_rec))), img_rec) and InscriptionData.key(img_rec) == "img|star"
+		and InscriptionData.key(InscriptionData.make_image("star", 120.0, 0.0, Color.WHITE, "x", Vector3.ZERO, Vector3.UP)) == "img|star" and InscriptionData.key(rec).begins_with("ЕСТ 12345|"))
+	_check("идентификатор картинки: star, star_2, f:Logo.png годны; пусто, заглавные, цифра в начале, пробел, слэш, двоеточие, «..», слишком длинный нет",
+		InscriptionData.picture_id("star") == "star" and InscriptionData.picture_id("star_2") == "star_2" and InscriptionData.picture_id("f:Logo.png") == "f:Logo.png"
+		and InscriptionData.picture_id("").is_empty() and InscriptionData.picture_id("Star").is_empty() and InscriptionData.picture_id("2star").is_empty()
+		and InscriptionData.picture_id("a b").is_empty() and InscriptionData.picture_id("f:a/b.png").is_empty() and InscriptionData.picture_id("f:C:x.png").is_empty()
+		and InscriptionData.picture_id("f:..png").is_empty() and InscriptionData.picture_id("f:" + "a".repeat(100)).is_empty())
+	_check("запись картинки без идентификатора или с плохим отбрасывается; ширина зажимается в 2..600 см, поворот 725 это 5",
+		InscriptionData.sanitize_one({"type": "image", "pos": [0, 0, 0], "n": [0, 1, 0]}).is_empty() and InscriptionData.sanitize_one({"type": "image", "decal": "../x", "pos": [0, 0, 0], "n": [0, 1, 0]}).is_empty()
+		and is_equal_approx(float(InscriptionData.sanitize_one({"type": "image", "decal": "star", "width_cm": 99999, "pos": [0, 0, 0], "n": [0, 1, 0]})["width_cm"]), InscriptionData.WIDTH_MAX_CM)
+		and is_equal_approx(float(InscriptionData.sanitize_one({"type": "image", "decal": "star", "width_cm": -5, "pos": [0, 0, 0], "n": [0, 1, 0]})["width_cm"]), InscriptionData.WIDTH_MIN_CM)
+		and is_equal_approx(float(InscriptionData.sanitize_one({"type": "image", "decal": "star", "angle": 725, "pos": [0, 0, 0], "n": [0, 1, 0]})["angle"]), 5.0))
+	var mixed := InscriptionData.sanitize_indexed([rec, "мусор", img_rec])
+	_check("текст и картинка в одном массиве: оба годны, номера исходные (0 и 2)", mixed.size() == 2 and int(mixed[0]["i"]) == 0 and int(mixed[1]["i"]) == 2 and InscriptionData.is_image(mixed[1]["rec"]) and not InscriptionData.is_image(mixed[0]["rec"]))
+	_check("исполнение только с картинкой не простое (уходит в игру)", not ModelVariant.is_plain({"paint": {}, "decals": [img_rec]}))
 	print("Library inscription data: %d/%d" % [_ok, _all])
 	get_tree().quit(0 if _ok == _all else 1)
 

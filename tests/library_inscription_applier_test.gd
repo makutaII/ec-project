@@ -117,6 +117,30 @@ func _run() -> void:
 	InscriptionApplier.apply([body], [])
 	_check("пустой список записей снимает надписи", InscriptionApplier.decals_of(body).is_empty())
 
+	# картинки-декали (ATTN_22 I3)
+	var star_img := PaintDecals.image("star")
+	var expect_ratio := float(star_img.get_height()) / float(star_img.get_width())
+	var pic_a := InscriptionData.make_image("star", 40.0, 0.0, Color(1, 1, 1), "Body", Vector3(0, 0, 0.5), Vector3(0, 0, 1))
+	var pic_b := InscriptionData.make_image("star", 80.0, 0.0, Color(1, 0, 0), "Body", Vector3(0.3, 0, 0.5), Vector3(0, 0, 1))
+	await _apply_wait([body], [_rec("ЕСТ 12345", Vector3(-0.3, 0, 0.5)), pic_a, pic_b], body, 3)
+	var da := InscriptionApplier.decal_of(body, 1)
+	var db2 := InscriptionApplier.decal_of(body, 2)
+	_check("картинка-декаль: текст и две звезды дали три узла, ширина 40 и 80 см, высота по пропорциям картинки, тинт, общая текстура",
+		da != null and db2 != null and InscriptionApplier.decals_of(body).size() == 3 and absf(da.size.x - 0.4) < 0.001 and absf(db2.size.x - 0.8) < 0.001
+		and absf(da.size.z - 0.4 * expect_ratio) < 0.001 and da.modulate.is_equal_approx(Color(1, 1, 1)) and db2.modulate.is_equal_approx(Color(1, 0, 0)) and da.texture_albedo == db2.texture_albedo)
+	await _apply_wait([body], [InscriptionData.make_image("f:нет_такой_картинки", 40.0, 0.0, Color.WHITE, "Body", Vector3(0, 0, 0.5), Vector3(0, 0, 1))], body, 0)
+	for i in 30:
+		await get_tree().process_frame
+	_check("картинка, которой нет в папке игры, пропускается без узла", InscriptionApplier.decals_of(body).is_empty())
+	PaintDecals._files["f:test_user"] = "user://library/paint_decals/test_user.png"
+	PaintDecals._files["f:test_res"] = "res://data/models/loco_blue_baby/loco_blue_baby_Image_1.png"
+	var res_pic := InscriptionApplier.picture_for("f:test_res")
+	_check("картинка из папки игры (res://) годна и читается, из папки пользователя (user://) пока нет, встроенная годна",
+		InscriptionApplier.picture_allowed("f:test_res") and not res_pic.is_empty() and int(res_pic["w"]) > 0 and not InscriptionApplier.picture_allowed("f:test_user")
+		and InscriptionApplier.picture_for("f:test_user").is_empty() and InscriptionApplier.picture_allowed("star") and not InscriptionApplier.picture_allowed("нет_такой"))
+	PaintDecals._cache.erase("f:test_res")
+	PaintDecals.refresh()
+
 	# связка с VariantApplier (общий код Library и игры)
 	var variant := {"decals": [_rec("ЕСТ 12345", Vector3(0, 0, 0.5))]}
 	VariantApplier.apply([body], variant)

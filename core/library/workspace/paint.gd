@@ -84,6 +84,10 @@ var _ins_mode_opt: OptionButton        # поставить, выбрать, п�
 var _ins_text: TextEdit
 var _ins_font_opt: OptionButton
 var _ins_font_ids: Array[String] = []
+var _ins_type_opt: OptionButton        # тип надписи: текст или картинка (ATTN_22 I3)
+var _ins_pic_opt: OptionButton         # картинка из папки игры
+var _ins_pic_ids: Array[String] = []
+var _ins_width: SpinBox                # ширина картинки на модели, см
 var _ins_cap: SpinBox
 var _ins_mm: SpinBox
 var _ins_angle: SpinBox
@@ -749,6 +753,11 @@ func _build_inscription_rows() -> void:
 		"Поставить: клик ставит надпись. Выбрать: клик по надписи выбирает её (рамка), поля показывают её параметры. Переставить выбранную: клик переносит её в новое место")
 	_ins_mode_opt.item_selected.connect(func(_i: int) -> void:
 		_ins_update_info())
+	_ins_type_opt = _option_row("Тип", ["Текст", "Картинка"], "Текст строится в картинку; картинка берётся из списка декалей (встроенные формы и файлы папки игры data/library/paint_decals)")
+	_ins_type_opt.item_selected.connect(func(_i: int) -> void:
+		_ins_apply_type_rows()
+		if not _ins_silent:
+			_ins_rebuild())
 	_ins_text = TextEdit.new()
 	_ins_text.text = "ЕСТ 12345"
 	_ins_text.placeholder_text = "Текст надписи (строки через Enter)"
@@ -765,7 +774,17 @@ func _build_inscription_rows() -> void:
 	_fill_ins_fonts()
 	_ins_cap = _ins_spin_row("Высота букв", InscriptionData.CAP_MIN_CM, InscriptionData.CAP_MAX_CM, 1.0, InscriptionData.DEFAULT_CAP_CM, " см", "Высота заглавной буквы на модели")
 	_ins_mm = _ins_spin_row("Чёткость", InscriptionData.MM_MIN, InscriptionData.MM_MAX, 0.1, InscriptionData.DEFAULT_MM, " мм/px", "Сколько миллиметров на модели приходится на пиксель картинки надписи. Меньше: чётче и тяжелее по памяти (картинка не больше 2048 px в ширину). Кегль не ниже 16 px, поэтому у мелких надписей при чёткости 8–10 мм картинка и так крошечная")
+	_ins_pic_opt = _option_row("Картинка", [""], "Встроенные формы и картинки из папки игры data/library/paint_decals. Картинки из папки пользователя в исполнение пока не берутся (этап I4)")
+	_ins_pic_opt.item_selected.connect(func(_i: int) -> void:
+		if not _ins_silent:
+			_ins_rebuild())
+	_ins_width = _ins_spin_row("Ширина", InscriptionData.WIDTH_MIN_CM, InscriptionData.WIDTH_MAX_CM, 1.0, InscriptionData.DEFAULT_WIDTH_CM, " см", "Ширина картинки на модели; высота по пропорциям картинки. Цвет палитры тонирует картинку (белый оставляет как есть)")
+	_ins_width.value_changed.connect(func(_v: float) -> void:
+		if not _ins_silent:
+			_ins_rebuild())
+	_fill_ins_pictures()
 	_ins_angle = _ins_spin_row("Поворот", 0.0, 359.0, 1.0, 0.0, " °", "")
+	_ins_apply_type_rows()
 	for sb in [_ins_cap, _ins_mm]:
 		(sb as SpinBox).value_changed.connect(func(_v: float) -> void:
 			if not _ins_silent:
@@ -844,6 +863,37 @@ func _fill_ins_fonts() -> void:
 	for id in _ins_font_ids:
 		_ins_font_opt.add_item(PaintInscriptions.font_title(id))
 	_ins_font_opt.select(maxi(_ins_font_ids.find(keep), 0))
+	_fill_ins_pictures()
+
+
+## Список картинок для надписей: встроенные формы и файлы папки игры (res://); файлы пользователя в исполнение не берутся (I4)
+func _fill_ins_pictures() -> void:
+	if _ins_pic_opt == null:
+		return
+	var keep := _ins_pic_ids[_ins_pic_opt.selected] if _ins_pic_opt.selected >= 0 and _ins_pic_opt.selected < _ins_pic_ids.size() else ""
+	_ins_pic_ids.clear()
+	_ins_pic_opt.clear()
+	for id in PaintDecals.ids():
+		if InscriptionApplier.picture_allowed(id):
+			_ins_pic_ids.append(id)
+			_ins_pic_opt.add_item(PaintDecals.title(id))
+	_ins_pic_opt.select(maxi(_ins_pic_ids.find(keep), 0))
+
+
+## Тип надписи: 0 текст, 1 картинка
+func _ins_type() -> int:
+	return _ins_type_opt.selected if _ins_type_opt != null else 0
+
+
+## Показывает поля выбранного типа: у текста текст, шрифт, высота букв, чёткость; у картинки картинка и ширина
+func _ins_apply_type_rows() -> void:
+	if _ins_type_opt == null or _ins_width == null or _ins_cap == null:
+		return
+	var image := _ins_type() == 1
+	for c in [_ins_text, _ins_font_opt.get_parent(), _ins_cap.get_parent(), _ins_mm.get_parent()]:
+		(c as Control).visible = not image
+	for c in [_ins_pic_opt.get_parent(), _ins_width.get_parent()]:
+		(c as Control).visible = image
 
 
 func _ins_active() -> bool:
@@ -869,16 +919,23 @@ func _ins_commit() -> void:
 ## Параметры надписи из полей
 func _ins_params() -> Dictionary:
 	var font_id := _ins_font_ids[_ins_font_opt.selected] if _ins_font_opt.selected >= 0 and _ins_font_opt.selected < _ins_font_ids.size() else ""
-	return {"text": _ins_text.text.strip_edges(), "font": font_id, "cap_m": _ins_cap.value / 100.0, "mm": _ins_mm.value, "angle": _ins_angle.value}
+	var pic_id := _ins_pic_ids[_ins_pic_opt.selected] if _ins_pic_opt.selected >= 0 and _ins_pic_opt.selected < _ins_pic_ids.size() else ""
+	return {"type": _ins_type(), "text": _ins_text.text.strip_edges(), "font": font_id, "cap_m": _ins_cap.value / 100.0, "mm": _ins_mm.value, "angle": _ins_angle.value,
+		"decal": pic_id, "width_cm": _ins_width.value}
 
 
 ## Ключ картинки: что меняет её пиксели (поворот в него не входит)
 func _ins_key(p: Dictionary) -> String:
+	if int(p["type"]) == 1:
+		return "%s|%.2f" % [InscriptionData.picture_key(str(p["decal"])), float(p["width_cm"])]
 	return InscriptionData.key_of(str(p["text"]), str(p["font"]), snappedf(float(p["cap_m"]), 0.0001), snappedf(float(p["mm"]), 0.01))
 
 
 ## Картинка надписи для курсора под текущие поля (через общий кэш: та же текстура потом идёт в узел надписи). Параллельные вызовы сводятся к одному циклу
 func _ins_rebuild() -> void:
+	if _ins_type() == 1:
+		_ins_picture_data()
+		return
 	if _ins_busy:
 		_ins_dirty = true
 		return
@@ -902,8 +959,25 @@ func _ins_rebuild() -> void:
 	_ins_busy = false
 
 
+## Данные картинки-декали для курсора и размещения (без построения: текстура уже есть в PaintDecals)
+func _ins_picture_data() -> void:
+	var p := _ins_params()
+	var d := InscriptionApplier.picture_for(str(p["decal"]))
+	if d.is_empty():
+		_ins_data = {}
+		_ins_info.text = "Нет картинки: выберите из списка (картинки папки игры data/library/paint_decals)."
+		return
+	d["width_m"] = float(p["width_cm"]) / 100.0
+	d["key"] = _ins_key(p)
+	_ins_data = d
+	_ins_update_info()
+
+
 ## Размер картинки надписи в единицах модели (дочерний узел меша масштабируется вместе с ним)
 func _ins_size(d: Dictionary) -> Vector2:
+	if d.has("width_m"):      # картинка-декаль: ширина задана, высота по пропорциям
+		var wm := float(d["width_m"])
+		return Vector2(wm, wm * float(d["h"]) / maxf(float(d["w"]), 1.0))
 	return PaintInscriptions.world_size(int(d["w"]), int(d["h"]), int(d["font_px"]), float(d["cap_m"]), 1.0)
 
 
@@ -925,17 +999,21 @@ func _ins_update_info() -> void:
 		head += ", выбрана №%d" % (_ins_sel + 1)
 	lines.append(head + ".")
 	if not _ins_data.is_empty():
-		var mm := PaintInscriptions.meters_per_px(float(_ins_data["cap_m"]), int(_ins_data["font_px"])) * 1000.0
-		lines.append("Картинка %dx%d px, шрифт %d px, пиксель надписи около %.1f мм." % [int(_ins_data["w"]), int(_ins_data["h"]), int(_ins_data["font_px"]), mm])
+		if _ins_data.has("font_px"):
+			var mm := PaintInscriptions.meters_per_px(float(_ins_data["cap_m"]), int(_ins_data["font_px"])) * 1000.0
+			lines.append("Картинка %dx%d px, шрифт %d px, пиксель надписи около %.1f мм." % [int(_ins_data["w"]), int(_ins_data["h"]), int(_ins_data["font_px"]), mm])
+		else:
+			lines.append("Картинка-декаль %dx%d px, ширина на модели %.0f см." % [int(_ins_data["w"]), int(_ins_data["h"]), float(_ins_data["width_m"]) * 100.0])
 	var keys := {}
 	var mem := 0.0
 	for rec in InscriptionData.sanitize(_ins_records()):
 		var key := InscriptionData.key(rec)
-		if not keys.has(key):
-			keys[key] = true
-			var cached := InscriptionApplier.cached(key)
-			if not cached.is_empty():
-				mem += _ins_mem_mb(int(cached["w"]), int(cached["h"]))
+		if keys.has(key):
+			continue
+		keys[key] = true
+		var pic := InscriptionApplier.picture_for(str(rec["decal"])) if InscriptionData.is_image(rec) else InscriptionApplier.cached(key)
+		if not pic.is_empty():
+			mem += _ins_mem_mb(int(pic["w"]), int(pic["h"]))
 	if not keys.is_empty():
 		lines.append("Разных картинок в исполнении: %d, память около %.1f МБ (с копией в атласе декалей)." % [keys.size(), mem])
 	if screen != null and screen.world != null:
@@ -978,8 +1056,12 @@ func _ins_place_at(pos: Vector2) -> bool:
 	if hit.is_empty():
 		return false
 	var p := _ins_params()
-	var rec := InscriptionData.make(str(p["text"]), str(p["font"]), float(p["cap_m"]) * 100.0, float(p["mm"]), float(p["angle"]), _color_btn.color,
-		str(eng.target.name), hit["position"], hit["normal"])
+	var rec: Dictionary
+	if int(p["type"]) == 1:
+		rec = InscriptionData.make_image(str(p["decal"]), float(p["width_cm"]), float(p["angle"]), _color_btn.color, str(eng.target.name), hit["position"], hit["normal"])
+	else:
+		rec = InscriptionData.make(str(p["text"]), str(p["font"]), float(p["cap_m"]) * 100.0, float(p["mm"]), float(p["angle"]), _color_btn.color,
+			str(eng.target.name), hit["position"], hit["normal"])
 	if rec.is_empty():
 		return false
 	_ins_records().append(rec)
@@ -997,11 +1079,18 @@ func _ins_load_fields(i: int) -> void:
 	if rec.is_empty():
 		return
 	_ins_silent = true
-	_ins_text.text = str(rec["text"])
-	_ins_font_opt.select(maxi(_ins_font_ids.find(str(rec["font"])), 0))
-	_ins_cap.value = float(rec["cap_cm"])
-	_ins_mm.value = float(rec["mm"])
+	if InscriptionData.is_image(rec):
+		_ins_type_opt.select(1)
+		_ins_pic_opt.select(maxi(_ins_pic_ids.find(str(rec["decal"])), 0))
+		_ins_width.value = float(rec["width_cm"])
+	else:
+		_ins_type_opt.select(0)
+		_ins_text.text = str(rec["text"])
+		_ins_font_opt.select(maxi(_ins_font_ids.find(str(rec["font"])), 0))
+		_ins_cap.value = float(rec["cap_cm"])
+		_ins_mm.value = float(rec["mm"])
 	_ins_angle.value = float(rec["angle"])
+	_ins_apply_type_rows()
 	_ins_silent = false
 	_ins_rebuild()
 
@@ -1014,11 +1103,15 @@ func _ins_move_selected(pos: Vector2) -> void:
 	var hit := eng.raycast(screen.world.camera, pos)
 	if hit.is_empty():
 		return
-	var old := InscriptionData.sanitize_one(_ins_records()[_ins_sel])
-	if old.is_empty():
+	var rec := InscriptionData.sanitize_one(_ins_records()[_ins_sel])
+	if rec.is_empty():
 		return
-	var rec := InscriptionData.make(str(old["text"]), str(old["font"]), float(old["cap_cm"]), float(old["mm"]), float(old["angle"]), InscriptionData.color_of(old),
-		str(eng.target.name), hit["position"], hit["normal"])
+	var pl: Vector3 = hit["position"]
+	var nl: Vector3 = hit["normal"]
+	rec["mesh"] = str(eng.target.name)
+	rec["pos"] = [pl.x, pl.y, pl.z]
+	rec["n"] = [nl.x, nl.y, nl.z]
+	rec = InscriptionData.sanitize_one(rec)
 	if rec.is_empty():
 		return
 	_ins_records()[_ins_sel] = rec
@@ -1036,8 +1129,13 @@ func _ins_apply_selected() -> void:
 	if old.is_empty():
 		return
 	var p := _ins_params()
-	var rec := InscriptionData.make(str(p["text"]), str(p["font"]), float(p["cap_m"]) * 100.0, float(p["mm"]), float(p["angle"]), _color_btn.color,
-		str(old["mesh"]), InscriptionData.pos_of(old), InscriptionData.normal_of(old))
+	var rec: Dictionary
+	if int(p["type"]) == 1:
+		rec = InscriptionData.make_image(str(p["decal"]), float(p["width_cm"]), float(p["angle"]), _color_btn.color,
+			str(old["mesh"]), InscriptionData.pos_of(old), InscriptionData.normal_of(old))
+	else:
+		rec = InscriptionData.make(str(p["text"]), str(p["font"]), float(p["cap_m"]) * 100.0, float(p["mm"]), float(p["angle"]), _color_btn.color,
+			str(old["mesh"]), InscriptionData.pos_of(old), InscriptionData.normal_of(old))
 	if rec.is_empty():
 		return
 	_ins_records()[_ins_sel] = rec
@@ -1166,7 +1264,7 @@ func _ins_stress() -> void:
 			if hit.is_empty():
 				continue
 			var img := _ins_data
-			if _ins_stress_unique.button_pressed:
+			if _ins_stress_unique.button_pressed and int(p["type"]) == 0:
 				img = await InscriptionApplier.image_for(self, "%s %d" % [str(p["text"]), placed + 1], str(p["font"]), snappedf(float(p["cap_m"]), 0.0001), snappedf(float(p["mm"]), 0.01))
 				if img.is_empty() or _ins_stress_root == null or not is_instance_valid(_ins_stress_root):
 					return
@@ -1199,7 +1297,7 @@ func _ins_stress() -> void:
 	var d_off := _ins_stat(off, "draws")
 	var vram1 := float(on[2]["vram"])
 	var text := "Замер A/B x3%s: поставлено %d из %d. GPU без надписей %.2f мс (%.2f-%.2f), с надписями %.2f мс (%.2f-%.2f): разница %+.2f мс, на надпись %.3f мс. CPU %.2f -> %.2f мс, draw call %d -> %d, видеопамять по монитору %.0f -> %.0f МБ, оценка памяти картинок %.0f МБ." % [
-		" (разные картинки)" if _ins_stress_unique.button_pressed else " (одна картинка)", placed, n,
+		" (разные картинки)" if _ins_stress_unique.button_pressed and int(p["type"]) == 0 else " (одна картинка)", placed, n,
 		g_off.x, g_off.y, g_off.z, g_on.x, g_on.y, g_on.z, g_on.x - g_off.x, (g_on.x - g_off.x) / maxf(float(placed), 1.0),
 		c_off.x, c_on.x, int(d_off.x), int(d_on.x), vram0, vram1, mem]
 	print(text)
