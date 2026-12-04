@@ -237,7 +237,7 @@ func _end_of(l: Link) -> int:
 	return FRONT if links[FRONT] == l else REAR
 
 
-## Статус торца для вкладки «Сведения» в InfoPanel: нет / контакт / сцеплен / вечная и имя соседа
+## Статус торца для вкладки «Сведения» в InfoPanel: нет / контакт: имя / вечная: имя / имя соседа (сцеплен)
 func end_status(end: int) -> String:
 	var l: Link = links[end]
 	if l == null:
@@ -245,7 +245,7 @@ func end_status(end: int) -> String:
 	var other_name := str(l.other(self).entity.name)
 	if not l.coupled:
 		return "контакт: " + other_name
-	return ("вечная: " if l.permanent else "сцеплен: ") + other_name
+	return ("вечная: " if l.permanent else "") + other_name
 
 
 ## Строки для отладочного вывода (в InfoPanel не используется, там end_status)

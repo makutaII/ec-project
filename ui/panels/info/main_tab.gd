@@ -1,157 +1,207 @@
 class_name InfoMainTab extends InfoTab
 
 ###########################
-## Вкладка «Сведения»: паспорт объекта, для трака радиус, длина, уровень, подъем, уклон, стиль,
-## а также положение, поворот, «на траке» и сцепки (бывшая вкладка «Положение», U5a.1)
+## Вкладка «Сведения»: иконка и описание объекта (до двух строк), для трака длина, радиус, угол, уровень,
+## подъём, уклон, стиль, для вагона масса, тяга, макс. скорость и сцепки с кнопкой «В шаблон»
 ###########################
-## Узлы в info_panel.tscn (MainTab). Строки Level, Rise, Slope, Style и блок положения создаются кодом
-## (XX claude-terra 13.1.7). Кнопка «Записать состав» и её результат живут в подвале вкладки.
+## Страница строится кодом (в info_panel.tscn у MainTab только корень). Положение и поворот объекта идут
+## в подвал вкладки, если в заголовке панели стоит птичка «Позиция» (InfoPanel.show_pose), у всех объектов.
+## Метка «на траке» живёт в заголовке панели (InfoPanel), категория и тег здесь не показываются.
 ## Спидометр и тюнинг физики вагона убраны (DebugPanel, U14), скорость и центробежная сила из панели ушли совсем.
 
+## Длина и радиус трака в одну строку
+var _track_line: Control
+var _len_label: Label
+var _radius_label: Label
+var _icon: TextureRect
+## Таблица трака (угол, уровень, подъём, уклон, стиль) и таблица вагона (масса, тяга, макс. скорость)
+var _track_facts: GridContainer
+var _train_facts: GridContainer
+var _deg_label: Label
 var _lvl_label: Label
 var _rise_label: Label
 var _slope_label: Label
 var _style_label: Label
+var _mass_label: Label
+var _power_label: Label
+var _speed_label: Label
+var _desc: Label
 ## Размер, слои и уровни листа террейна (бывшая вкладка «Материал», U5a.3)
-var _terrain_box: Control
 var _terrain_label: Label
 
-var _chassis: C_Chassis
 var _coupler: C_Coupler
-var _pos_label: Label
-var _rot_label: Label
-var _on_track_label: Label
-## Строки «Сцепка спереди / сзади»: пары [подпись, значение] (индекс = торец)
+## Таблица «Сцепка 1 / Сцепка 2» с кнопкой «В шаблон» в ряду второй сцепки
+var _coupler_grid: GridContainer
+## Строки сцепок: пары [подпись, значение] (индекс = торец)
 var _coupler_rows: Array = []
 var _record_button: Button
 
 
 func _setup() -> void:
-	var grid := _n("TrackContainer") as GridContainer
-	_lvl_label = _add_track_row(grid, "Уровень: ")
-	_rise_label = _add_track_row(grid, "Подъём: ")
-	_slope_label = _add_track_row(grid, "Уклон: ")
-	_style_label = _add_track_row(grid, "Стиль: ")
-	_build_terrain_label()
-	_build_pose_block()
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 10)
+	margin.add_theme_constant_override("margin_right", 10)
+	margin.add_theme_constant_override("margin_top", 4)
+	control.add_child(margin)
+	var box := VBoxContainer.new()
+	margin.add_child(box)
+	_build_track_line(box)
+	_build_icon_row(box)
+	_build_couplers(box)
+	box.add_child(HSeparator.new())
+	_build_description(box)
+	_terrain_label = Label.new()
+	_terrain_label.visible = false
+	box.add_child(_terrain_label)
 
 
-func _setup_footer() -> void:
-	_record_button = Button.new()
-	_record_button.text = "Записать состав"
-	_record_button.tooltip_text = "Сохранить все сцепленные вагоны как кнопку «Составы» в каталоге"
-	_record_button.visible = false
-	_record_button.pressed.connect(_on_record_pressed)
-	footer_add_action(_record_button)
+func _caption(text: String) -> Label:
+	var l := Label.new()
+	l.text = text
+	return l
 
 
-func _add_track_row(grid: GridContainer, title: String) -> Label:
-	var t := Label.new()
-	t.text = title
-	grid.add_child(t)
+## Добавляет в таблицу пару подпись и значение, возвращает значение
+func _add_row(grid: GridContainer, title: String) -> Label:
+	grid.add_child(_caption(title))
 	var v := Label.new()
 	grid.add_child(v)
 	return v
 
 
-## Подпись листа террейна под описанием: скрыта у остальных объектов
-func _build_terrain_label() -> void:
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 10)
-	margin.add_theme_constant_override("margin_right", 10)
-	margin.visible = false
-	control.add_child(margin)
-	_terrain_label = Label.new()
-	margin.add_child(_terrain_label)
-	_terrain_box = margin
+## «Длина: ... Радиус: ...» в одну строку, только у трака
+func _build_track_line(box: Control) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	row.visible = false
+	box.add_child(row)
+	row.add_child(_caption("Длина:"))
+	_len_label = Label.new()
+	row.add_child(_len_label)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(18, 0)
+	row.add_child(gap)
+	row.add_child(_caption("Радиус:"))
+	_radius_label = Label.new()
+	row.add_child(_radius_label)
+	_track_line = row
 
 
-## Блок положения под описанием: позиция, поворот, «на траке», сцепки спереди и сзади
-func _build_pose_block() -> void:
-	control.add_child(HSeparator.new())
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 10)
-	margin.add_theme_constant_override("margin_right", 10)
-	control.add_child(margin)
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 12)
-	margin.add_child(grid)
-	_pos_label = _add_pose_row(grid, "Позиция:")[1]
-	_rot_label = _add_pose_row(grid, "Поворот:")[1]
-	_on_track_label = _add_pose_row(grid, "На траке:")[1]
-	for title in ["Сцепка спереди:", "Сцепка сзади:"]:
-		_coupler_rows.append(_add_pose_row(grid, title))
+## Иконка слева, справа таблица трака или вагона (видна одна из двух)
+func _build_icon_row(box: Control) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	box.add_child(row)
+	_icon = TextureRect.new()
+	_icon.custom_minimum_size = Vector2(50, 50)
+	_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	row.add_child(_icon)
+
+	_track_facts = GridContainer.new()
+	_track_facts.columns = 2
+	_track_facts.add_theme_constant_override("h_separation", 8)
+	row.add_child(_track_facts)
+	_deg_label = _add_row(_track_facts, "Угол:")
+	_lvl_label = _add_row(_track_facts, "Уровень:")
+	_rise_label = _add_row(_track_facts, "Подъём:")
+	_slope_label = _add_row(_track_facts, "Уклон:")
+	_style_label = _add_row(_track_facts, "Стиль:")
+
+	_train_facts = GridContainer.new()
+	_train_facts.columns = 2
+	_train_facts.add_theme_constant_override("h_separation", 8)
+	row.add_child(_train_facts)
+	_mass_label = _add_row(_train_facts, "Масса:")
+	_power_label = _add_row(_train_facts, "Тяга:")
+	_speed_label = _add_row(_train_facts, "Макс. скорость:")
 
 
-## Добавляет в сетку пару подпись и значение, возвращает [подпись, значение]
-func _add_pose_row(grid: GridContainer, title: String) -> Array:
-	var caption := Label.new()
-	caption.text = title
-	grid.add_child(caption)
-	var value := Label.new()
-	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_child(value)
-	return [caption, value]
+## Сцепка 1 и сцепка 2 (торцы 0 и 1). Кнопка «В шаблон» стоит в ряду сцепки 2 у правого края,
+## без сцепленных вагонов она неактивна
+func _build_couplers(box: Control) -> void:
+	_coupler_grid = GridContainer.new()
+	_coupler_grid.columns = 3
+	_coupler_grid.add_theme_constant_override("h_separation", 8)
+	_coupler_grid.visible = false
+	box.add_child(_coupler_grid)
+	for end in 2:
+		var caption := _caption("Сцепка %d:" % (end + 1))
+		var value := Label.new()
+		value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		value.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		_coupler_grid.add_child(caption)
+		_coupler_grid.add_child(value)
+		if end == 0:
+			_coupler_grid.add_child(Control.new())
+		else:
+			_record_button = Button.new()
+			_record_button.text = "В шаблон"
+			_record_button.theme_type_variation = &"ButtonSmall"
+			_record_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+			_record_button.tooltip_text = "Сохранить все сцепленные вагоны как кнопку «Составы» в каталоге"
+			_record_button.disabled = true
+			_record_button.pressed.connect(_on_record_pressed)
+			_coupler_grid.add_child(_record_button)
+		_coupler_rows.append([caption, value])
+
+
+## Описание не длиннее двух строк (лишнее обрезается многоточием, полный текст в подсказке)
+func _build_description(box: Control) -> void:
+	_desc = Label.new()
+	_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_desc.max_lines_visible = 2
+	_desc.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_desc.mouse_filter = Control.MOUSE_FILTER_PASS   # без этого нет подсказки
+	box.add_child(_desc)
 
 
 func components_changed() -> void:
 	if target == null:
 		return
-	_chassis = target.get_comp(C_Chassis) as C_Chassis
 	_coupler = target.get_comp(C_Coupler) as C_Coupler
 
 
 func _on_unbind() -> void:
-	_chassis = null
 	_coupler = null
+	footer_message(&"pos", "")
+	footer_message(&"rot", "")
 
 
-## Живые строки: положение и сцепки; для трака еще уровень (низ балласта в слоях над столом), подъем и уклон
-## выбранного трака, призрака или трака в драге
+## Живые строки: сцепки и положение в подвале; для трака еще уровень (низ балласта в слоях над столом), подъем
+## и уклон выбранного трака, призрака или трака в драге
 func refresh() -> void:
 	if target == null or not is_instance_valid(target) or not target.is_inside_tree():
 		return
 	_refresh_pose()
+	_refresh_couplers()
 	_refresh_track()
 	_refresh_terrain()
 
 
+## Положение и поворот в подвале: только когда в заголовке панели стоит птичка «Позиция» (у всех объектов)
 func _refresh_pose() -> void:
-	var pos := target.global_position
-	var rot := target.rotation_degrees
-	_pos_label.text = "(%.2f, %.2f, %.2f)" % [pos.x, pos.y, pos.z]
-	_rot_label.text = "(%.2f, %.2f, %.2f)" % [rot.x, rot.y, rot.z]
-	_set_on_track()
-	_set_couplers()
-
-
-## «На траке»: да (зеленым) или нет (цвет по умолчанию). У объектов без шасси прочерк
-func _set_on_track() -> void:
-	if _chassis == null:
-		_on_track_label.text = "-"
-		_set_lamp(_on_track_label, false)
-	elif _chassis.is_on_rails:
-		_on_track_label.text = "Да"
-		_set_lamp(_on_track_label, true)
+	if panel.show_pose:
+		var pos := target.global_position
+		var rot := target.rotation_degrees
+		footer_message(&"pos", "Позиция: (%.2f, %.2f, %.2f)" % [pos.x, pos.y, pos.z])
+		footer_message(&"rot", "Поворот: (%.2f, %.2f, %.2f)" % [rot.x, rot.y, rot.z])
 	else:
-		_on_track_label.text = "Нет"
-		_set_lamp(_on_track_label, false)
+		footer_message(&"pos", "")
+		footer_message(&"rot", "")
 
 
-## Статус сцепки: у объектов без C_Coupler строки скрыты, вечная сцепка выделена цветом.
-## Кнопка «Записать состав» в подвале видна, когда сцеплено два вагона и больше
-func _set_couplers() -> void:
-	var chain_len := _coupler.get_consist().size() if _coupler else 0
-	_record_button.visible = chain_len >= 2
-	refresh_footer()
+## Статус сцепок: у объектов без C_Coupler таблица скрыта, вечная сцепка выделена цветом.
+## Кнопка «В шаблон» активна, когда сцеплено два вагона и больше
+func _refresh_couplers() -> void:
+	_coupler_grid.visible = _coupler != null
+	if _coupler == null:
+		return
+	_record_button.disabled = _coupler.get_consist().size() < 2
 	for end in _coupler_rows.size():
-		var caption := _coupler_rows[end][0] as Label
 		var value := _coupler_rows[end][1] as Label
-		caption.visible = _coupler != null
-		value.visible = _coupler != null
-		if _coupler == null:
-			continue
 		value.text = _coupler.end_status(end)
 		_set_lamp(value, _coupler.is_permanent(end))
 
@@ -175,7 +225,7 @@ func _on_record_pressed() -> void:
 
 func _refresh_terrain() -> void:
 	var text := InfoTerrainTab.info_text(target)
-	_terrain_box.visible = text != ""
+	_terrain_label.visible = text != ""
 	_terrain_label.text = text
 
 
@@ -204,9 +254,9 @@ func _refresh_track() -> void:
 		rise = flex.dy
 		slope_pct = flex.grade * 100.0
 		slope_deg = rad_to_deg(atan(flex.grade))
-		_n("LengthLabel").text = "%.1f u/sm" % flex.length
-		_n("RadiusLabel").text = "inf" if is_inf(flex.radius) else "%d u/sm" % roundi(flex.radius)
-		_n("DegLabel").text = "-"
+		_len_label.text = "%.1f u/sm" % flex.length
+		_radius_label.text = "inf" if is_inf(flex.radius) else "%d u/sm" % roundi(flex.radius)
+		_deg_label.text = "-"
 	else:
 		var L := path.get_length()   # у жесткого трака длина вдоль уклона
 		if absf(rise) > 0.0001 and L > absf(rise):
@@ -233,41 +283,42 @@ func _style_text() -> String:
 func _on_bind() -> void:
 	components_changed()
 	var identity = target.get_comp(C_Identity)
+	_track_line.hide()
+	_track_facts.hide()
+	_train_facts.hide()
 	if identity:
-		_n("CategoryLabel").text = identity.get_category()
-		_n("TagLabel").text =  identity.get_tag()
-		_n("HeaderLabel").text = '  ' + identity.get_name_e() 
+		_n("HeaderLabel").text = '  ' + identity.get_name_e()
 		_n("HeaderRLabel").text = ('node : ' + target.name) if Global.debug_mode else ""   # имя узла только в отладке
-		_n("DescriptionLabel").text = identity.get_description()
-		_n("IconRect").texture = identity.get_icon()
-		
-		match  identity.get_category():
+		_desc.text = identity.get_description()
+		_desc.tooltip_text = _desc.text
+		_icon.texture = identity.get_icon()
+
+		match identity.get_category():
 			&'track', &'coaster_track', &'road':   # XX claude-coaster C3: те же поля формы; road: XX claude-car CS1
 				var _path = target.get_comp(C_Path)
-				_n("TrackContainer").show()
-				_n("TrainContainer").hide()
+				_track_line.show()
+				_track_facts.show()
 				if _path:
-					_n("RadiusLabel").text = str(_path.radius) + ' u/sm'
-					_n("DegLabel").text = str(_path.deg) + '°'
-					_n("LengthLabel").text = str(_path.get_length()) + ' u/sm'
+					_radius_label.text = str(_path.radius) + ' u/sm'
+					_deg_label.text = str(_path.deg) + '°'
+					_len_label.text = str(_path.get_length()) + ' u/sm'
 				_style_label.text = _style_text()
 			&'train', &'coaster_car':   # XX claude-coaster C3: те же поля вагона
-				_n("TrackContainer").hide()
-				_n("TrainContainer").show()
+				_train_facts.show()
 				# Типизированное чтение. Раньше брались поля 'power' и 'maxspeed', которых в WagonConfig нет (всегда дефолт 0.0 и 700.0)
 				var wc := identity.object_config as WagonConfig
 				if wc:
 					var is_loco := target.has_comp(C_Engine)
-					_n("MassLabel").text = str(wc.mass)
-					_n("PowerLabel").text = str(wc.max_tractive_force) if is_loco else "-"
-					_n("MaxSpeedLabel").text = str(wc.max_theoretical_speed) if is_loco else "-"
+					_mass_label.text = str(wc.mass)
+					_power_label.text = str(wc.max_tractive_force) if is_loco else "-"
+					_speed_label.text = str(wc.max_theoretical_speed) if is_loco else "-"
 			_:   # terrain, table, building, dc_controller и прочее: числа трака и вагона не показываем
-				_n("TrackContainer").hide()
-				_n("TrainContainer").hide()
+				pass
 	else:
 		# Если это какой-то системный объект без паспорта
 		_n("HeaderLabel").text = "Системный объект"
 		_n("HeaderRLabel").text = ""
-		_n("TrackContainer").hide()
-		_n("TrainContainer").hide()
+		_desc.text = ""
+		_desc.tooltip_text = ""
+		_icon.texture = null
 	refresh()

@@ -1,7 +1,7 @@
 class_name InfoPowerTab extends InfoTab
 
 ###########################
-## Вкладка «Питание»: контур и напряжение трака, клипса питания, контур и напряжение локомотива
+## Вкладка «Сеть» (бывшая «Питание»): контур и напряжение трака, клипса питания, контур, напряжение и потребление локомотива
 ###########################
 ## Видна только у объектов с питанием: у трака с C_PowerTrack и у локомотива с C_Engine (U5a.2).
 ## Узлы в info_panel.tscn (PowerTab). Трак обновляется по сигналам PGM (update_tab, on_power_track_updated),
@@ -15,6 +15,8 @@ class_name InfoPowerTab extends InfoTab
 const STATE_SLOTS := 6
 
 var _extra: VBoxContainer
+## Ток локомотива, А (строка «Потребление» под напряжением)
+var _train_current_label: Label
 var _sensor_box: CheckBox
 var _rev_box: CheckBox
 var _reset_btn: Button
@@ -29,6 +31,7 @@ func _setup() -> void:
 	_n("PowerClipButton").pressed.connect(_on_power_clip_button_pressed)
 	_n("ClipContourIDButton").item_selected.connect(_on_contour_id_item_selected)
 	_build_extras()
+	_build_train_current_row()
 	PGM.sensor_triggered.connect(func(_s: C_OccupancySensor, _o: bool) -> void: update_tab())
 
 
@@ -56,6 +59,19 @@ func _setup_footer() -> void:
 	_reset_btn.visible = false
 	_reset_btn.pressed.connect(_on_reset_pressed)
 	footer_add_action(_reset_btn)
+
+
+## Строка «Потребление» в таблице локомотива, под контуром и напряжением (в info_panel.tscn не правится)
+func _build_train_current_row() -> void:
+	var grid := _n("TrainVoltageLabel").get_parent() as GridContainer
+	if grid == null:
+		return
+	var caption := Label.new()
+	caption.text = "Потребление: "
+	grid.add_child(caption)
+	_train_current_label = Label.new()
+	_train_current_label.custom_minimum_size = Vector2(50, 0)
+	grid.add_child(_train_current_label)
 
 
 ## Блок D1 под таблицей трака (в info_panel.tscn не правится)
@@ -121,7 +137,7 @@ func _update_track(power_comp: C_PowerTrack) -> void:
 	_set_lamp(_n("TrackVoltageLabel") as Label, PGM.get_power(_net_id))
 
 
-## Локомотив: контур и напряжение его источника питания
+## Локомотив: контур, напряжение его источника питания и ток, который он берёт сейчас
 func refresh() -> void:
 	if not target: return
 	var engine := target.get_comp(C_Engine) as C_Engine
@@ -130,6 +146,7 @@ func refresh() -> void:
 	_n("EngineContourLabel").text = str(engine.power.net_id)
 	_n("TrainVoltageLabel").text = str(engine.power.voltage)
 	_set_lamp(_n("TrainVoltageLabel") as Label, PGM.get_power(engine.power.net_id))
+	_train_current_label.text = "%.2f А" % engine.get_load_current()
 
 
 ## Цвет напряжения из темы: плюс (LampOn), минус (LampBad), ноль (обычный)

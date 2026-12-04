@@ -31,6 +31,12 @@ var _tab_by_category: Dictionary = {}
 var _auto_switch := false
 var _power: InfoPowerTab
 var _main: InfoMainTab
+## Птичка «Позиция» в заголовке: «Сведения» показывают положение и поворот объекта в подвале (у всех объектов)
+var show_pose := false
+var _pose_check: CheckBox
+## Метка «на траке» по центру заголовка у объектов с шасси: зелёная на траке, жёлтая нет
+var _lamp: Panel
+var _lamp_style: StyleBoxFlat
 var _acc := 0.0
 
 
@@ -41,6 +47,7 @@ func _ready() -> void:
 	min_panel_size = Vector2(320, 220)
 	default_panel_size = Vector2(360, 440)
 	var vbox := $VBoxContainer
+	_build_header_widgets()
 	var grip_row := HBoxContainer.new()
 	vbox.add_child(grip_row)
 	setup_floating(&"info_panel", $VBoxContainer/HeaderHBoxContainer/PanelContainer, tab_container,
@@ -72,6 +79,49 @@ func _ready() -> void:
 	PGM.output_event.connect(func(_l: int, _k: String, _r: String) -> void: _power.update_tab())
 
 
+## Птичка «Позиция» (до кнопки сворачивания) и метка «на траке» по центру заголовка
+func _build_header_widgets() -> void:
+	_lamp_style = StyleBoxFlat.new()
+	_lamp_style.set_corner_radius_all(6)
+	_lamp = Panel.new()
+	_lamp.custom_minimum_size = Vector2(12, 12)
+	_lamp.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_lamp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_lamp.mouse_filter = Control.MOUSE_FILTER_PASS   # подсказка есть, заголовок по-прежнему тянется
+	_lamp.add_theme_stylebox_override("panel", _lamp_style)
+	_lamp.visible = false
+	$VBoxContainer/HeaderHBoxContainer/PanelContainer.add_child(_lamp)
+
+	_pose_check = CheckBox.new()
+	_pose_check.text = "Позиция"
+	_pose_check.focus_mode = Control.FOCUS_NONE
+	_pose_check.add_theme_font_size_override("font_size", 14)
+	_pose_check.tooltip_text = "Показать позицию и поворот объекта в подвале «Сведений»"
+	show_pose = bool(Settings.get_value(SECTION, "info_panel_show_pose", false))
+	_pose_check.set_pressed_no_signal(show_pose)
+	_pose_check.toggled.connect(_on_pose_toggled)
+	$VBoxContainer/HeaderHBoxContainer.add_child(_pose_check)
+
+
+func _on_pose_toggled(on: bool) -> void:
+	show_pose = on
+	Settings.set_value(SECTION, "info_panel_show_pose", on)
+	_main.refresh()
+
+
+## Метка «на траке»: видна у объектов с шасси (вагоны), цвета из темы (LampOn, LampWarn)
+func _update_header_lamp() -> void:
+	var chassis: C_Chassis = null
+	if is_instance_valid(current_target):
+		chassis = current_target.get_comp(C_Chassis) as C_Chassis
+	_lamp.visible = chassis != null
+	if chassis == null:
+		return
+	var on := chassis.is_on_rails
+	_lamp_style.bg_color = _lamp.get_theme_color("font_color", &"LampOn" if on else &"LampWarn")
+	_lamp.tooltip_text = "На траке" if on else "Не на траке"
+
+
 func _add_tab(tab: InfoTab, scene_control: Control = null) -> void:
 	tab.setup(self, scene_control)
 	_tabs.append(tab)
@@ -84,6 +134,7 @@ func _process(delta: float) -> void:
 	if _acc < 1.0 / REFRESH_HZ:
 		return
 	_acc = 0.0
+	_update_header_lamp()
 	var active := tab_container.get_current_tab_control()
 	for tab in _tabs:
 		if tab.control == active:
@@ -106,6 +157,7 @@ func set_target(entity: Entity) -> void:
 		tab.unbind()
 
 	current_target = entity
+	_update_header_lamp()
 
 	# 2. Если кликнули в пустоту - прячем панель (H2d: кроме случая, когда активный инструмент показывает свои настройки)
 	if not current_target:

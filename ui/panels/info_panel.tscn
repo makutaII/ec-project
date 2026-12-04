@@ -1,7 +1,6 @@
 [gd_scene format=3 uid="uid://boj0kanwn0n0e"]
 
 [ext_resource type="Script" uid="uid://6pc4psbi37jk" path="res://ui/panels/info_panel.gd" id="1_lrlkj"]
-[ext_resource type="Texture2D" uid="uid://b2km7i1n673d6" path="res://ui/icons/cancel.svg" id="2_4lulw"]
 
 [node name="InfoPanel" type="PanelContainer" unique_id=1788166654]
 anchors_preset = 5
@@ -45,7 +44,7 @@ layout_mode = 2
 size_flags_vertical = 3
 clip_tabs = false
 tab_0/title = "Сведения"
-tab_1/title = "Питание"
+tab_1/title = "Сеть"
 tab_2/title = "Вид"
 
 [node name="MainTab" type="VBoxContainer" parent="VBoxContainer/TabContainer" unique_id=1696650871]
@@ -54,142 +53,11 @@ size_flags_vertical = 17
 metadata/_tab_index = 0
 metadata/_tab_name = "Сведения"
 
-[node name="HBoxContainer" type="HBoxContainer" parent="VBoxContainer/TabContainer/MainTab" unique_id=499516534]
-layout_mode = 2
-
-[node name="Control5" type="Control" parent="VBoxContainer/TabContainer/MainTab/HBoxContainer" unique_id=315935234]
-custom_minimum_size = Vector2(10, 0)
-layout_mode = 2
-size_flags_stretch_ratio = 0.5
-
-[node name="IconRect" type="TextureRect" parent="VBoxContainer/TabContainer/MainTab/HBoxContainer" unique_id=1861326076]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(50, 50)
-custom_maximum_size = Vector2(50, 50)
-layout_mode = 2
-size_flags_vertical = 4
-texture = ExtResource("2_4lulw")
-expand_mode = 2
-stretch_mode = 5
-
-[node name="Control4" type="Control" parent="VBoxContainer/TabContainer/MainTab/HBoxContainer" unique_id=1380825232]
-custom_minimum_size = Vector2(10, 0)
-layout_mode = 2
-size_flags_stretch_ratio = 0.5
-
-[node name="TrackContainer" type="GridContainer" parent="VBoxContainer/TabContainer/MainTab/HBoxContainer" unique_id=1982110215]
-unique_name_in_owner = true
-layout_mode = 2
-columns = 2
-
-[node name="Label" type="Label" parent="VBoxContainer/TabContainer/MainTab/HBoxContainer/TrackContainer" unique_id=1881058662]
-layout_mode = 2
-text = "Радиус: "
-
-[node name="RadiusLabel" type="Label" parent="VBoxContainer/TabContainer/MainTab/HBoxContainer/TrackContainer" unique_id=1695608652]
-unique_name_in_owner = true
-layout_mode = 2
-text = "123"
-
-[node name="Label2" type="Label" parent="VBoxContainer/TabContainer/MainTab/HBoxContainer/TrackContainer" unique_id=1777799898]
-layout_mode = 2
-text = "Угол: "
-
-[node name="DegLabel" type="Label" parent="VBoxContainer/TabContainer/MainTab/HBoxContainer/TrackContainer" unique_id=1499112486]
-unique_name_in_owner = true
-layout_mode = 2
-text = "90"
-
-[node name="Label3" type="Label" parent="VBoxContainer/TabContainer/MainTab/HBoxContainer/TrackContainer" unique_id=684506109]
-layout_mode = 2
-text = "Длина: "
-
-[node name="LengthLabel" type="Label" parent="VBoxContainer/TabContainer/MainTab/HBoxContainer/TrackContainer" unique_id=33119825]
-unique_name_in_owner = true
-layout_mode = 2
-text = "15"
-
-[node name="TrainContainer" type="GridContainer" parent="VBoxContainer/TabContainer/MainTab/HBoxContainer" unique_id=1945499347]
-unique_name_in_owner = true
-layout_mode = 2
-columns = 2
-
-[node name="Label" type="Label" parent="VBoxContainer/TabContainer/MainTab/HBoxContainer/TrainContainer" unique_id=566998660]
-layout_mode = 2
-text = "Масса: "
-
-[node name="MassLabel" type="Label" parent="VBoxContainer/TabContainer/MainTab/HBoxContainer/TrainContainer" unique_id=1275727660]
-unique_name_in_owner = true
-layout_mode = 2
-text = "123"
-
-[node name="Label2" type="Label" parent="VBoxContainer/TabContainer/MainTab/HBoxContainer/TrainContainer" unique_id=1960186195]
-layout_mode = 2
-text = "Тяга: "
-
-[node name="PowerLabel" type="Label" parent="VBoxContainer/TabContainer/MainTab/HBoxContainer/TrainContainer" unique_id=453218316]
-unique_name_in_owner = true
-layout_mode = 2
-text = "90"
-
-[node name="Label3" type="Label" parent="VBoxContainer/TabContainer/MainTab/HBoxContainer/TrainContainer" unique_id=1038958361]
-layout_mode = 2
-text = "Макс. скорость: "
-
-[node name="MaxSpeedLabel" type="Label" parent="VBoxContainer/TabContainer/MainTab/HBoxContainer/TrainContainer" unique_id=503509309]
-unique_name_in_owner = true
-layout_mode = 2
-text = "15"
-
-[node name="VBoxContainer" type="VBoxContainer" parent="VBoxContainer/TabContainer/MainTab/HBoxContainer" unique_id=770811788]
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="HSeparator" type="HSeparator" parent="VBoxContainer/TabContainer/MainTab" unique_id=985813642]
-custom_minimum_size = Vector2(200, 0)
-layout_mode = 2
-size_flags_horizontal = 4
-
-[node name="DescriptionLabel" type="RichTextLabel" parent="VBoxContainer/TabContainer/MainTab" unique_id=223979196]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 80)
-layout_mode = 2
-text = "Описание объекта"
-
-[node name="HSeparator2" type="HSeparator" parent="VBoxContainer/TabContainer/MainTab" unique_id=1036426703]
-layout_mode = 2
-size_flags_vertical = 10
-
-[node name="HBoxContainer2" type="HBoxContainer" parent="VBoxContainer/TabContainer/MainTab" unique_id=883306857]
-layout_mode = 2
-size_flags_horizontal = 0
-size_flags_vertical = 10
-
-[node name="Control4" type="Control" parent="VBoxContainer/TabContainer/MainTab/HBoxContainer2" unique_id=1534490259]
-custom_minimum_size = Vector2(10, 0)
-layout_mode = 2
-size_flags_stretch_ratio = 0.5
-
-[node name="CategoryLabel" type="Label" parent="VBoxContainer/TabContainer/MainTab/HBoxContainer2" unique_id=1340037398]
-unique_name_in_owner = true
-layout_mode = 2
-text = "track"
-
-[node name="Control3" type="Control" parent="VBoxContainer/TabContainer/MainTab/HBoxContainer2" unique_id=1882230792]
-custom_minimum_size = Vector2(10, 0)
-layout_mode = 2
-size_flags_stretch_ratio = 0.5
-
-[node name="TagLabel" type="Label" parent="VBoxContainer/TabContainer/MainTab/HBoxContainer2" unique_id=226070472]
-unique_name_in_owner = true
-layout_mode = 2
-text = "straight"
-
 [node name="PowerTab" type="VBoxContainer" parent="VBoxContainer/TabContainer" unique_id=834265400]
 visible = false
 layout_mode = 2
 metadata/_tab_index = 1
-metadata/_tab_name = "Питание"
+metadata/_tab_name = "Сеть"
 
 [node name="PowerTrackTab" type="VBoxContainer" parent="VBoxContainer/TabContainer/PowerTab" unique_id=1614374328]
 unique_name_in_owner = true

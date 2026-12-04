@@ -105,6 +105,11 @@ func _physics_process(_delta: float) -> void:
 			'target_speed': target_speed, 'motor_k': motor_k})
 
 
+## Ток, который мотор берёт из сети сейчас, А (0 без цепи и без напряжения). Для вкладки «Сеть»
+func get_load_current() -> float:
+	return _port.current(false)
+
+
 ## Строки подсказки при наведении и вкладки «Подсказки» (контракт HoverLines, U5a.5)
 func get_hover_lines() -> Array:
 	return [HoverLines.line("Контур: %s, напряжение: %s" % [power.net_id, power.voltage])]
