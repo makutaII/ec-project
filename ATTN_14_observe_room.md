@@ -3,7 +3,7 @@
 Продолжение [TDD.md](ATTN_TDD.md), по структуре как [ATTN_12](docs/ATTN_12_switches.md).
 Геймплейная часть: [GDD.md](ATTN_GDD.md) §7 Observe, §12 Visual Direction.
 
-Связанные разделы: [ATTN_25](ATTN_25_rooms.md) (комнаты: карточка и сцена, активная комната, Room Studio, пайплайн Blender; **записи автора там имеют приоритет над этим разделом**), [ATTN_23](docs/ATTN_23_layout_table.md) (подмакетник: стол, опоры, задник, подстольный слой, модули), [ATTN_16](ATTN_16_mechanisms.md) (механизмы и свет вагонов), [ATTN_17](ATTN_17_ui.md) (панели и карточки), [ATTN_19](ATTN_19_game_flow.md) (цикл игры).
+Связанные разделы: [ATTN_25](ATTN_25_rooms.md) (комнаты: карточка и сцена, активная комната, Room Studio, пайплайн Blender; **записи автора там имеют приоритет над этим разделом**), [ATTN_23](docs/ATTN_23_layout_table.md) (подмакетник: стол, опоры, задник, подстольный слой, модули), [ATTN_16](docs/ATTN_16_mechanisms.md) (механизмы и свет вагонов), [ATTN_17](ATTN_17_ui.md) (панели и карточки), [ATTN_19](ATTN_19_game_flow.md) (цикл игры).
 
 ## Оглавление
 
@@ -421,7 +421,7 @@ Tilt-shift: fullscreen-шейдер на `CanvasLayer` (layer = −2, конту
 ### Интерактив и атмосфера (этап S10, фаза D «Жизнь»)
 
 - [ ] Шторы, дверь и жалюзи как механизмы комнаты: `MechanismConfig` и анимация `mech_<id>` из Blender, исполняет `RoomMechanism` ([ATTN_25](ATTN_25_rooms.md) §25.6). Жалюзи и шторы со `scope = observe` получают карточки в Observe → Light, остальное двигается только в Room Studio.
-- [ ] Ночная лампа и свет в окнах зданий: подписка на `time_of_day_changed`. Фары локо: `LightConfig` в `C_Mechanisms`, см. [ATTN_16_mechanisms.md](ATTN_16_mechanisms.md).
+- [ ] Ночная лампа и свет в окнах зданий: подписка на `time_of_day_changed`. Фары локо: `LightConfig` в `C_Mechanisms`, см. [ATTN_16_mechanisms.md](docs/ATTN_16_mechanisms.md).
 - [ ] Частицы: пылинки в луче окна (`GPUParticles3D`, выключено на Low).
 - [ ] Оценить `Trail3D` (дым, свет фар) и анимируемые decals (капли на стекле) после появления эффекта миниатюры.
 - [ ] Звук комнаты: тиканье часов, далёкие звуки дома, переходы день/ночь (GDD §13 «окружение»).

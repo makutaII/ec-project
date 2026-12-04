@@ -2,7 +2,7 @@
 
 > Заглушка с планом (префикс `0_`): модель DCC в игре описана, код не начат. Раздел в TDD: §21. Когда документ наполнится, файл переименовывается без `0_`, а ссылки в TDD и ATTN_10 обновляются.
 
-Связанные разделы: [ATTN_10_dc_power_system.md](docs/ATTN_10_dc_power_system.md) (DCS: цепи, источники, проводка, правила; DCC строится на нём), [ATTN_12_switches.md](docs/ATTN_12_switches.md) (`Frog.LIVE_SWITCHED`), [ATTN_16_mechanisms.md](ATTN_16_mechanisms.md) (свет, звук, функции F0), [ATTN_17_ui.md](ATTN_17_ui.md) (управление и подсказки).
+Связанные разделы: [ATTN_10_dc_power_system.md](docs/ATTN_10_dc_power_system.md) (DCS: цепи, источники, проводка, правила; DCC строится на нём), [ATTN_12_switches.md](docs/ATTN_12_switches.md) (`Frog.LIVE_SWITCHED`), [ATTN_16_mechanisms.md](docs/ATTN_16_mechanisms.md) (свет, звук, функции F0), [ATTN_17_ui.md](ATTN_17_ui.md) (управление и подсказки).
 
 Протокол (адреса, CV, функции, RailCom, программный трек) ещё в разработке; этот файл фиксирует, что DCS уже отдаёт для DCC, как в игре происходит переход DC → DCC и план первого этапа «Основа DCC» (бывший этап D8 плана DCS).
 

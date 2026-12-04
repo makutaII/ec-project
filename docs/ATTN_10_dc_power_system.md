@@ -1,7 +1,7 @@
 # ATTN 10. DCS — DC [power] System **[решено]**
 
 Продолжение [ATTN_TDD.md](../ATTN_TDD.md), раздел 10 (DC Power System).
-Связанные разделы: [ATTN_12_switches.md](ATTN_12_switches.md) (стрелки, кросс, E0–E3), [ATTN_16_mechanisms.md](../ATTN_16_mechanisms.md) (механизмы и свет, §16.11), [ATTN_17_ui.md](../ATTN_17_ui.md) (панели, подсказки), [ATTN_19_game_flow.md](../ATTN_19_game_flow.md) (`sandbox_setup`), [ATTN_22_library.md](../ATTN_22_library.md) (правила режимов), [0_ATTN_21_dcc.md](../0_ATTN_21_dcc.md) (цифровое управление DCC и переход DC → DCC), [ATTN_GDD.md](../ATTN_GDD.md) (§4 цикл, §7 Operate, §9 Progression).
+Связанные разделы: [ATTN_12_switches.md](ATTN_12_switches.md) (стрелки, кросс, E0–E3), [ATTN_16_mechanisms.md](ATTN_16_mechanisms.md) (механизмы и свет, §16.11), [ATTN_17_ui.md](../ATTN_17_ui.md) (панели, подсказки), [ATTN_19_game_flow.md](../ATTN_19_game_flow.md) (`sandbox_setup`), [ATTN_22_library.md](../ATTN_22_library.md) (правила режимов), [0_ATTN_21_dcc.md](../0_ATTN_21_dcc.md) (цифровое управление DCC и переход DC → DCC), [ATTN_GDD.md](../ATTN_GDD.md) (§4 цикл, §7 Operate, §9 Progression).
 
 Замечания разработчика в тексте помечены **[=атн=]** и выполняются сразу после чего помечаются **[<mark>сделано</mark>]**.
 
@@ -380,7 +380,7 @@
 - [ATTN_TDD.md](../ATTN_TDD.md) §10, §11, §21, Roadmap п. 6, 7, 8, 15
 - [ATTN_GDD.md](../ATTN_GDD.md) §4, §7, §9, §13
 - [ATTN_12_switches.md](ATTN_12_switches.md) E0–E3, REMOTE-стрелка
-- [ATTN_16_mechanisms.md](../ATTN_16_mechanisms.md) §16.11, C3–C8
+- [ATTN_16_mechanisms.md](ATTN_16_mechanisms.md) §16.11, C3–C8
 - [ATTN_17_ui.md](../ATTN_17_ui.md) §17.12, §17.2
 - [ATTN_19_game_flow.md](../ATTN_19_game_flow.md) `sandbox_setup`
 - [ATTN_22_library.md](../ATTN_22_library.md) правила режимов

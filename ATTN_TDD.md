@@ -447,7 +447,7 @@ Observe это созерцательная награда за Build/Operate: �
 
 
 # 16. Механизмы и свет
-Подробное содержание: [ATTN_16_mechanisms.md](ATTN_16_mechanisms.md).
+Подробное содержание: [ATTN_16_mechanisms.md](docs/ATTN_16_mechanisms.md).
 
 =атн=  после  названия в каждом разделе, у которого есть свой документ, вставить ссылку на него **[<mark>сделано</mark>]** (§10, 12, 13, 14, 15, 16, 17, 21, 22)
 
@@ -609,7 +609,7 @@ Observe это созерцательная награда за Build/Operate: �
 - [ATTN_13_TerrainTools.md](ATTN_13_TerrainTools.md) — Конструктор рельефа (Terrain Tools)
 - [ATTN_14_observe_room.md](ATTN_14_observe_room.md) — Observe: атмосфера, свет и комната
 - [ATTN_15_track_styles.md](docs/ATTN_15_track_styles.md) — Track Styles:  Стили траков 
-- [ATTN_16_mechanisms.md](ATTN_16_mechanisms.md) - Механизмы и свет
+- [ATTN_16_mechanisms.md](docs/ATTN_16_mechanisms.md) - Механизмы и свет
 - [ATTN_17_ui.md](ATTN_17_ui.md) — UI и контроллеры интерфейса: архитектура, раскладка, панели, хоткеи, тема, каталог траков, не начатые этапы.
 - [ATTN_18_icon_studio.md](docs/ATTN_18_icon_studio.md) — Icon Studio: сцена-инструмент для генерации иконок и скриншотов объектов (реализовано).
 - [ATTN_19_game_flow.md](ATTN_19_game_flow.md) — Цикл игры и экраны: меню, пауза, роутер сцен, быстрый запуск (набросок).

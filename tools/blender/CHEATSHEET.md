@@ -1,6 +1,6 @@
 # Шпаргалка: модель из Blender в игру
 
-Правила и обоснования: `0_ATTN_24_model_pipeline.md`. Помощник: `tools/blender/ec_model_tools.py` (вкладка **EC** в боковой панели 3D-окна, клавиша **N**).
+Правила и обоснования: `ATTN_24_model_pipeline.md`. Помощник: `tools/blender/ec_model_tools.py` (вкладка **EC** в боковой панели 3D-окна, клавиша **N**).
 
 ## Один раз
 1. Scripting, Open, `tools/blender/ec_model_tools.py`, Run Script (или Edit, Preferences, Add-ons, Install from Disk). Вкладка EC появилась справа.
