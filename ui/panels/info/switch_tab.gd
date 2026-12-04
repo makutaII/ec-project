@@ -4,7 +4,7 @@ class_name InfoSwitchTab extends InfoTab
 ## Блок «Стрелка» во вкладке «Настройки» (отладка, XX claude-switch, U5a.4)
 ###########################
 ## Встроен в InfoSettingsTab (embed), создается кодом. Меняет СОСТОЯНИЕ C_Switch в игре, паспорт (SwitchConfig) не трогает.
-## Отказ перекладки идет в подвал вкладки.
+## Кнопка «Переложить» переехала в подвал InfoPanel (throw_switch).
 
 const SWITCH_REASONS := {
 	&"moving": "идет перекладка",
@@ -34,11 +34,6 @@ func _setup() -> void:
 
 	_sw_status = Label.new()
 	box.add_child(_sw_status)
-
-	var throw_btn := Button.new()
-	throw_btn.text = "Переложить (в обход рычага)"
-	throw_btn.pressed.connect(_on_switch_throw_pressed)
-	box.add_child(throw_btn)
 
 	var l1 := Label.new()
 	l1.text = "Управление"
@@ -110,14 +105,15 @@ func _update_switch_tab() -> void:
 	_sw_syncing = false
 
 
-func _on_switch_throw_pressed() -> void:
-	var sw := _get_switch()
-	if sw == null:
-		return
+## «Переложить (в обход рычага)»: кнопка в подвале InfoPanel (там же и показ отказа). Пустая строка: переложено
+static func throw_switch(entity: Entity) -> String:
+	if _switch_of(entity) == null:
+		return "это не стрелка"
 	var d := {"route": -1, "source": &"force"}
-	target.send_event("on_switch_request", d)
-	footer_message(&"switch", "" if d.get("ok", false) else "Отказ: %s" % SWITCH_REASONS.get(d.get("reason", &""), String(d.get("reason", &""))), &"bad")
-	_update_switch_tab()
+	entity.send_event("on_switch_request", d)
+	if d.get("ok", false):
+		return ""
+	return "Отказ: %s" % SWITCH_REASONS.get(d.get("reason", &""), String(d.get("reason", &"")))
 
 
 func _on_switch_control_selected(index: int) -> void:

@@ -206,9 +206,7 @@ func handle_input(event: InputEvent):
 
 	# XX claude-terra 13.14 H5b: N - зафиксировать автоложе выбранного трака в поле; Ctrl+Z отменяет фиксацию, пока она последняя правка поля
 	if selected_entity and Actions.pressed(event, &"bed_fix") and selected_entity.has_comp(C_Path):
-		var fix := TGM.field_bake_bed(selected_entity)
-		var n: int = fix["nodes"]
-		Embankment._say(selected_entity, controller, "Насыпь зафиксирована, узлов поля: %d (Ctrl+Z отменит)" % n if n > 0 else str(fix["why"]), n > 0)
+		Embankment.bake_bed(selected_entity, controller)
 		return
 	if Global.current_mode != &'sections' and Actions.pressed(event, &"tool_undo") and TGM.field_bake_undo():
 		if selected_entity:

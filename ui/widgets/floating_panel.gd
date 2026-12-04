@@ -65,6 +65,7 @@ func setup_floating(id: StringName, handle: Control, body: Control, button_host:
 	_collapse_btn.theme_type_variation = &"ButtonSmall"
 	_collapse_btn.custom_minimum_size = Vector2(28, 22)
 	_collapse_btn.focus_mode = Control.FOCUS_NONE
+	_collapse_btn.flat = true   # прозрачная, как остальные кнопки заголовка
 	_collapse_btn.tooltip_text = "Свернуть или развернуть"
 	_collapse_btn.pressed.connect(toggle_collapsed)
 	button_host.add_child(_collapse_btn)

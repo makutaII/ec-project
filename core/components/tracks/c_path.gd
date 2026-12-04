@@ -594,7 +594,6 @@ func get_info_sections() -> Array[InfoSection]:
 				Callable(self, "_get_bed_mode"), Callable(self, "_set_bed_mode_row")),
 		InfoSection.slider("Откос борта полосы, ю на 1 ю высоты", BED_STEEP_MIN, BED_STEEP_MAX, 0.01,
 				Callable(self, "_get_bed_steep"), Callable(self, "_set_bed_steep_row")),
-		InfoSection.note("Флаг U (тоннельный трак) отключает ложе в любом режиме"),
 	])]
 
 

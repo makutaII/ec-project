@@ -3,7 +3,8 @@ class_name InfoVisualTab extends InfoTab
 # U13 (ATTN_17 D13): новый файл
 ## Вкладка «Вид»: рисует секции компонентов цели (InfoSection из get_info_sections()).
 ## Показывается, если хоть один компонент цели описал секцию или есть блок (U5a.3). Секции: стиль трака
-## (C_StyleVisual) и камера вагона (C_CameraTarget). Строки с живыми значениями обновляются в refresh().
+## ложа трака (C_Path), портала тоннеля. Стиль трака живёт во «Сведениях», камера вагона в заголовке панели,
+## «Открыть в Library» во «Сведениях». Строки с живыми значениями обновляются в refresh().
 ## Блоки (U5a.3): готовые вкладки, встроенные в эту (InfoTab.embed): механизмы и свет (InfoMechTab), толщина и
 ## стадия листа (InfoTerrainTab). Их сообщения и действия идут в подвал этой вкладки.
 
@@ -31,7 +32,7 @@ func _setup() -> void:
 	_blocks_box = VBoxContainer.new()
 	_blocks_box.add_theme_constant_override("separation", 6)
 	root.add_child(_blocks_box)
-	_embed_blocks([InfoMechTab.new(), InfoTerrainTab.new(), InfoLibraryTab.new()])   # XX claude-library I2: блок «Исполнение»
+	_embed_blocks([InfoMechTab.new(), InfoTerrainTab.new()])
 
 
 func can_show(entity: Entity) -> bool:

@@ -207,6 +207,13 @@ static func _skip(stat: Dictionary, why: String) -> void:
 
 
 ## Сообщение над траком на NOTE_TIME секунд
+## Зафиксировать автоложе трака в поле (клавиша N и кнопка «Ложе» в подвале InfoPanel), итог над траком
+static func bake_bed(track: Entity, tool: ToolController) -> void:
+	var fix := TGM.field_bake_bed(track)
+	var n: int = fix["nodes"]
+	_say(track, tool, "Насыпь зафиксирована, узлов поля: %d (Ctrl+Z отменит)" % n if n > 0 else str(fix["why"]), n > 0)
+
+
 static func _say(track: Entity, tool: ToolController, msg: String, ok: bool) -> void:
 	var line := TrackNote.line(track, &"embankment", 5)
 	line.text = msg

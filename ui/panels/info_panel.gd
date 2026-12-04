@@ -31,9 +31,25 @@ var _tab_by_category: Dictionary = {}
 var _auto_switch := false
 var _power: InfoPowerTab
 var _main: InfoMainTab
-## Птичка «Позиция» в заголовке: «Сведения» показывают положение и поворот объекта в подвале (у всех объектов)
+## Кнопка «Позиция» в заголовке: подвал панели показывает положение и поворот объекта (у всех объектов)
 var show_pose := false
-var _pose_check: CheckBox
+var _tool_controller: ToolController
+## Кнопки заголовка (текста нет, символы): камера вагона и позиция; слева от кнопки сворачивания
+var _cam_btn: Button
+var _pose_btn: Button
+## Подвал панели: виден на всех вкладках. Ряд кнопок трака, сообщение об отказе, позиция и поворот
+var _footer: VBoxContainer
+var _act_row: HBoxContainer
+var _act_tunnel: Button
+var _act_embank: Button
+var _act_bed: Button
+var _act_zones: Button
+var _act_throw: Button
+var _foot_msg: Label
+var _foot_msg_id := 0
+var _pose_box: VBoxContainer
+var _pos_label: Label
+var _rot_label: Label
 ## Метка «на траке» по центру заголовка у объектов с шасси: зелёная на траке, жёлтая нет
 var _lamp: Panel
 var _lamp_style: StyleBoxFlat
@@ -48,13 +64,15 @@ func _ready() -> void:
 	default_panel_size = Vector2(360, 440)
 	var vbox := $VBoxContainer
 	_build_header_widgets()
+	var body := _build_body()
 	var grip_row := HBoxContainer.new()
 	vbox.add_child(grip_row)
-	setup_floating(&"info_panel", $VBoxContainer/HeaderHBoxContainer/PanelContainer, tab_container,
+	setup_floating(&"info_panel", $VBoxContainer/HeaderHBoxContainer/PanelContainer, body,
 		$VBoxContainer/HeaderHBoxContainer, grip_row)
 	hide() # Прячем панель на старте
 	# ⚡Сигнал из ToolController: какой объект показывать
 	var _tc := get_node_or_null("../../../ToolController")   # HUD → UI → GameRoot (после U8)
+	_tool_controller = _tc as ToolController
 	if _tc:
 		_tc.selection_changed.connect(set_target)
 		_tc.tool_settings_changed.connect(set_tool_settings)   # H2d: настройки активного инструмента
@@ -79,7 +97,28 @@ func _ready() -> void:
 	PGM.output_event.connect(func(_l: int, _k: String, _r: String) -> void: _power.update_tab())
 
 
-## Птичка «Позиция» (до кнопки сворачивания) и метка «на траке» по центру заголовка
+## Кнопка заголовка без текста: символ, подсказка, прозрачная (flat). toggle: включённая кнопка рисуется с фоном
+func _icon_button(symbol: String, tip: String, toggle := false) -> Button:
+	var b := Button.new()
+	b.text = symbol
+	b.tooltip_text = tip
+	b.theme_type_variation = &"ButtonSmall"
+	b.custom_minimum_size = Vector2(28, 22)
+	b.focus_mode = Control.FOCUS_NONE
+	b.flat = true
+	if toggle:
+		b.toggle_mode = true
+		b.toggled.connect(func(on: bool) -> void: b.flat = not on)
+	return b
+
+
+## Состояние переключателя без сигнала; фон только у включённого
+func _set_toggle(b: Button, on: bool) -> void:
+	b.set_pressed_no_signal(on)
+	b.flat = not on
+
+
+## Заголовок: метка «на траке» по центру, справа кнопки камеры и позиции (до кнопки сворачивания)
 func _build_header_widgets() -> void:
 	_lamp_style = StyleBoxFlat.new()
 	_lamp_style.set_corner_radius_all(6)
@@ -92,21 +131,159 @@ func _build_header_widgets() -> void:
 	_lamp.visible = false
 	$VBoxContainer/HeaderHBoxContainer/PanelContainer.add_child(_lamp)
 
-	_pose_check = CheckBox.new()
-	_pose_check.text = "Позиция"
-	_pose_check.focus_mode = Control.FOCUS_NONE
-	_pose_check.add_theme_font_size_override("font_size", 14)
-	_pose_check.tooltip_text = "Показать позицию и поворот объекта в подвале «Сведений»"
+	_cam_btn = _icon_button("◉", "Камера вагона: вид из вагона (у объектов без камеры недоступна)", true)
+	_cam_btn.disabled = true
+	_cam_btn.toggled.connect(_on_camera_toggled)
+	$VBoxContainer/HeaderHBoxContainer.add_child(_cam_btn)
+
+	_pose_btn = _icon_button("⊕", "Показать позицию и поворот объекта в подвале", true)
 	show_pose = bool(Settings.get_value(SECTION, "info_panel_show_pose", false))
-	_pose_check.set_pressed_no_signal(show_pose)
-	_pose_check.toggled.connect(_on_pose_toggled)
-	$VBoxContainer/HeaderHBoxContainer.add_child(_pose_check)
+	_set_toggle(_pose_btn, show_pose)
+	_pose_btn.toggled.connect(_on_pose_toggled)
+	$VBoxContainer/HeaderHBoxContainer.add_child(_pose_btn)
+
+
+## Тело панели: вкладки и общий подвал в одном контейнере, он и сворачивается
+func _build_body() -> VBoxContainer:
+	var vbox := $VBoxContainer
+	var body := VBoxContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vbox.add_child(body)
+	vbox.move_child(body, tab_container.get_index())
+	tab_container.reparent(body, false)   # владелец (%TabContainer) сохраняется
+	_build_footer(body)
+	return body
+
+
+## Общий подвал (на всех вкладках): ряд кнопок трака (активны, если действие возможно), сообщение об отказе,
+## позиция и поворот (по кнопке «Позиция» в заголовке)
+func _build_footer(body: Control) -> void:
+	_footer = VBoxContainer.new()
+	_footer.visible = false
+	body.add_child(_footer)
+	_footer.add_child(HSeparator.new())
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 10)
+	margin.add_theme_constant_override("margin_right", 10)
+	_footer.add_child(margin)
+	var box := VBoxContainer.new()
+	margin.add_child(box)
+
+	_act_row = HBoxContainer.new()
+	_act_row.visible = false
+	box.add_child(_act_row)
+	_act_tunnel = _icon_button("∩", "Тоннельный трак (U): может уходить под листы пенопласта, ложе отключено", true)
+	_act_tunnel.pressed.connect(_on_tunnel_pressed)
+	_act_embank = _icon_button("▲", "Насыпь (B): построить насыпь под траком и цепочкой за ним (только в Build)")
+	_act_embank.pressed.connect(_on_embankment_pressed)
+	_act_bed = _icon_button("∪", "Ложе (N): зафиксировать ложе трака в поле, Ctrl+Z отменит")
+	_act_bed.pressed.connect(_on_bed_pressed)
+	_act_zones = _icon_button("▦", "Зоны проблем flex (Z): цветная полоса над рельсами, у flex-трака", true)
+	_act_zones.pressed.connect(_on_zones_pressed)
+	_act_throw = _icon_button("⇄", "Переложить стрелку в обход рычага")
+	_act_throw.pressed.connect(_on_throw_pressed)
+	for b in [_act_tunnel, _act_embank, _act_bed, _act_zones, _act_throw]:
+		_act_row.add_child(b)
+
+	_foot_msg = Label.new()
+	_foot_msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_foot_msg.theme_type_variation = &"LampBad"
+	_foot_msg.visible = false
+	box.add_child(_foot_msg)
+
+	_pose_box = VBoxContainer.new()
+	_pose_box.visible = false
+	box.add_child(_pose_box)
+	_pos_label = Label.new()
+	_pose_box.add_child(_pos_label)
+	_rot_label = Label.new()
+	_pose_box.add_child(_rot_label)
 
 
 func _on_pose_toggled(on: bool) -> void:
 	show_pose = on
 	Settings.set_value(SECTION, "info_panel_show_pose", on)
-	_main.refresh()
+	_update_footer()
+
+
+func _on_camera_toggled(on: bool) -> void:
+	if is_instance_valid(current_target):
+		current_target.send_event("on_wagon_camera_selected", {"selected": on})
+
+
+func _on_tunnel_pressed() -> void:
+	if is_instance_valid(current_target):
+		current_target.send_event("on_tunnel_toggle", {})
+		_update_footer()
+
+
+func _on_embankment_pressed() -> void:
+	if is_instance_valid(current_target) and _tool_controller != null:
+		Embankment.build(current_target, _tool_controller)
+
+
+func _on_bed_pressed() -> void:
+	if is_instance_valid(current_target) and _tool_controller != null:
+		Embankment.bake_bed(current_target, _tool_controller)
+
+
+func _on_zones_pressed() -> void:
+	Global.flex_zones = _act_zones.button_pressed
+	_update_footer()
+
+
+func _on_throw_pressed() -> void:
+	if not is_instance_valid(current_target):
+		return
+	_say(InfoSwitchTab.throw_switch(current_target))
+
+
+## Сообщение об отказе в подвале на 4 секунды (пустой текст убирает)
+func _say(text: String) -> void:
+	_foot_msg_id += 1
+	_foot_msg.text = text
+	_foot_msg.visible = text != ""
+	_update_footer()
+	if text == "":
+		return
+	var id := _foot_msg_id
+	get_tree().create_timer(4.0).timeout.connect(func() -> void:
+		if id == _foot_msg_id:
+			_foot_msg.visible = false
+			_update_footer())
+
+
+## Камера вагона: кнопка доступна, если у цели есть C_CameraTarget; нажата, пока камера включена (в том числе из Observe)
+func _update_header_buttons() -> void:
+	var ct: C_CameraTarget = null
+	if is_instance_valid(current_target):
+		ct = current_target.get_comp(C_CameraTarget) as C_CameraTarget
+	_cam_btn.disabled = ct == null
+	_set_toggle(_cam_btn, ct != null and ct.camera_instance != null)
+
+
+## Подвал: кнопки трака (ряд виден у объектов с C_Path), отказ, позиция и поворот
+func _update_footer() -> void:
+	var t: Entity = current_target if is_instance_valid(current_target) else null
+	var path: C_Path = null
+	if t != null:
+		path = t.get_comp(C_Path) as C_Path
+	_act_row.visible = path != null
+	_pose_box.visible = show_pose and t != null
+	_footer.visible = _act_row.visible or _pose_box.visible or _foot_msg.visible
+	if path != null:
+		var ghost := t.has_comp(C_Ghost)
+		_set_toggle(_act_tunnel, t.has_comp(C_Tunnel))
+		_act_embank.disabled = Global.current_mode != &"build" or ghost
+		_act_bed.disabled = ghost or not path.has_bed()
+		_act_zones.disabled = not t.has_comp(C_FlexShape)
+		_set_toggle(_act_zones, Global.flex_zones)
+		_act_throw.disabled = ghost or not t.has_comp(C_Switch)
+	if _pose_box.visible:
+		var pos := t.global_position
+		var rot := t.rotation_degrees
+		_pos_label.text = "Позиция: (%.2f, %.2f, %.2f)" % [pos.x, pos.y, pos.z]
+		_rot_label.text = "Поворот: (%.2f, %.2f, %.2f)" % [rot.x, rot.y, rot.z]
 
 
 ## Метка «на траке»: видна у объектов с шасси (вагоны), цвета из темы (LampOn, LampWarn)
@@ -135,6 +312,8 @@ func _process(delta: float) -> void:
 		return
 	_acc = 0.0
 	_update_header_lamp()
+	_update_header_buttons()
+	_update_footer()
 	var active := tab_container.get_current_tab_control()
 	for tab in _tabs:
 		if tab.control == active:
@@ -157,7 +336,11 @@ func set_target(entity: Entity) -> void:
 		tab.unbind()
 
 	current_target = entity
+	_foot_msg_id += 1
+	_foot_msg.visible = false
 	_update_header_lamp()
+	_update_header_buttons()
+	_update_footer()
 
 	# 2. Если кликнули в пустоту - прячем панель (H2d: кроме случая, когда активный инструмент показывает свои настройки)
 	if not current_target:
