@@ -4,9 +4,9 @@ class_name InfoMainTab extends InfoTab
 ## Вкладка «Сведения»: иконка и описание объекта (до двух строк), для трака длина, радиус, угол, уровень,
 ## подъём, уклон, стиль, для вагона масса, тяга, макс. скорость и сцепки с кнопкой «В шаблон»
 ###########################
-## Страница строится кодом (в info_panel.tscn у MainTab только корень). Под описанием кнопка «Открыть в Library».
-## Положение и поворот (кнопка «Позиция» в заголовке), метка «на траке», камера вагона и кнопки трака живут в самой
-## панели (InfoPanel: заголовок и подвал, видны на всех вкладках), категория и тег здесь не показываются.
+## Страница строится кодом (в info_panel.tscn у MainTab только корень). Положение и поворот (кнопка «Позиция» в
+## заголовке), метка «на траке», камера вагона, «Открыть в Library» и кнопки трака живут в самой панели (InfoPanel:
+## заголовок и подвал, видны на всех вкладках), категория и тег здесь не показываются.
 ## Спидометр и тюнинг физики вагона убраны (DebugPanel, U14), скорость и центробежная сила из панели ушли совсем.
 
 ## Длина и радиус трака в одну строку
@@ -26,7 +26,6 @@ var _mass_label: Label
 var _power_label: Label
 var _speed_label: Label
 var _desc: Label
-var _library_btn: Button
 ## Размер, слои и уровни листа террейна (бывшая вкладка «Материал», U5a.3)
 var _terrain_label: Label
 
@@ -157,14 +156,6 @@ func _build_description(box: Control) -> void:
 	_desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_desc.mouse_filter = Control.MOUSE_FILTER_PASS   # без этого нет подсказки
 	box.add_child(_desc)
-	_library_btn = Button.new()
-	_library_btn.text = "Открыть в Library"
-	_library_btn.theme_type_variation = &"ButtonSmall"
-	_library_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_library_btn.tooltip_text = "Открыть эту модель в Library с её текущим исполнением: докрасить, поставить надписи, потом применить обратно к этому объекту или ко всем однотипным"
-	_library_btn.visible = false
-	_library_btn.pressed.connect(func() -> void: InfoLibraryTab.open(target))
-	box.add_child(_library_btn)
 
 
 func components_changed() -> void:
@@ -182,7 +173,6 @@ func _on_unbind() -> void:
 func refresh() -> void:
 	if target == null or not is_instance_valid(target) or not target.is_inside_tree():
 		return
-	_library_btn.visible = InfoLibraryTab.can_open(target)
 	_refresh_couplers()
 	_refresh_track()
 	_refresh_terrain()

@@ -35,6 +35,8 @@ var _main: InfoMainTab
 var show_pose := false
 var _tool_controller: ToolController
 ## Кнопки заголовка (текста нет, символы): камера вагона и позиция; слева от кнопки сворачивания
+var _hdr_row: HBoxContainer
+var _lib_btn: Button
 var _cam_btn: Button
 var _pose_btn: Button
 ## Подвал панели: виден на всех вкладках. Ряд кнопок трака, сообщение об отказе, позиция и поворот
@@ -68,7 +70,7 @@ func _ready() -> void:
 	var grip_row := HBoxContainer.new()
 	vbox.add_child(grip_row)
 	setup_floating(&"info_panel", $VBoxContainer/HeaderHBoxContainer/PanelContainer, body,
-		$VBoxContainer/HeaderHBoxContainer, grip_row)
+		_hdr_row, grip_row)
 	hide() # Прячем панель на старте
 	# ⚡Сигнал из ToolController: какой объект показывать
 	var _tc := get_node_or_null("../../../ToolController")   # HUD → UI → GameRoot (после U8)
@@ -118,8 +120,24 @@ func _set_toggle(b: Button, on: bool) -> void:
 	b.flat = not on
 
 
-## Заголовок: метка «на траке» по центру, справа кнопки камеры и позиции (до кнопки сворачивания)
+## Заголовок. Всё лежит внутри его рамки (PanelContainerHeader), поэтому под прозрачными кнопками виден фон заголовка:
+## слева название и «↗» Library, по центру метка «на траке», справа кнопки камеры, позиции и сворачивания
 func _build_header_widgets() -> void:
+	var frame := $VBoxContainer/HeaderHBoxContainer/PanelContainer as PanelContainer
+	_hdr_row = HBoxContainer.new()
+	_hdr_row.add_theme_constant_override("separation", 2)
+	frame.add_child(_hdr_row)
+	(%HeaderLabel as Control).reparent(_hdr_row, false)   # узлы сцены: владелец сохраняется
+
+	_lib_btn = _icon_button("↗", "Открыть в Library: эта модель с её текущим исполнением (докрасить, поставить надписи, применить обратно к объекту или ко всем однотипным)")
+	_lib_btn.visible = false
+	_lib_btn.pressed.connect(func() -> void: InfoLibraryTab.open(current_target))
+	_hdr_row.add_child(_lib_btn)
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hdr_row.add_child(gap)
+	(%HeaderRLabel as Control).reparent(_hdr_row, false)
+
 	_lamp_style = StyleBoxFlat.new()
 	_lamp_style.set_corner_radius_all(6)
 	_lamp = Panel.new()
@@ -129,18 +147,18 @@ func _build_header_widgets() -> void:
 	_lamp.mouse_filter = Control.MOUSE_FILTER_PASS   # подсказка есть, заголовок по-прежнему тянется
 	_lamp.add_theme_stylebox_override("panel", _lamp_style)
 	_lamp.visible = false
-	$VBoxContainer/HeaderHBoxContainer/PanelContainer.add_child(_lamp)
+	frame.add_child(_lamp)   # поверх строки заголовка, по центру
 
 	_cam_btn = _icon_button("◉", "Камера вагона: вид из вагона (у объектов без камеры недоступна)", true)
 	_cam_btn.disabled = true
 	_cam_btn.toggled.connect(_on_camera_toggled)
-	$VBoxContainer/HeaderHBoxContainer.add_child(_cam_btn)
+	_hdr_row.add_child(_cam_btn)
 
 	_pose_btn = _icon_button("⊕", "Показать позицию и поворот объекта в подвале", true)
 	show_pose = bool(Settings.get_value(SECTION, "info_panel_show_pose", false))
 	_set_toggle(_pose_btn, show_pose)
 	_pose_btn.toggled.connect(_on_pose_toggled)
-	$VBoxContainer/HeaderHBoxContainer.add_child(_pose_btn)
+	_hdr_row.add_child(_pose_btn)
 
 
 ## Тело панели: вкладки и общий подвал в одном контейнере, он и сворачивается
@@ -259,6 +277,7 @@ func _update_header_buttons() -> void:
 	if is_instance_valid(current_target):
 		ct = current_target.get_comp(C_CameraTarget) as C_CameraTarget
 	_cam_btn.disabled = ct == null
+	_lib_btn.visible = InfoLibraryTab.can_open(current_target) if is_instance_valid(current_target) else false
 	_set_toggle(_cam_btn, ct != null and ct.camera_instance != null)
 
 
