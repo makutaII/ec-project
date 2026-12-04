@@ -1,0 +1,207 @@
+class_name C_RoadDevices extends ICapability
+
+###########################
+## Навесы сегмента дороги: список электроустройств Car System (ATTN_28 §28.5, CS4c)
+###########################
+## Хозяин навесов (RoadDevice): есть у каждого сегмента дороги. Игрок вешает навесы в инфопанели (блок «Навесы» во вкладке «Настройки»):
+## тип и положение на сегменте. Хозяин строит лампы и области кликов, считает мощность на шине аксессуаров, сохраняет список,
+## регистрируется в CSM (машины ищут точки остановки, CSM гоняет тик датчиков). Готовые сборки (например, остановка 161930:
+## сенсор, перевод и стоп) задаёт RoadDevicesSettings в .tres сегмента.
+## Призрак и сегмент в драге навесами не работают.
+
+const LAMP_SIZE := 0.8
+const LAMP_OUT := 0.9        # ю от края полотна
+const LEVER_SIZE := 1.4
+
+var devices: Array[RoadDevice] = []
+## Растёт при любом изменении списка и состояния, по нему инфопанель перестраивает свои виджеты
+var version := 0
+## Навесы из паспорта (RoadDevicesSettings), создаются при готовности сущности, если сейв их не задал
+var defaults: Array = []
+
+var _inactive := false
+var _loaded := false
+
+
+func on_entity_ready() -> void:
+	_inactive = entity.has_comp(C_Ghost) or entity.has_comp(C_Drag)
+	if not _loaded:
+		for d in defaults:
+			var dev := RoadDevice.make(StringName((d as Dictionary).get("kind", "stop")), d)
+			dev.host = self
+			devices.append(dev)
+	CSM.register_devices(self)
+	if not _inactive:
+		PGM.bus.add_consumer(self)
+	_rebuild_indicators()
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(CSM):
+		CSM.unregister_devices(self)
+	if is_instance_valid(PGM):
+		PGM.bus.remove_consumer(self)
+
+
+func on_component_added(t: Script) -> void:
+	if t == C_Ghost or t == C_Drag:
+		_set_inactive(true)
+
+
+func on_component_removed(t: Script) -> void:
+	_set_inactive((t != C_Drag and entity.has_comp(C_Drag)) or (t != C_Ghost and entity.has_comp(C_Ghost)))
+
+
+func _set_inactive(v: bool) -> void:
+	if v == _inactive:
+		return
+	_inactive = v
+	if _inactive:
+		PGM.bus.remove_consumer(self)
+	else:
+		PGM.bus.add_consumer(self)
+	for d in devices:
+		d.set_lever_active(not _inactive)
+	touch()
+
+
+func is_inactive() -> bool:
+	return _inactive
+
+
+func touch() -> void:
+	version += 1
+
+
+# ==========================================
+# Маршруты сегмента
+# ==========================================
+
+## Кривая маршрута r сегмента (-1 или нет такого: первый маршрут)
+func route_curve(r: int) -> Curve3D:
+	var pc := entity.get_comp(C_Path) as C_Path
+	if pc == null:
+		return null
+	if r >= 0 and r < pc.routes.size():
+		return pc.routes[r]
+	return pc.routes[0] if not pc.routes.is_empty() else pc.curve
+
+
+func route_length(r: int) -> float:
+	var c := route_curve(r)
+	return c.get_baked_length() if c != null else 0.0
+
+
+func route_count() -> int:
+	var pc := entity.get_comp(C_Path) as C_Path
+	return maxi(1, pc.routes.size()) if pc != null else 1
+
+
+# ==========================================
+# Список навесов
+# ==========================================
+
+## Новый навес по умолчанию: положение по виду (сенсор у входа, перевод в начале, стоп и парковка посередине)
+func add_device(kind: StringName) -> RoadDevice:
+	var dev := RoadDevice.make(kind)
+	dev.host = self
+	var length := route_length(0)
+	match kind:
+		RoadDevice.KIND_SENSOR:
+			dev.s = minf(1.0, length)
+		RoadDevice.KIND_DRIVE:
+			dev.s = minf(0.5, length)
+		_:
+			dev.s = length * 0.5
+	devices.append(dev)
+	_rebuild_indicators()
+	touch()
+	return dev
+
+
+func remove_device(dev: RoadDevice) -> void:
+	devices.erase(dev)
+	dev.free_indicator()
+	_rebuild_indicators()
+	touch()
+
+
+## Положение или маршрут навеса изменили: лампы переставляем, список и версия те же (инфопанель не перестраивается)
+func reposition() -> void:
+	_rebuild_indicators()
+
+
+func _rebuild_indicators() -> void:
+	for d in devices:
+		d.free_indicator()
+	if entity == null or entity.has_comp(C_Ghost):
+		return
+	var i := 0
+	for d in devices:
+		d.build_indicator(i)
+		i += 1
+
+
+# ==========================================
+# Тик CSM и шина
+# ==========================================
+
+## vehicles: машины, сейчас стоящие или едущие по этому куску
+func tick(dt: float, vehicles: Array) -> void:
+	for d in devices:
+		d.tick(dt, vehicles)
+
+
+## Мощность всех навесов на шине аксессуаров, Вт
+func bus_watts() -> float:
+	var w := 0.0
+	for d in devices:
+		w += d.bus_watts()
+	return w
+
+
+## Клик по лампе (SelectTool шлёт, когда луч попал в слой handles и у сущности есть этот компонент)
+func on_lever_pressed(data: Dictionary) -> void:
+	var col := data.get("collider") as Node
+	if col == null or not col.has_meta(&"road_device_index") or not entity.is_ancestor_of(col):
+		return
+	var idx := int(col.get_meta(&"road_device_index"))
+	if idx < 0 or idx >= devices.size():
+		return
+	data["consumed"] = true
+	var d := devices[idx]
+	match d.kind:
+		RoadDevice.KIND_STOP:
+			d.toggle()
+		RoadDevice.KIND_PARKING:
+			d.release()
+		RoadDevice.KIND_DRIVE:
+			d.throw()
+
+
+# ==========================================
+# Сейв
+# ==========================================
+
+func save_data() -> Dictionary:
+	var list: Array = []
+	for d in devices:
+		list.append(d.to_dict())
+	return {
+		'comp_path': get_script().resource_path,
+		'comp_name': get_script().resource_path.get_file().get_basename(),
+		'devices': list,
+	}
+
+
+func load_data(data: Dictionary) -> void:
+	_loaded = true
+	for d in devices:
+		d.free_indicator()
+	devices.clear()
+	for dict in data.get("devices", []):
+		var dev := RoadDevice.make(StringName((dict as Dictionary).get("kind", "stop")), dict)
+		dev.host = self
+		devices.append(dev)
+	_rebuild_indicators()
+	touch()

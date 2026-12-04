@@ -47,6 +47,10 @@ var frog_s: Array[float] = []
 ## Стартовое положение. Задает SwitchSettings из паспорта (SwitchConfig); дальше живет route
 var start_route := 0
 var state: State = State.SETTLED
+## XX claude-car CS4c: участки у входа и выхода (от начала и от конца маршрута, ю), где маршруты совпадают: машина в них замок не держит.
+## Задаёт форма (C_RoadBayShape: прямая до заезда и после слияния). 0: замок по всему куску, как у рельсовых стрелок
+var free_start := 0.0
+var free_end := 0.0
 
 var _target := 0
 var _source: StringName = &"manual"
@@ -120,7 +124,7 @@ func request(target: int, source: StringName) -> bool:
 ## Замок: на стрелке стоит тележка какого-либо вагона, стоящего на рельсах (сошедший не в счет)
 func is_occupied() -> bool:
 	# XX claude-car CS4b: на развилке дороги замок держит и стоящая или едущая по ней машина
-	return not _bogies_on_switch().is_empty() or CSM.vehicles_on(entity) > 0
+	return not _bogies_on_switch().is_empty() or CSM.vehicles_on(entity, free_start, free_end) > 0
 
 
 ## Тележки вагонов, стоящих на рельсах, которые сейчас на этой стрелке

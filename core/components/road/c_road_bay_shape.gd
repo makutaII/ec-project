@@ -23,6 +23,12 @@ func on_entity_ready() -> void:
 		push_error("C_RoadBayShape: нужен C_Path перед компонентом")
 		return
 	path.set_routes(build_routes(length, bay_offset, lead, out_len, mid_len, back_len, hand), start_route)
+	# маршруты совпадают на прямой до заезда и на прямой после слияния: машина в них перекладке не мешает (CS4c)
+	var sw := get_comp(C_Switch) as C_Switch
+	if sw != null:
+		var total := minf(lead + out_len + mid_len + back_len, length)
+		sw.free_start = lead
+		sw.free_end = maxf(length - total, 0.0)
 
 
 ## Кривые маршрутов в системе координат пути (вперёд -Z, A в начале координат). Чистая функция: годится для призраков и тестов

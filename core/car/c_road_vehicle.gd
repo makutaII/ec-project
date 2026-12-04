@@ -46,8 +46,9 @@ var target_speed := 0.0
 var crash: Dictionary = {}
 ## Почему стоит в HALTED: &"end" (конец дороги) или &"control" (держит стоп-секция или парковка)
 var halt_reason: StringName = &""
-## Элемент управления, который держит или собирается держать машину на текущем куске (стоп, парковка), иначе null
-var hold_control: C_RoadControl = null
+## Навес (стоп, парковка), который держит или собирается держать машину на текущем куске (CS4c), иначе null
+var hold_device: RoadDevice = null
+var _cand: RoadDevice = null     # лучший навес, найденный последним вызовом _control_dist
 
 var _saved_on_road := false
 var _held := false          # машина призрак или в драге: не едет
@@ -117,6 +118,24 @@ func _config() -> CarConfig:
 	return _cfg
 
 
+## Флаги-магниты машины (CarConfig.flags): по ним сенсор определяет тип авто, например &"bus"
+func flags() -> Array[StringName]:
+	var cf := _config()
+	if cf == null:
+		var none: Array[StringName] = []
+		return none
+	return cf.flags
+
+
+func has_flag(f: StringName) -> bool:
+	return flags().has(f)
+
+
+## Длина маршрута, по которому едет машина (кэш), ю; для замка развилки в CSM
+func route_length() -> float:
+	return _len
+
+
 ## Габариты кузова для проверки аварий, ю
 func body_length() -> float:
 	return _config().length if _config() != null else 5.0
@@ -137,7 +156,7 @@ func snap_to(track: Entity, route: int, dist: float, world_dir: Vector3) -> bool
 		return false
 	_clear_crash()
 	_set_state(st)
-	hold_control = null
+	hold_device = null
 	halt_reason = &""
 	_hold_s = -1.0
 	mode = Mode.DRIVING
@@ -163,7 +182,7 @@ func _lose_road() -> void:
 	_track = null
 	_pc = null
 	_crv = null
-	hold_control = null
+	hold_device = null
 	halt_reason = &""
 	_hold_s = -1.0
 	mode = Mode.OFF_ROAD
@@ -236,8 +255,8 @@ func decide(_dt: float) -> void:
 			if not _road_valid():
 				_lose_road()
 			elif halt_reason == &"control":
-				if hold_control == null or not is_instance_valid(hold_control) or not hold_control.holds_for(self):
-					_resume()   # катушку выключили, на парковке дали «поехали» или пропало питание
+				if hold_device == null or hold_device.host == null or not hold_device.holds_for(self):
+					_resume()   # катушку выключили, вышло время стопа, на парковке дали «поехали» или пропало питание
 			elif not PathWalker.advance(state, RESUME_PROBE, ROAD_LAYER, _cross).is_empty():
 				_resume()   # дорогу достроили
 		Mode.CRASHED:
@@ -252,11 +271,11 @@ func _plan_speed() -> float:
 	var best := _limit_at(state)
 	# Элемент управления на текущем куске (стоп-секция, парковка): тормозим до точки остановки
 	_hold_s = -1.0
-	hold_control = null
+	hold_device = null
 	var cd := _control_dist(state)
 	if cd >= 0.0:
-		hold_control = CSM.control_of(state.track)
-		_hold_s = hold_control.stop_point(state)
+		hold_device = _cand
+		_hold_s = hold_device.s
 		return minf(best, sqrt(2.0 * br * cd))
 	var look := minf(speed * speed / (2.0 * br) + LOOK_MARGIN, LOOK_MAX)
 	var st := state
@@ -293,13 +312,27 @@ func _limit_at(st: Dictionary) -> float:
 	return v
 
 
-## Расстояние до точки остановки элемента управления на куске состояния st, ю; -1: элемента нет, он не держит эту машину или точку уже проехали
+## Расстояние до ближайшей точки остановки навеса на куске состояния st, ю; -1: навеса нет, он не держит эту машину, его маршрут не активен
+## или точку уже проехали. Лучший навес остаётся в _cand
 func _control_dist(st: Dictionary) -> float:
-	var ctl := CSM.control_of(st.track)
-	if ctl == null or not ctl.holds_for(self):
+	_cand = null
+	var host := CSM.devices_of(st.track)
+	if host == null:
 		return -1.0
-	var to := (ctl.stop_point(st) - float(st.dist)) * float(st.dir)
-	return maxf(to, 0.0) if to >= -0.02 else -1.0
+	var pc := (st.track as Entity).get_comp(C_Path) as C_Path
+	var active := pc.active_route if pc != null else 0
+	var best := -1.0
+	for d in host.devices:
+		if not d.can_hold() or not d.applies(active) or not d.holds_for(self):
+			continue
+		var to := (d.s - float(st.dist)) * float(st.dir)
+		if to < -0.02:
+			continue
+		to = maxf(to, 0.0)
+		if best < 0.0 or to < best:
+			best = to
+			_cand = d
+	return best
 
 
 ## Дошли до точки остановки: встаём ровно в ней
@@ -318,7 +351,7 @@ func _hold_stop() -> void:
 func _resume() -> void:
 	mode = Mode.DRIVING
 	halt_reason = &""
-	hold_control = null
+	hold_device = null
 	_hold_s = -1.0
 	target_speed = _plan_speed()
 

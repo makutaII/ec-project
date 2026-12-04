@@ -1,0 +1,357 @@
+class_name RoadDevice extends RefCounted
+
+###########################
+## Навес дороги: одно электроустройство Car System на сегменте (ATTN_28 §28.5, CS4c)
+###########################
+## Навесы вешает на сегмент игрок (моделист) в инфопанели: тип и положение на сегменте. Срабатывают в точке установки.
+## Соответствие Faller:
+##   161673 сенсор (sensor): определяет тип авто по флагу-магниту (CarConfig.flags); занят, пока подходящая машина в зоне вокруг точки;
+##   161677 перевод (switch_drive): привод стрелки сегмента: пока сенсор группы (или сенсор этого же сегмента) занят, переводит на target_route,
+##          иначе возвращает на idle_route; ставится «в начале сегмента» (положение только метка лампы, переводит всю стрелку);
+##   161675 стоп (stop): кратковременная остановка (автобусная остановка): hold_time секунд, потом отпускает; hold_time 0: держит, пока катушка включена;
+##   161674 парковка (parking): длительная стоянка: отключает питание авто, включает импульсом (release), «поехали».
+## Все четыре работают от шины аксессуаров (PGM.bus_powered): без питания стоп не держит, перевод и импульс парковки не работают.
+## Хозяин навеса C_RoadDevices: хранит список, строит лампы, сейв, регистрируется в CSM. Логика машин (остановка в точке) в C_RoadVehicle.
+
+const KIND_STOP := &"stop"
+const KIND_PARKING := &"parking"
+const KIND_SENSOR := &"sensor"
+const KIND_DRIVE := &"switch_drive"
+const KINDS: Array[StringName] = [KIND_SENSOR, KIND_DRIVE, KIND_STOP, KIND_PARKING]
+## Названия для интерфейса (номера каталога Faller)
+const NAMES := {
+	KIND_SENSOR: "161673 Сенсор",
+	KIND_DRIVE: "161677 Перевод",
+	KIND_STOP: "161675 Стоп",
+	KIND_PARKING: "161674 Парковка",
+}
+const STOP_WATTS := 1.8      # 150 мА x 12 В, катушка стопа
+const SENSOR_WATTS := 0.1
+
+var host: C_RoadDevices
+var kind: StringName = KIND_STOP
+## Положение вдоль маршрута от его начала, ю. Стоп и парковка: точка остановки центра кузова; сенсор: центр зоны
+var s := 0.0
+## На каком маршруте сегмента действует (индекс активного маршрута); -1: на любом (общие участки, сенсор у входа)
+var route := -1
+## Метка группы: связь сенсора с переводом и стопом
+var group: StringName = &""
+## Сенсор: какой флаг-магнит искать у машины (пусто: любая машина)
+var flag: StringName = &""
+## Сенсор: полуширина зоны срабатывания вокруг положения, ю
+var zone := 2.0
+## Стоп: катушка включена
+var enabled := true
+## Стоп: время остановки, с. 0: держит, пока катушка включена. Больше нуля: после остановки держит столько и отпускает (кратковременно)
+var hold_time := 0.0
+## Перевод: маршрут при срабатывании сенсора и маршрут по умолчанию
+var target_route := 1
+var idle_route := 0
+
+## Сенсор занят, и какой флаг определил (для инфопанели)
+var occupied := false
+var detected := ""
+## Что сказал последний перевод сегменту (для инфопанели)
+var last_action := ""
+
+var _released := {}          # машина -> отпущена (стоп после hold_time, парковка после команды)
+var _waited := {}            # машина -> секунд ожидания у стопа
+var _lamp: MeshInstance3D
+var _lever: Area3D
+var _mat: StandardMaterial3D
+var _lamp_code := -1
+
+
+static func make(k: StringName, d: Dictionary = {}) -> RoadDevice:
+	var dev := RoadDevice.new()
+	dev.kind = k
+	dev.apply(d)
+	return dev
+
+
+## Значения из словаря (паспорт, сейв). Ключи как в to_dict
+func apply(d: Dictionary) -> void:
+	kind = StringName(d.get("kind", kind))
+	s = float(d.get("s", s))
+	route = int(d.get("route", route))
+	group = StringName(d.get("group", group))
+	flag = StringName(d.get("flag", flag))
+	zone = float(d.get("zone", zone))
+	enabled = bool(d.get("enabled", enabled))
+	hold_time = float(d.get("hold_time", hold_time))
+	target_route = int(d.get("target_route", target_route))
+	idle_route = int(d.get("idle_route", idle_route))
+
+
+func to_dict() -> Dictionary:
+	return {"kind": String(kind), "s": s, "route": route, "group": String(group), "flag": String(flag), "zone": zone,
+		"enabled": enabled, "hold_time": hold_time, "target_route": target_route, "idle_route": idle_route}
+
+
+func display_name() -> String:
+	return String(NAMES.get(kind, String(kind)))
+
+
+## Навес может держать машину (стоп, парковка)
+func can_hold() -> bool:
+	return host != null and not host.is_inactive() and (kind == KIND_STOP or kind == KIND_PARKING)
+
+
+## Действует ли навес при активном маршруте сегмента active_route
+func applies(active_route: int) -> bool:
+	return route < 0 or route == active_route
+
+
+## Держит ли навес эту машину сейчас
+func holds_for(v: C_RoadVehicle) -> bool:
+	if not can_hold() or _released.has(v):
+		return false
+	if kind == KIND_STOP:
+		return enabled and PGM.bus_powered() and (group.is_empty() or CSM.group_occupied(group))
+	return true   # парковка: постоянный магнит, питание не нужно
+
+
+## Мощность на шине аксессуаров, Вт
+func bus_watts() -> float:
+	if host == null or host.is_inactive():
+		return 0.0
+	if kind == KIND_STOP:
+		return STOP_WATTS if enabled else 0.0
+	if kind == KIND_SENSOR:
+		return SENSOR_WATTS
+	return 0.0   # перевод и парковка питаются только импульсом
+
+
+## Стоп: включить или выключить катушку
+func set_enabled(on: bool) -> void:
+	if on == enabled:
+		return
+	enabled = on
+	_update_lamp()
+	host.touch()
+
+
+func toggle() -> void:
+	set_enabled(not enabled)
+
+
+## Парковка: команда «поехали» машинам, которые здесь стоят или подъезжают. Нужна шина. false: не приняли
+func release() -> bool:
+	if kind != KIND_PARKING or host == null or host.is_inactive() or not PGM.bus_powered():
+		return false
+	for v in CSM.get_vehicles():
+		if v.hold_device == self:
+			_released[v] = true
+	_update_lamp()
+	return true
+
+
+## Перевод: щёлкнули по лампе: переложить стрелку сегмента на другой маршрут (в обход сенсора, если питание есть)
+func throw() -> bool:
+	var sw := host.entity.get_comp(C_Switch) as C_Switch if host != null else null
+	if kind != KIND_DRIVE or sw == null or not PGM.bus_powered():
+		return false
+	return sw.request(-1, &"force")
+
+
+# ==========================================
+# Тик CSM, 20 Гц
+# ==========================================
+
+## on_track: ключи это instance_id кусков, на которых сейчас есть машины. vehicles: машины на куске хозяина
+func tick(dt: float, vehicles: Array) -> void:
+	if host == null or host.is_inactive():
+		return
+	match kind:
+		KIND_SENSOR:
+			_tick_sensor(vehicles)
+		KIND_STOP:
+			_tick_stop(dt, vehicles)
+			_prune(vehicles)
+		KIND_PARKING:
+			_prune(vehicles)
+		KIND_DRIVE:
+			_tick_drive()
+	_update_lamp()
+
+
+func _tick_sensor(vehicles: Array) -> void:
+	var pc := host.entity.get_comp(C_Path) as C_Path
+	var active := pc.active_route if pc != null else 0
+	var occ := false
+	var found := ""
+	if applies(active):
+		for v in vehicles:
+			if absf(float(v.state.dist) - s) > zone:
+				continue
+			if not flag.is_empty() and not v.has_flag(flag):
+				continue
+			occ = true
+			found = ",".join(v.flags()) if not v.flags().is_empty() else "без флага"
+			break
+	if occ != occupied:
+		occupied = occ
+		host.entity.send_event("on_road_sensor_changed", {"occupied": occupied})
+		CSM.sensor_changed.emit(self, occupied)
+		host.touch()
+	detected = found if occ else detected
+
+
+func _tick_stop(dt: float, vehicles: Array) -> void:
+	if hold_time <= 0.0:
+		return
+	for v in vehicles:
+		if v.hold_device == self and v.mode == C_RoadVehicle.Mode.HALTED and v.halt_reason == &"control":
+			_waited[v] = float(_waited.get(v, 0.0)) + dt
+			if float(_waited[v]) >= hold_time:
+				_released[v] = true
+
+
+## Забываем машины, которые уехали с куска
+func _prune(vehicles: Array) -> void:
+	for dict in [_released, _waited]:
+		for v in dict.keys():
+			if not is_instance_valid(v) or not vehicles.has(v):
+				dict.erase(v)
+
+
+func _tick_drive() -> void:
+	var sw := host.entity.get_comp(C_Switch) as C_Switch
+	if sw == null or not PGM.bus_powered():
+		return
+	var trig := false
+	if group.is_empty():
+		for d in host.devices:
+			if d.kind == KIND_SENSOR and d.occupied:
+				trig = true
+	else:
+		trig = CSM.group_occupied(group)
+	var want := target_route if trig else idle_route
+	if sw.route != want and sw.state != C_Switch.State.MOVING:
+		var ok := sw.request(want, &"force")
+		last_action = "-> %d" % want if ok else "-> %d отказ (занято или нет маршрута)" % want
+
+
+# ==========================================
+# Лампа
+# ==========================================
+
+## Точка в координатах узла node, пересчитанная в координаты сущности хозяина по цепочке родителей (дерево сцены может ещё не быть собрано)
+func _in_entity(node: Node3D, p: Vector3) -> Vector3:
+	var xf := Transform3D.IDENTITY
+	var cur: Node = node
+	while cur != null and cur != host.entity:
+		if cur is Node3D:
+			xf = (cur as Node3D).transform * xf
+		cur = cur.get_parent()
+	return xf * p
+
+
+## Лампа и область клика на сущности хозяина в точке навеса (боком от полотна). Зовёт хозяин
+func build_indicator(index: int) -> void:
+	var path := host.entity.get_comp(C_Path) as C_Path
+	var curve := host.route_curve(route)
+	var at := Vector3.ZERO
+	if curve != null and curve.get_baked_length() > 0.0 and path != null and path.path_node != null:
+		at = _in_entity(path.path_node, curve.sample_baked(clampf(s, 0.0, curve.get_baked_length())))
+	var side := (path.bed_half_width() if path != null else 2.5) + C_RoadDevices.LAMP_OUT + float(index) * C_RoadDevices.LAMP_SIZE * 1.3
+	var y := (path.head_height() if path != null else 0.3) + C_RoadDevices.LAMP_SIZE * 0.5
+	_mat = StandardMaterial3D.new()
+	_mat.emission_enabled = true
+	_mat.roughness = 0.4
+	var bm := BoxMesh.new()
+	bm.size = Vector3.ONE * C_RoadDevices.LAMP_SIZE
+	_lamp = MeshInstance3D.new()
+	_lamp.name = "DeviceLamp%d" % index
+	_lamp.mesh = bm
+	_lamp.material_override = _mat
+	_lamp.position = Vector3(at.x + side, at.y + y, at.z)
+	host.entity.add_child(_lamp)
+	if kind != KIND_SENSOR:
+		_lever = Area3D.new()
+		_lever.name = "DeviceLever%d" % index
+		_lever.set_meta(&"road_lever", true)
+		_lever.set_meta(&"road_device_index", index)
+		_lever.collision_layer = 0 if host.is_inactive() else Global.active_layers([&"handles"])
+		_lever.collision_mask = 0
+		_lever.monitoring = false
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3.ONE * C_RoadDevices.LEVER_SIZE
+		shape.shape = box
+		_lever.add_child(shape)
+		_lever.position = _lamp.position
+		host.entity.add_child(_lever)
+	_lamp_code = -1
+	_update_lamp()
+
+
+func free_indicator() -> void:
+	for n in [_lamp, _lever]:
+		if n != null and is_instance_valid(n):
+			n.queue_free()
+	_lamp = null
+	_lever = null
+	_mat = null
+
+
+func set_lever_active(on: bool) -> void:
+	if _lever != null and is_instance_valid(_lever):
+		_lever.collision_layer = Global.active_layers([&"handles"]) if on else 0
+
+
+## 0 нет питания, 1 красная, 2 зелёная, 3 оранжевая, 4 яркая оранжевая, 5 синяя, 6 голубая
+func _compute_lamp_code() -> int:
+	if host == null or host.is_inactive():
+		return 0
+	match kind:
+		KIND_STOP:
+			if not PGM.bus_powered():
+				return 0
+			return 1 if (enabled and (group.is_empty() or CSM.group_occupied(group))) else 2
+		KIND_PARKING:
+			for v in CSM.get_vehicles():
+				if v.hold_device == self and v.mode == C_RoadVehicle.Mode.HALTED:
+					return 4
+			return 3
+		KIND_SENSOR:
+			return 1 if occupied else 2
+		KIND_DRIVE:
+			if not PGM.bus_powered():
+				return 0
+			var sw := host.entity.get_comp(C_Switch) as C_Switch
+			return 6 if (sw != null and sw.route == target_route and target_route != idle_route) else 5
+	return 0
+
+
+func _update_lamp() -> void:
+	if _mat == null:
+		return
+	var code := _compute_lamp_code()
+	if code == _lamp_code:
+		return
+	_lamp_code = code
+	var c := Color(0.3, 0.3, 0.32)
+	var energy := 0.0
+	match code:
+		1:
+			c = Color(1.0, 0.15, 0.1)
+			energy = 1.6
+		2:
+			c = Color(0.1, 0.9, 0.25)
+			energy = 1.6
+		3:
+			c = Color(1.0, 0.55, 0.1)
+			energy = 0.5
+		4:
+			c = Color(1.0, 0.55, 0.1)
+			energy = 1.8
+		5:
+			c = Color(0.2, 0.4, 1.0)
+			energy = 0.8
+		6:
+			c = Color(0.3, 0.9, 1.0)
+			energy = 1.8
+	_mat.albedo_color = c
+	_mat.emission = c
+	_mat.emission_energy_multiplier = energy

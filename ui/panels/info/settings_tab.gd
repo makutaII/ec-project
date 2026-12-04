@@ -4,13 +4,13 @@ class_name InfoSettingsTab extends InfoTab
 ## Вкладка «Настройки» (ATTN_17 U5a.4): то, что у объекта можно настраивать
 ###########################
 ## Хозяин блоков (как «Вид»): блоки это бывшие вкладки, встроенные через InfoTab.embed, подвал у них общий.
-##   Стрелка (InfoSwitchTab), Стол (InfoTableTab), Пульт и провода (InfoDevicesTab), Коммутатор (InfoSwitchboxTab).
+##   Стрелка (InfoSwitchTab), Навесы дороги (InfoRoadDevicesTab, CS4c), Стол (InfoTableTab), Пульт и провода (InfoDevicesTab), Коммутатор (InfoSwitchboxTab).
 ## Вкладка видна, если у цели подходит хоть один блок.
 
 
 func _setup() -> void:
 	_blocks_box = make_page("Настройки")
-	_embed_blocks([InfoSwitchTab.new(), InfoTableTab.new(), InfoDevicesTab.new(), InfoSwitchboxTab.new()])
+	_embed_blocks([InfoSwitchTab.new(), InfoRoadDevicesTab.new(), InfoTableTab.new(), InfoDevicesTab.new(), InfoSwitchboxTab.new()])   # XX claude-car CS4c: Навесы
 
 
 func can_show(entity: Entity) -> bool:

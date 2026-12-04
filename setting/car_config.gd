@@ -20,6 +20,9 @@ class_name CarConfig extends ObjectConfig
 @export var wheel_radius := 0.45
 ## Цвет кузова
 @export var body_color := Color(0.75, 0.15, 0.12)
+## Флаги-магниты (CS4c): по ним сенсор 161673 определяет тип автомобиля и запускает управление (например, &"bus" отправляет на остановку). Пусто: обычная легковая
+@export var flags: Array[StringName] = []
+
 ## Предел скорости, ю/с
 @export var max_speed := 10.0
 ## Разгон и торможение, ю/с^2

@@ -15,6 +15,8 @@
 [ext_resource type="Texture2D" uid="uid://c8tndy1lksot8" path="res://ui/icons/transport/rail-road.svg" id="15_ic"]
 [ext_resource type="Script" uid="uid://do5hjkm3r2pdg" path="res://core/entity_setting.gd" id="16_es"]
 
+[ext_resource type="Script" path="res://core/car/road_devices_setting.gd" id="40_dv"]
+
 [sub_resource type="Resource" id="Resource_cfg"]
 script = ExtResource("2_rc")
 radius = 20.0
@@ -48,6 +50,9 @@ script = ExtResource("12_sk")
 [sub_resource type="Resource" id="Resource_sup"]
 script = ExtResource("13_su")
 
+[sub_resource type="Resource" id="Resource_dev"]
+script = ExtResource("40_dv")
+
 [resource]
 script = ExtResource("16_es")
 key = &"road.straight.road_s20"
@@ -56,6 +61,6 @@ name = "S20"
 description = "Прямая дорога 20 ю"
 category = &"road"
 icon = ExtResource("15_ic")
-components = Array[ExtResource("1_cs")]([SubResource("Resource_id"), SubResource("Resource_vis"), SubResource("Resource_drag"), SubResource("Resource_piv"), SubResource("Resource_hov"), SubResource("Resource_sel"), SubResource("Resource_blk"), SubResource("Resource_sock"), SubResource("Resource_sup")])
+components = Array[ExtResource("1_cs")]([SubResource("Resource_id"), SubResource("Resource_vis"), SubResource("Resource_drag"), SubResource("Resource_piv"), SubResource("Resource_hov"), SubResource("Resource_sel"), SubResource("Resource_blk"), SubResource("Resource_sock"), SubResource("Resource_sup"), SubResource("Resource_dev")])
 pick_layers = Array[StringName]([&"ground"])
 metadata/_custom_type_script = "uid://do5hjkm3r2pdg"

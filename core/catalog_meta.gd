@@ -47,7 +47,7 @@ const TAGS := {
 	&"train": [&"loco", &"boxcar", &"parts", &"consist"],
 	&"track": [&"straight", &"curve", &"junction", &"special"],
 	&"road": [&"straight", &"curve", &"flex", &"junction", &"special", &"ramp", &"control"],   # XX claude-car CS1, ramp: CS1c, control: CS4a
-	&"car": [&"passenger"],   # XX claude-car CS2
+	&"car": [&"passenger", &"bus"],   # XX claude-car CS2, bus: CS4c
 	&"building": [&"house", &"mybuildings"],
 	&"terrain": [&"foam", &"cut", &"field", &"relief", &"water", &"plaster", &"brush"],   # XX claude-terra 13.14: field (H1b), relief (H2)
 	&"decor": [&"portal", &"lamp"],   # XX claude-terra 13.14 H7b; lamp: XX claude-wire W9a
@@ -97,6 +97,7 @@ const TAG_META := {
 	},
 	&"car": {   # XX claude-car CS2
 		&"passenger": {"name": "Легковые"},
+		&"bus": {"name": "Автобусы"},   # XX claude-car CS4c
 	},
 	&"track": {
 		&"straight": {"name": "Прямые"},

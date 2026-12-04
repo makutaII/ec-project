@@ -92,6 +92,10 @@ func _ready() -> void:
 	await clear()
 	var bus := piece_xf(load(ROAD_DIR + "road_busstop_r.tres"), Transform3D.IDENTITY)
 	await frames(5)
+	# в сборе у остановки стоят навесы 161930 (сенсор, перевод, стоп): для проверки маршрутов рычагом снимаем их, сборку проверяет road_devices_test
+	var bus_devs := bus.get_comp(C_RoadDevices) as C_RoadDevices
+	for dd in bus_devs.devices.duplicate():
+		bus_devs.remove_device(dd)
 	var bpc := bus.get_comp(C_Path) as C_Path
 	var bsw := bus.get_comp(C_Switch) as C_Switch
 	var r0 := bpc.path_node.to_global(bpc.routes[0].sample_baked(0.0))

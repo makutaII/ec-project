@@ -18,6 +18,8 @@
 [ext_resource type="Texture2D" path="res://ui/icons/transport/rail-road.svg" id="17_ic"]
 [ext_resource type="Resource" path="res://data/roads/styles/asphalt.tres" id="18_st"]
 
+[ext_resource type="Script" path="res://core/car/road_devices_setting.gd" id="40_dv"]
+
 [sub_resource type="Resource" id="Resource_cfg"]
 script = ExtResource("3_cfg")
 radius = 42.5
@@ -63,6 +65,9 @@ script = ExtResource("15_sup")
 [sub_resource type="Resource" id="Resource_sw"]
 script = ExtResource("16_sw")
 
+[sub_resource type="Resource" id="Resource_dev"]
+script = ExtResource("40_dv")
+
 [resource]
 script = ExtResource("2_es")
 key = &"road.junction.road_t_l"
@@ -72,4 +77,4 @@ description = "Faller 161941: Т-образный перекрёсток, бок
 category = &"road"
 tag = &"junction"
 icon = ExtResource("17_ic")
-components = Array[ExtResource("1_cs")]([SubResource("Resource_id"), SubResource("Resource_vis"), SubResource("Resource_drag"), SubResource("Resource_piv"), SubResource("Resource_hov"), SubResource("Resource_sel"), SubResource("Resource_blk"), SubResource("Resource_path"), SubResource("Resource_shape"), SubResource("Resource_sock"), SubResource("Resource_sup"), SubResource("Resource_sw")])
+components = Array[ExtResource("1_cs")]([SubResource("Resource_id"), SubResource("Resource_vis"), SubResource("Resource_drag"), SubResource("Resource_piv"), SubResource("Resource_hov"), SubResource("Resource_sel"), SubResource("Resource_blk"), SubResource("Resource_path"), SubResource("Resource_shape"), SubResource("Resource_sock"), SubResource("Resource_sup"), SubResource("Resource_sw"), SubResource("Resource_dev")])
