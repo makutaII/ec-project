@@ -824,6 +824,27 @@ func on_bend_remove(d: Dictionary) -> void:
 	_end_edit()
 
 
+## XX claude-coaster C9.1: ручка свободного конца (C_FlexEndHandle) ведёт конец свободно в плоскости начала.
+## Привязанный к соседу конец не двигаем. Невалидный результат откатывается в _end_edit, как у изгибов
+func on_end_moved(d: Dictionary) -> void:
+	if not editing or snapped_end:
+		return
+	var p: Vector2 = d.pos
+	var prev := Vector2.ZERO
+	if not bends.is_empty():
+		prev = bends.back()
+	if not end_gap_ok(p, prev):
+		return
+	target = p
+	_apply()
+	_validate()
+
+
+## Конец не ближе BEND_MIN_GAP к началу и к последнему изгибу (prev: последний изгиб или начало)
+static func end_gap_ok(p: Vector2, prev: Vector2) -> bool:
+	return p.length() >= BEND_MIN_GAP and p.distance_to(prev) >= BEND_MIN_GAP
+
+
 func _begin_edit() -> void:
 	if editing:
 		return
