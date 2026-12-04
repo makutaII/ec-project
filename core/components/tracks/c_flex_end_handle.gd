@@ -18,10 +18,12 @@ const LIFT := 1.2         # шар над кривой
 const AHEAD := 3.6        # шар впереди конца вдоль хода: дальше захвата колец крена (2,4 + 0,9)
 
 static var _mat: StandardMaterial3D
+static var _mat_hover: StandardMaterial3D   # XX claude-coaster C9.3: шар под курсором или в драге
 
 var _shape: C_FlexShape
 var _area: Area3D
 var _dragging := false
+var _hover := false
 var _drag_y := 0.0
 var _grab := Vector2.ZERO   # смещение курсора от конца в плоскости начала в момент нажатия
 
@@ -78,6 +80,8 @@ func _sync() -> void:
 	if _shape == null:
 		return
 	var show := _is_active()
+	if not show:
+		_hover = false
 	if _area == null:
 		if not show:
 			return
@@ -92,6 +96,26 @@ func _sync() -> void:
 		_area.position = _shape.end_local + ahead * AHEAD + Vector3(0.0, LIFT, 0.0)
 		if _dragging:
 			_drag_y = _area.global_position.y   # шар поднялся (R/F) или конец сел на сокет: плоскость драга за ним
+	_apply_look()
+
+
+## Шар под курсором или в драге ярче и крупнее
+func on_handle_hover(d: Dictionary) -> void:
+	var on := _area != null and _is_active() and d.get("collider") == _area
+	if on != _hover:
+		_hover = on
+		_apply_look()
+
+
+func _apply_look() -> void:
+	if _area == null:
+		return
+	var mi := _area.get_child(1) as MeshInstance3D
+	if mi == null:
+		return
+	var on := _hover or _dragging
+	mi.material_override = _mat_hover if on else _mat
+	mi.scale = Vector3.ONE * (1.25 if on else 1.0)
 
 
 func _make_handle() -> Area3D:
@@ -101,6 +125,11 @@ func _make_handle() -> Area3D:
 		_mat.albedo_color = Color(0.2, 0.8, 1.0)   # голубая, отличается от оранжевых ручек изгибов
 		_mat.no_depth_test = true
 		_mat.render_priority = 10
+		_mat_hover = StandardMaterial3D.new()
+		_mat_hover.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_mat_hover.albedo_color = Color(0.85, 1.0, 1.0)
+		_mat_hover.no_depth_test = true
+		_mat_hover.render_priority = 10
 	var a := Area3D.new()
 	a.name = "FlexEndHandle"
 	a.collision_layer = 0
@@ -136,6 +165,7 @@ func on_pointer_pressed(d: Dictionary) -> void:
 	_grab = Vector2(l.x, -l.z) - end_xz
 	_drag_y = _area.global_position.y
 	_dragging = true
+	_apply_look()
 	set_process_unhandled_input(true)
 	entity.send_event("on_bend_edit_begin", {})
 	d["consumed"] = true
@@ -181,5 +211,6 @@ func _unhandled_input(event: InputEvent) -> void:
 func _end_drag() -> void:
 	if _dragging:
 		_dragging = false
+		_apply_look()
 		set_process_unhandled_input(false)
 		entity.send_event("on_bend_edit_end", {})

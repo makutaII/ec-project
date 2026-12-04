@@ -11,10 +11,12 @@ const PICK_RADIUS := 1.8
 const LIFT := 1.2        # ручка над рельсом
 
 static var _mat: StandardMaterial3D
+static var _mat_hover: StandardMaterial3D   # XX claude-coaster C9.3: ручка под курсором или в драге
 
 var _shape: C_FlexShape
 var _handles: Array[Area3D] = []
 var _drag := -1
+var _hover := -1
 var _drag_y := 0.0
 
 
@@ -53,6 +55,8 @@ func _sync() -> void:
 	if _drag >= n:
 		_drag = -1
 	var show := _is_active()
+	if not show:
+		_hover = -1
 	var layer := Global.active_layers(['handles']) if show else 0
 	for i in n:
 		var h := _handles[i]
@@ -61,6 +65,28 @@ func _sync() -> void:
 			h.collision_layer = layer
 		if show:
 			h.position = _shape.bend_local(i) + Vector3(0.0, LIFT, 0.0)
+	_apply_look()
+
+
+## XX claude-coaster C9.3: ручка под курсором или в драге ярче и крупнее
+func on_handle_hover(d: Dictionary) -> void:
+	var col = d.get("collider")
+	var i := -1
+	if _is_active() and col is Area3D:
+		i = _handles.find(col)
+	if i != _hover:
+		_hover = i
+		_apply_look()
+
+
+func _apply_look() -> void:
+	for i in _handles.size():
+		var mi := _handles[i].get_child(1) as MeshInstance3D
+		if mi == null:
+			continue
+		var on := i == _hover or i == _drag
+		mi.material_override = _mat_hover if on else _mat
+		mi.scale = Vector3.ONE * (1.25 if on else 1.0)
 
 
 func _make_handle() -> Area3D:
@@ -70,6 +96,11 @@ func _make_handle() -> Area3D:
 		_mat.albedo_color = Color(1.0, 0.65, 0.1)
 		_mat.no_depth_test = true
 		_mat.render_priority = 10
+		_mat_hover = StandardMaterial3D.new()
+		_mat_hover.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_mat_hover.albedo_color = Color(1.0, 0.95, 0.55)
+		_mat_hover.no_depth_test = true
+		_mat_hover.render_priority = 10
 	var a := Area3D.new()
 	a.name = "FlexHandle"
 	a.collision_layer = 0
@@ -103,6 +134,7 @@ func on_pointer_pressed(d: Dictionary) -> void:
 		i = _handles.find(col)	
 	if i >= 0:
 		_drag = i
+		_apply_look()
 		_drag_y = _handles[i].global_position.y
 		entity.send_event("on_bend_edit_begin", {})
 		d["consumed"] = true
@@ -146,6 +178,7 @@ func on_handle_remove(d: Dictionary) -> void:
 func _end_drag() -> void:
 	if _drag >= 0:
 		_drag = -1
+		_apply_look()
 		entity.send_event("on_bend_edit_end", {})
 
 

@@ -62,6 +62,7 @@ func process_tick(_delta):
 		selected_entity.send_event("on_handle_drag", controller.get_mouse_ray_vec())
 	else:
 		_update_hover()
+		_update_handle_hover()   # XX claude-coaster C9.3
 
 
 
@@ -506,6 +507,30 @@ func _update_hover():
 			hovered_entity.add_component(C_Hovered.new())
 	InfoTips.hover(hovered_entity if is_instance_valid(hovered_entity) else null)   # подсказка при наведении (U20a.5): задержку и показ ведет сервис
 
+
+
+## XX claude-coaster C9.3: ручка или кольцо выбранного объекта под курсором подсвечиваются. Тул компонентов не знает: при смене
+## объекта под курсором шлёт выбранному on_handle_hover {collider} (маска как у нажатия, _try_handle_press). Пока тянется ручка,
+## подсветку держит сам компонент
+var _hh_entity: Entity
+var _hh_id := 0
+
+func _update_handle_hover() -> void:
+	if selected_entity == null or not is_instance_valid(selected_entity):
+		_hh_entity = null
+		_hh_id = 0
+		return
+	var col: Object = null
+	if not UIPointer.is_over_ui(get_viewport()):
+		var hit = controller.get_mouse_ray(Global.active_layers(['handles', 'tracks', 'ghost']))
+		if not hit.is_empty():
+			col = hit.collider
+	var id := col.get_instance_id() if col != null else 0
+	if selected_entity == _hh_entity and id == _hh_id:
+		return
+	_hh_entity = selected_entity
+	_hh_id = id
+	selected_entity.send_event("on_handle_hover", {"collider": col})
 
 
 ## Flex

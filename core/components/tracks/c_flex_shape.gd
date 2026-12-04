@@ -841,16 +841,20 @@ func on_end_moved(d: Dictionary) -> void:
 		var l: Vector3 = entity.to_local(sock.pos)
 		if not end_gap_ok(Vector2(l.x, -l.z), prev):
 			sock = {}   # сокет слишком близко к началу или изгибу: не цепляем
+	var snapped_now := false
 	if not sock.is_empty():
 		_snap_to(sock)
-	if not snapped_end:
+		snapped_now = snapped_end   # _snap_to не привязывает к вертикальному сокету
+	if not snapped_now:
 		if not end_gap_ok(p, prev):
+			snapped_end = was_snapped
 			return
 		if was_snapped:   # отцепили: конец остаётся на той же высоте и с тем же креном
 			end_levels = levels_for(end_dy, Global.settings.layer_height)
 			roll_twist = JointMath.twist_for(end_roll, _start_roll_now(), 1.0)
-		target = p
+		snapped_end = false   # сокета рядом нет (или он не годится): конец свободен
 		_snap_id = 0
+		target = p
 	_apply()
 	_validate()
 

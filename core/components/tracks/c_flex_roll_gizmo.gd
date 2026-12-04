@@ -29,6 +29,7 @@ static var _mat_locked: StandardMaterial3D
 static var _mat_arrow: StandardMaterial3D
 static var _mat_start: StandardMaterial3D
 static var _mat_zero: StandardMaterial3D
+static var _mat_hover: StandardMaterial3D   # XX claude-coaster C9.3: кольцо под курсором или в драге
 
 
 ## Одно кольцо: свой ключ крена, ноды, захват
@@ -48,6 +49,7 @@ class Ring extends RefCounted:
 var _shape: C_FlexShape
 var _rings: Array[Ring] = []
 var _drag_ring: Ring
+var _hover_ring: Ring
 
 
 func on_entity_ready() -> void:
@@ -93,6 +95,7 @@ static func _ensure_materials() -> void:
 	_mat_arrow = _unshaded(Color(1.0, 0.85, 0.1))
 	_mat_start = _unshaded(Color(0.75, 0.6, 0.15, 0.7))
 	_mat_zero = _unshaded(Color(0.65, 0.65, 0.7))
+	_mat_hover = _unshaded(Color(1.0, 1.0, 0.75))
 
 
 static func _unshaded(c: Color) -> StandardMaterial3D:
@@ -121,6 +124,7 @@ func _clear_rings() -> void:
 			r.root.queue_free()
 	_rings.clear()
 	_drag_ring = null
+	_hover_ring = null
 
 
 func _make_ring(key: int) -> Ring:
@@ -253,7 +257,7 @@ func _refresh() -> void:
 		r.root.transform = Transform3D(rb, p + rb.z * LIFT)
 		r.root.visible = true
 		var locked := _shape.roll_key_locked(r.key)
-		r.ring.material_override = _mat_locked if locked else _mat_ring
+		r.ring.material_override = _ring_mat(r, locked)
 		var layer := Global.active_layers(['handles']) if _ring_interactive(r, mode) else 0
 		if r.area.collision_layer != layer:
 			r.area.collision_layer = layer
@@ -263,6 +267,33 @@ func _refresh() -> void:
 			_place_arrow(r, r.arrow_start, _shape.start_roll)
 		var note := " (сосед)" if locked else (" (авто)" if _shape.roll_key_auto(r.key) else "")
 		r.label.text = "%s %+.0f°%s" % [_title(r.key), roll, note]
+
+
+## Материал кольца: серое закреплённое, яркое под курсором или в драге, иначе обычное
+func _ring_mat(r: Ring, locked: bool) -> StandardMaterial3D:
+	if locked:
+		return _mat_locked
+	return _mat_hover if (r == _hover_ring or r == _drag_ring) else _mat_ring
+
+
+func _apply_looks() -> void:
+	for r in _rings:
+		r.ring.material_override = _ring_mat(r, _shape.roll_key_locked(r.key))
+
+
+## XX claude-coaster C9.3: кольцо под курсором ярче (событие шлёт SelectTool)
+func on_handle_hover(d: Dictionary) -> void:
+	var col = d.get("collider")
+	var hit: Ring = null
+	if _shape != null and col is Area3D:
+		var mode := _show_mode()
+		for r in _rings:
+			if r.area == col and _ring_interactive(r, mode):
+				hit = r
+				break
+	if hit != _hover_ring:
+		_hover_ring = hit
+		_apply_looks()
 
 
 func _hide(r: Ring) -> void:
@@ -299,6 +330,7 @@ func on_pointer_pressed(d: Dictionary) -> void:
 	for r in _rings:
 		if d.get("collider") == r.area and _ring_interactive(r, mode):
 			_drag_ring = r
+			_apply_looks()
 			entity.send_event("on_roll_key_begin", {"key": r.key})
 			d["consumed"] = true
 			d["drag"] = true
@@ -329,4 +361,5 @@ func on_handle_released(_d: Dictionary) -> void:
 func _end_drag() -> void:
 	if _drag_ring != null:
 		_drag_ring = null
+		_apply_looks()
 		entity.send_event("on_roll_key_end", {})
