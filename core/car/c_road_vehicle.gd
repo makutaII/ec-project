@@ -316,7 +316,7 @@ func _limit_at(st: Dictionary) -> float:
 ## или точку уже проехали. Лучший навес остаётся в _cand
 func _control_dist(st: Dictionary) -> float:
 	_cand = null
-	var host := CSM.devices_of(st.track)
+	var host = CSM.devices_of(st.track)
 	if host == null:
 		return -1.0
 	var pc := (st.track as Entity).get_comp(C_Path) as C_Path
@@ -325,7 +325,7 @@ func _control_dist(st: Dictionary) -> float:
 	for d in host.devices:
 		if not d.can_hold() or not d.applies(active) or not d.holds_for(self):
 			continue
-		var to := (d.s - float(st.dist)) * float(st.dir)
+		var to = (d.s - float(st.dist)) * float(st.dir)
 		if to < -0.02:
 			continue
 		to = maxf(to, 0.0)
