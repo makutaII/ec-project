@@ -79,6 +79,31 @@ func vehicles_on(track: Entity, free_start := 0.0, free_end := 0.0) -> int:
 	return n
 
 
+## XX claude-car CS4c. Хозяин навесов куска дороги (C_RoadDevices) или null
+func devices_of(track: Entity) -> C_RoadDevices:
+	if track == null or not is_instance_valid(track):
+		return null
+	var h = _devices.get(track.get_instance_id())
+	if h == null or not is_instance_valid(h):
+		return null
+	return h as C_RoadDevices
+
+
+func register_devices(h: C_RoadDevices) -> void:
+	if h != null and h.entity != null:
+		_devices[h.entity.get_instance_id()] = h
+
+
+func unregister_devices(h: C_RoadDevices) -> void:
+	if h != null and h.entity != null and _devices.get(h.entity.get_instance_id()) == h:
+		_devices.erase(h.entity.get_instance_id())
+
+
+## Занят ли какой-либо датчик группы (по состоянию последнего тика)
+func group_occupied(group: StringName) -> bool:
+	return bool(_groups_occupied.get(group, false))
+
+
 ## Замер: машины прибавляют сюда время своего физического шага, мкс. Бенч забирает через take_step_usec
 func add_step_usec(us: int) -> void:
 	_step_usec += us
