@@ -101,7 +101,7 @@ func _sync() -> void:
 
 ## Шар под курсором или в драге ярче и крупнее
 func on_handle_hover(d: Dictionary) -> void:
-	var on := _area != null and _is_active() and d.get("collider") == _area
+	var on = _area != null and _is_active() and d.get("collider") == _area
 	if on != _hover:
 		_hover = on
 		_apply_look()
