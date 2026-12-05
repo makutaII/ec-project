@@ -42,6 +42,10 @@ MAT_PREFIXES = ("paint_", "trim_", "glass_", "emit_", "rubber_", "metal_")
 # Запечённые надписи (ATTN_22 I5, кнопка «Текст в текстуру»): один материал с атласом, квадраты по два треугольника, UV2 не нужна, не перекрашивается
 INS_MATERIAL = "trim_inscriptions"
 INS_ATLAS_MAX = 2048
+# Объёмные надписи (ATTN_22 I6, кнопка «Текст в меш»): один меш без UV, материал trim_lettering; предупреждаем, когда они съедают много треугольников
+LET_MATERIAL = "trim_lettering"
+LET_TRI_WARN = 2000
+LET_SHARE_WARN = 0.10
 ANCHOR_PREFIXES = ("anchor_", "light_", "lamp_", "headlight", "taillight", "cab_", "emit_")
 # NEM 303 «Puffer» (обязательная норма, издание 2015), H0: высота середины буфера над головкой рельса 12.2 ±0.5 мм,
 # расстояние между осями буферов 20.0 ±0.2 мм, нижняя кромка тарелки не ниже 9.6 мм.
@@ -666,6 +670,7 @@ def main():
     uv2_missing = 0
     prims_total = 0
     ins_prims = []   # (имя узла, вершин, треугольников) поверхностей с материалом надписей
+    let_tris = 0     # треугольников поверхностей с материалом объёмных надписей
     bbox = None  # в локальных координатах корня (корень без трансформа)
     part_bbox = {}
 
@@ -688,13 +693,15 @@ def main():
         lo = [1e9] * 3
         hi = [-1e9] * 3
         for pr in mesh["primitives"]:
-            is_ins = "material" in pr and g["materials"][pr["material"]].get("name", "") == INS_MATERIAL
-            if not is_ins:
+            mname = g["materials"][pr["material"]].get("name", "") if "material" in pr else ""
+            is_ins = mname == INS_MATERIAL
+            is_let = mname == LET_MATERIAL
+            if not is_ins and not is_let:
                 prims_total += 1
             at = pr["attributes"]
-            if "TEXCOORD_0" not in at:
+            if "TEXCOORD_0" not in at and not is_let:
                 rep.add("WARN", "Меш '%s': нет UV0. Покраска плоским цветом работает, текстуры нет." % node_name(g, i))
-            if "TEXCOORD_1" not in at and not is_ins:
+            if "TEXCOORD_1" not in at and not is_ins and not is_let:
                 uv2_missing += 1
             if "NORMAL" not in at:
                 rep.add("WARN", "Меш '%s': нет нормалей." % node_name(g, i))
@@ -703,6 +710,8 @@ def main():
             else:
                 tris_here = g["accessors"][at["POSITION"]]["count"] // 3
             tris_total += tris_here
+            if is_let:
+                let_tris += tris_here
             if is_ins:
                 ins_prims.append((node_name(g, i), g["accessors"][at["POSITION"]]["count"], tris_here))
             pos = g["accessors"][at["POSITION"]]
@@ -748,6 +757,12 @@ def main():
         rep.add("WARN", "Нет материалов paint_*. Покраска зоной «Весь корпус» зальёт ВСЕ непрозрачные поверхности (сталь, резину, днище). "
                         "Назовите красимые материалы paint_body, paint_roof и т.д.")
     check_inscriptions(g, binb, mats_used, ins_prims, rep)
+    if let_tris:
+        share = float(let_tris) / max(1, tris_total)
+        rep.add("INFO", "Объёмные надписи: %d треугольников (%.1f%% модели), материал '%s' не перекрашивается." % (let_tris, 100.0 * share, LET_MATERIAL))
+        if let_tris > LET_TRI_WARN or share > LET_SHARE_WARN:
+            rep.add("WARN", "Объёмные надписи занимают %d треугольников (%.1f%% модели, порог %d или %.0f%%). Blender: меньше «разрешение кривых», толщина 0, "
+                            "мелкие надписи (ниже 20 см) в «Текст в текстуру»." % (let_tris, 100.0 * share, LET_TRI_WARN, 100.0 * LET_SHARE_WARN))
     unnamed = [k for k in mats_used if not k.lower().startswith(MAT_PREFIXES)]
     if paint_mats and unnamed:
         rep.add("INFO", "Материалы без префикса (красить не планируется): %s" % ", ".join(sorted(unnamed)))

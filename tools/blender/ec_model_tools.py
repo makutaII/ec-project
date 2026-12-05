@@ -13,7 +13,8 @@
   роли, имена, масштаб и поворот, материалы (paint_*), UV и UV2, треугольники, анимации mech_*, метка Z=0 (ось буферов), стандартная высота буферов.
   Помощники: назначить роль, применить трансформы правильно (кузов целиком, детали только поворот и масштаб), эталон «рельс и колёса»,
   ключи покоя и рабочего положения механизма.
-  Надписи (блок «2б»): «Текст в текстуру» запекает объекты Text в атлас PNG и один меш Inscriptions (ATTN_22 I5, CHEATSHEET шаг 13).
+  Надписи (блок «2б»): «Текст в текстуру» запекает объекты Text в атлас PNG и один меш Inscriptions (ATTN_22 I5, CHEATSHEET шаг 13);
+  «Текст в меш» превращает крупные рельефные буквы в один экономный меш Lettering (ATTN_22 I6).
   Экспорт: glb с нужными настройками (свойства оператора подбираются под версию Blender), затем tools/glb_preflight.py по готовому файлу.
 Из Blender ничего не пишется в репозиторий, кроме самого .glb и атласа надписей <id>_inscriptions.png рядом с ним.
 """
@@ -397,8 +398,8 @@ def check_model(scene, buffer_h=BUFFER_H, kind="trains", brush=False):
                 add("WARN", "Меш '%s': пустой слот материала." % o.name, o)
             else:
                 mats[sl.material.name] = sl.material
-        if o.name == INS_MESH:
-            continue    # квадраты надписей (I5): одна UV-карта на атлас, UV2 не нужна
+        if o.name in (INS_MESH, LET_MESH):
+            continue    # надписи: у квадратов (I5) одна UV-карта на атлас, у объёмных букв (I6) UV нет, UV2 не нужна ни тем, ни другим
         uvs = len(o.data.uv_layers)
         if uvs == 0:
             add("WARN", "Меш '%s': нет UV-карт (кнопка «Создать UV1/UV2»)." % o.name, o)
@@ -445,6 +446,14 @@ def check_model(scene, buffer_h=BUFFER_H, kind="trains", brush=False):
             add("INFO", "Надписи: %d квадратов (%d треугольников), атлас %d x %d px." % (quads, quads * 2, im.size[0], im.size[1]), o)
             if max(im.size[0], im.size[1]) > INS_ATLAS_MAX:
                 add("WARN", "Атлас надписей %d x %d больше предела %d: увеличьте «мм на пиксель» и запеките заново." % (im.size[0], im.size[1], INS_ATLAS_MAX), o)
+
+    for o in meshes:
+        if o.name != LET_MESH:
+            continue
+        lt = tri_count(o)
+        add("INFO", "Объёмные надписи (меш '%s'): %d треугольников." % (o.name, lt), o)
+        if lt > LET_TRI_WARN:
+            add("WARN", "Объёмные надписи занимают %d треугольников (порог %d): уменьшите разрешение кривых или переведите мелкие надписи в «Текст в текстуру»." % (lt, LET_TRI_WARN), o)
 
     # ---- анимации ----
     seen = set()
@@ -1191,7 +1200,7 @@ def mesh_datas(scene):
         return []
     out, seen = [], set()
     for o in export_set(bodies[0]):
-        if o.type == "MESH" and o.name != INS_MESH and o.data not in seen:   # меш надписей (I5) без UV2: кисти он не нужен
+        if o.type == "MESH" and o.name not in (INS_MESH, LET_MESH) and o.data not in seen:   # меши надписей (I5, I6) без UV2: кисти они не нужны
             seen.add(o.data)
             out.append((o, o.data))
     return out
@@ -1959,7 +1968,7 @@ def world_bvh(objs):
     verts, tris = [], []
     dg = depsgraph()
     for o in objs:
-        if o.type != "MESH" or o.name == INS_MESH:
+        if o.type != "MESH" or o.name in (INS_MESH, LET_MESH):
             continue
         ev = o.evaluated_get(dg)
         me = ev.to_mesh()
@@ -1993,7 +2002,7 @@ def text_lift(bvh, center, u, v, n, w_m, h_m):
     return best
 
 
-def collect_texts(scene, selected, prefix):
+def collect_texts(scene, selected, prefix, src_collection=INS_SRC_COLLECTION):
     """Text для запекания: выделенные, все с префиксом имени и все, что уже лежат в коллекции исходников (повторный запуск пересобирает
     весь набор, а не только выделенное). Без повторов, по имени"""
     out = {}
@@ -2001,7 +2010,7 @@ def collect_texts(scene, selected, prefix):
     for o in scene.objects:
         if o.type != "FONT":
             continue
-        in_src = any(c.name == INS_SRC_COLLECTION for c in o.users_collection)
+        in_src = any(c.name == src_collection for c in o.users_collection)
         if o in selected or in_src or (pre and o.name.lower().startswith(pre)):
             out[o.name] = o
     return [out[k] for k in sorted(out)]
@@ -2158,6 +2167,208 @@ def bake_inscriptions(scene, texts, mm_px, offset_mm, atlas_path):
     return items
 
 
+# ---------------------------------------------------------------- Надписи: Text в экономный меш (ATTN_22 I6)
+
+LET_MESH = "Lettering"                    # один меш со всеми объёмными надписями, ребёнок кузова
+LET_MATERIAL = "trim_lettering"           # не paint_*: не перекрашивается; один материал на весь меш
+LET_SRC_COLLECTION = "EC_text3d_src"      # исходные Text после преобразования (отдельно от EC_text_src атласа I5)
+LET_TRI_WARN = 2000                       # треугольников надписей, с которых предупреждаем (поле в панели, значение по умолчанию)
+LET_SHARE_WARN = 0.10                     # доля треугольников модели, с которой предупреждает glb_preflight
+LET_SMALL_M = 0.20                        # мельче 20 см (высота кадра надписи): выгоднее «Текст в текстуру»
+
+
+def srgb_to_linear(c):
+    c = max(0.0, min(1.0, float(c)))
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def poly_tris(poly):
+    """Число треугольников многоугольника из n вершин при триангуляции"""
+    return max(0, len(poly) - 2)
+
+
+def strip_back_caps(verts, polys, depth):
+    """Убирает грани, смотрящие вниз (-Z, задняя крышка и вторая сторона плоского текста: они прижаты к кузову и не видны), выбрасывает
+    ставшие ненужными вершины; при толщине больше 0 сдвигает меш так, чтобы задняя плоскость лежала на Z=0 (буквы растут от поверхности).
+    verts: [(x, y, z)], polys: [(i, j, k, ...)]. Возвращает (verts, polys)"""
+    keep = []
+    for p in polys:
+        nx = ny = nz = 0.0
+        for k in range(len(p)):
+            a, b = verts[p[k]], verts[p[(k + 1) % len(p)]]
+            nx += (a[1] - b[1]) * (a[2] + b[2])
+            ny += (a[2] - b[2]) * (a[0] + b[0])
+            nz += (a[0] - b[0]) * (a[1] + b[1])
+        ln = math.sqrt(nx * nx + ny * ny + nz * nz)
+        if ln > 1e-18 and nz / ln < -0.9:
+            continue
+        keep.append(p)
+    used = sorted({i for p in keep for i in p})
+    remap = {old: new for new, old in enumerate(used)}
+    nv = [verts[i] for i in used]
+    if depth > 0 and nv:
+        z0 = min(v[2] for v in nv)
+        nv = [(v[0], v[1], v[2] - z0) for v in nv]
+    return nv, [tuple(remap[i] for i in p) for p in keep]
+
+
+def text_frame(obj):
+    """Плоскость Text в мире: центр кадра, оси надписи (u вправо, v вверх, n наружу), размеры кадра в метрах"""
+    world = obj.matrix_world.copy()
+    loc, rot, scl = world.decompose()
+    x0, x1, y0, y1 = text_bounds(obj)
+    sx, sy = abs(scl.x), abs(scl.y)
+    center = loc + rot @ Vector(((x0 + x1) / 2.0 * sx, (y0 + y1) / 2.0 * sy, 0.0))
+    return {"world": world, "sx": sx, "center": center, "u": rot @ Vector((1.0, 0.0, 0.0)), "v": rot @ Vector((0.0, 1.0, 0.0)),
+            "n": rot @ Vector((0.0, 0.0, 1.0)), "w_m": (x1 - x0) * sx, "h_m": (y1 - y0) * sy}
+
+
+def text_to_mesh_data(scene, obj, res, depth_m):
+    """Text в многоугольники (локальные оси Text): временная копия данных кривой с заданным разрешением и толщиной, Text не меняется.
+    Возвращает (verts, polys) после strip_back_caps"""
+    cu = obj.data.copy()
+    tmp = None
+    me = None
+    try:
+        sx = max(abs(obj.matrix_world.to_scale().x), 1e-6)
+        _set_attrs(cu, resolution_u=res, extrude=depth_m / sx / 2.0, bevel_depth=0.0, bevel_resolution=0,
+                   fill_mode="BOTH" if depth_m > 0 else "FRONT")
+        tmp = bpy.data.objects.new("EC_text3d_tmp", cu)
+        scene.collection.objects.link(tmp)
+        bpy.context.view_layer.update()
+        ev = tmp.evaluated_get(depsgraph())
+        me = bpy.data.meshes.new_from_object(ev)
+        verts = [tuple(v.co) for v in me.vertices]
+        polys = [tuple(p.vertices) for p in me.polygons]
+    finally:
+        if tmp is not None:
+            bpy.data.objects.remove(tmp, do_unlink=True)
+        bpy.data.curves.remove(cu)
+        if me is not None:
+            bpy.data.meshes.remove(me)
+    return strip_back_caps(verts, polys, depth_m)
+
+
+def make_lettering_material(color_srgb):
+    """Материал объёмных надписей: Principled, плоский цвет, непрозрачный. Имя trim_lettering: не paint_*"""
+    mat = bpy.data.materials.get(LET_MATERIAL) or bpy.data.materials.new(LET_MATERIAL)
+    _set_attrs(mat, use_nodes=True)
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    out.location = (300, 0)
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    bsdf.inputs["Base Color"].default_value = tuple(srgb_to_linear(c) for c in color_srgb) + (1.0,)
+    bsdf.inputs["Roughness"].default_value = 0.8
+    for key in ("Specular IOR Level", "Specular"):
+        if key in bsdf.inputs:
+            bsdf.inputs[key].default_value = 0.0
+            break
+    _set_attrs(mat, diffuse_color=tuple(srgb_to_linear(c) for c in color_srgb) + (1.0,))
+    return mat
+
+
+def bake_lettering(scene, texts, res, depth_mm, offset_mm, tri_limit):
+    """Text -> один меш LET_MESH (ребёнок кузова) с материалом LET_MATERIAL; исходные Text в коллекцию LET_SRC_COLLECTION.
+    Возвращает отчёт [(ERROR|WARN|INFO, текст, имя объекта|None)]"""
+    items = []
+
+    def add(level, text, obj=None):
+        items.append((level, text, obj.name if obj else None))
+
+    bodies = find_body(scene)
+    if len(bodies) != 1:
+        add("ERROR", "Объектов с Custom Property role = body: %d, нужен ровно один (кузов)." % len(bodies))
+        return items
+    body = bodies[0]
+    if not texts:
+        add("ERROR", "Нет объектов Text: выделите их или назовите с префиксом из поля «Префикс имени» (блок «Text в меш»).")
+        return items
+
+    old = bpy.data.objects.get(LET_MESH)
+    if old is not None:
+        old_me = old.data
+        bpy.data.objects.remove(old, do_unlink=True)
+        if old_me is not None and old_me.users == 0:
+            bpy.data.meshes.remove(old_me)
+
+    depth_m = depth_mm / 1000.0
+    offset_m = offset_mm / 1000.0
+    bvh = world_bvh(export_set(body))
+    if bvh is None:
+        add("WARN", "В модели нет мешей кузова: прижать надписи к поверхности нечем, меш стоит на плоскости Text со смещением %.1f мм." % offset_mm)
+
+    all_verts, all_polys, colors, total = [], [], [], 0
+    for t in texts:
+        fr = text_frame(t)
+        if fr["w_m"] < 1e-4 or fr["h_m"] < 1e-4:
+            add("WARN", "Text '%s' пустой: пропущен." % t.name, t)
+            continue
+        verts, polys = text_to_mesh_data(scene, t, res, depth_m)
+        if not polys:
+            add("WARN", "Text '%s': после преобразования граней нет, пропущен." % t.name, t)
+            continue
+        lift = text_lift(bvh, fr["center"], fr["u"], fr["v"], fr["n"], fr["w_m"], fr["h_m"]) if bvh is not None else None
+        if bvh is not None and lift is None:
+            add("WARN", "Text '%s': лучи не нашли поверхность кузова ближе %d см от плоскости надписи. Меш остался на плоскости Text со смещением %.1f мм: "
+                        "положите Text на борт (плоскость надписи у поверхности)." % (t.name, int(INS_HIT_MAX * 100), offset_mm), t)
+        shift = fr["n"] * ((lift or 0.0) + offset_m)
+        base = len(all_verts)
+        for v in verts:
+            w = fr["world"] @ Vector(v) + shift
+            all_verts.append((w[0], w[1], w[2]))
+        all_polys.extend(tuple(base + i for i in p) for p in polys)
+        n_tri = sum(poly_tris(p) for p in polys)
+        total += n_tri
+        colors.append((t, text_color(t)))
+        body_txt = (t.data.body or "").replace("\n", " / ")
+        add("INFO", "Надпись '%s' («%s»): %d треугольников, %.1f x %.1f см, толщина %.0f мм, разрешение кривых %d." %
+            (t.name, body_txt[:40], n_tri, fr["w_m"] * 100.0, fr["h_m"] * 100.0, depth_mm, res), t)
+        if fr["h_m"] < LET_SMALL_M:
+            add("WARN", "Text '%s': высота кадра %.1f см, мельче %d см. Для такой надписи выгоднее «Текст в текстуру» (2 треугольника вместо %d, ровная на любом расстоянии)." %
+                (t.name, fr["h_m"] * 100.0, int(LET_SMALL_M * 100), n_tri), t)
+    if not all_polys:
+        add("ERROR", "Ни у одного Text нет граней.")
+        return items
+    if offset_mm < INS_OFFSET_MIN_MM and depth_mm <= 0:
+        add("WARN", "Смещение %.2f мм меньше %.1f мм у плоского текста: на расстоянии буквы сливаются с кузовом (z-fighting, мерцание). Поставьте 2-3 мм или толщину." % (offset_mm, INS_OFFSET_MIN_MM))
+    if len({tuple(round(c, 3) for c in col) for _, col in colors}) > 1:
+        add("WARN", "У Text разные цвета, а материал один (%s): взят цвет '%s'. Разноцветные надписи запекайте в атлас («Текст в текстуру»)." % (LET_MATERIAL, colors[0][0].name))
+
+    me = bpy.data.meshes.new(LET_MESH)
+    me.from_pydata(all_verts, [], all_polys)
+    me.materials.append(make_lettering_material(colors[0][1]))
+    me.update()
+    ob = bpy.data.objects.new(LET_MESH, me)
+    (body.users_collection[0] if body.users_collection else scene.collection).objects.link(ob)
+    ob.parent = body
+    ob.matrix_parent_inverse = body.matrix_world.inverted()     # вершины заданы в мировых осях
+
+    col = bpy.data.collections.get(LET_SRC_COLLECTION)
+    if col is None:
+        col = bpy.data.collections.new(LET_SRC_COLLECTION)
+        scene.collection.children.link(col)
+    _set_attrs(col, hide_render=True)
+    for t, _ in colors:
+        mw = t.matrix_world.copy()
+        t.parent = None
+        t.matrix_world = mw
+        for c in list(t.users_collection):
+            c.objects.unlink(t)
+        col.objects.link(t)
+
+    model_tris = sum(tri_count(o) for o in export_set(body) if o.type == "MESH" and o.name != LET_MESH)
+    share = 100.0 * total / max(1, model_tris + total)
+    add("INFO", "Итог: %d надписей, %d треугольников надписей (%.1f%% модели, без надписей в модели %d), меш '%s', материал '%s' (не перекрашивается). "
+                "Исходные Text перенесены в коллекцию %s (в экспорт не идут): правьте их там и нажмите кнопку снова." %
+        (len(colors), total, share, model_tris, LET_MESH, LET_MATERIAL, LET_SRC_COLLECTION))
+    if total > tri_limit:
+        add("WARN", "Надписи занимают %d треугольников, порог %d (%.1f%% модели). Уменьшите «разрешение кривых» (минимум 1-2), толщину 0 или переведите мелкие надписи "
+                    "в «Текст в текстуру»." % (total, tri_limit, share))
+    return items
+
+
 # ---------------------------------------------------------------- Blender: свойства, операторы, панель
 
 class ECSettings(bpy.types.PropertyGroup):
@@ -2192,6 +2403,12 @@ class ECSettings(bpy.types.PropertyGroup):
                                  "Меньше 1 мм вдали сливается с кузовом (z-fighting); 2-3 мм не видно сбоку", default=3.0, min=0.2, max=20.0, precision=1)
     ins_prefix: StringProperty(name="Префикс имени", description="Объекты Text с таким началом имени запекаются без выделения (вместе с выделенными и теми, что уже лежат в коллекции исходников)",
                                default="ins_")
+    txm_prefix: StringProperty(name="Префикс имени", description="Text с таким началом имени превращаются в меш без выделения (вместе с выделенными и теми, что уже лежат в коллекции EC_text3d_src)", default="txm_")
+    txm_res: IntProperty(name="Разрешение кривых", description="Отрезков на сегмент кривой буквы: 3 по умолчанию, 1-2 грубее (острые углы букв остаются острыми, дуги становятся ломаными), 4 и больше дороже; число треугольников покажет отчёт",
+                         default=3, min=1, max=12)
+    txm_depth_mm: FloatProperty(name="Толщина, мм", description="Толщина букв. 0: плоский текст, только лицевая грань; больше 0: буквы растут от поверхности наружу (задняя грань убирается)",
+                                default=0.0, min=0.0, max=300.0, precision=1)
+    txm_tri_limit: IntProperty(name="Порог треугольников", description="Выше этого числа треугольников надписей отчёт даёт предупреждение", default=LET_TRI_WARN, min=100, max=50000)
     uv2_margin_px: FloatProperty(name="Поле UV2, px", description="Поле между островами UV2 в пикселях слоя. Много мелких островов (тысячи): 1 и меньше, "
                                  "иначе поля съедают лист и острова становятся крошечными", default=1.0, min=0.0, max=8.0, precision=2)
 
@@ -2730,6 +2947,26 @@ class EC_OT_text_to_tex(bpy.types.Operator):
         return {"CANCELLED"} if e else {"FINISHED"}
 
 
+class EC_OT_text_to_mesh(bpy.types.Operator):
+    bl_idname = "ec.text_to_mesh"
+    bl_label = "Текст в меш"
+    bl_description = ("Крупные рельефные буквы: объекты Text (выделенные, с префиксом имени и уже лежащие в коллекции EC_text3d_src) превращаются в один меш Lettering "
+                      "с материалом trim_lettering (не перекрашивается) и ограниченным числом треугольников: разрешение кривых, толщина (0: плоский), без фаски и задней грани. "
+                      "Мелкие надписи (ниже 20 см) выгоднее «Текст в текстуру». Смещение берётся из блока «Надписи (Text в атлас)». Отчёт в панели и в тексте EC_report")
+
+    def execute(self, context):
+        s = settings(context.scene)
+        texts = collect_texts(context.scene, set(context.selected_objects), s.txm_prefix, LET_SRC_COLLECTION)
+        items = bake_lettering(context.scene, texts, s.txm_res, s.txm_depth_mm, s.ins_offset_mm, s.txm_tri_limit)
+        text = format_report(items)
+        copied = publish_report("Текст в меш", text, REPORT_TEXT)
+        print(text)
+        e, w, i = summarize(items)
+        self.report({"ERROR"} if e else ({"WARNING"} if w else {"INFO"}),
+                    "Текст в меш: ERROR %d, WARN %d. %s" % (e, w, "Отчёт скопирован в буфер обмена" if copied else "Отчёт в тексте EC_report"))
+        return {"CANCELLED"} if e else {"FINISHED"}
+
+
 class EC_OT_export(bpy.types.Operator):
     bl_idname = "ec.export"
     bl_label = "Экспорт .glb"
@@ -2803,6 +3040,14 @@ class EC_PT_panel(bpy.types.Panel):
         col.prop(s, "ins_offset_mm")
         col.prop(s, "ins_prefix")
         box.operator("ec.text_to_tex", icon="FONT_DATA")
+        box.separator()
+        box.label(text="Text в меш (крупные рельефные буквы)")
+        col = box.column(align=True)
+        col.prop(s, "txm_res")
+        col.prop(s, "txm_depth_mm")
+        col.prop(s, "txm_tri_limit")
+        col.prop(s, "txm_prefix")
+        box.operator("ec.text_to_mesh", icon="MESH_DATA")
 
         box = lay.box()
         box.label(text="3. Механизм (анимация)")
@@ -2865,7 +3110,7 @@ class EC_PT_panel(bpy.types.Panel):
 
 
 CLASSES = (ECSettings, EC_OT_check, EC_OT_show_report, EC_OT_copy_report, EC_OT_open_report, EC_OT_set_role, EC_OT_clear_role, EC_OT_add_buffers,
-           EC_OT_prepare, EC_OT_static_body, EC_OT_clean_copy, EC_OT_parent_body, EC_OT_make_unit, EC_OT_linear_keys, EC_OT_bake_cycle, EC_OT_make_uvs, EC_OT_remove_uv2, EC_OT_add_uv2_weight, EC_OT_pack_uv2, EC_OT_uv2_report, EC_OT_trim_uvs, EC_OT_refs, EC_OT_text_to_tex, EC_OT_mech_key, EC_OT_mech_id_from_action, EC_OT_export, EC_PT_panel)
+           EC_OT_prepare, EC_OT_static_body, EC_OT_clean_copy, EC_OT_parent_body, EC_OT_make_unit, EC_OT_linear_keys, EC_OT_bake_cycle, EC_OT_make_uvs, EC_OT_remove_uv2, EC_OT_add_uv2_weight, EC_OT_pack_uv2, EC_OT_uv2_report, EC_OT_trim_uvs, EC_OT_refs, EC_OT_text_to_tex, EC_OT_text_to_mesh, EC_OT_mech_key, EC_OT_mech_id_from_action, EC_OT_export, EC_PT_panel)
 
 
 def register():

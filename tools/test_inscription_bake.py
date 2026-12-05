@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Проверка запекания надписей (ATTN_22 I5):  python tools/test_inscription_bake.py
+"""Проверка надписей на моделях (ATTN_22 I5 «Текст в текстуру» и I6 «Текст в меш»):  python tools/test_inscription_bake.py
 
 1. Чистые функции tools/blender/ec_model_tools.py без Blender (модуль bpy подменён заглушкой): размеры, укладка в атлас, UV, сборка атласа,
    PNG, цвет, выбор Text, прижим луча, отчёт об ошибках.
 2. tools/glb_preflight.py на .glb, собранном из data/models/wagon_coal_01 с добавленным мешем надписей: материал, альфа-режим, атлас,
    квадраты, и что меш надписей не считается «мешем без UV2».
-Рендер Workbench, меш, материал и экспорт проверяются в Blender (см. ATTN_22 I5, проверка в Blender).
+3. I6: удаление задних граней и сдвиг, счёт треугольников, отчёт об ошибках; preflight на меше объёмных надписей (порог треугольников, без UV).
+Рендер Workbench, преобразование Text в меш, материалы и экспорт проверяются в Blender (см. ATTN_22 I5 и I6, проверка в Blender).
 """
 import importlib.util
 import json
@@ -267,16 +268,16 @@ def add_acc(j, binb, data, comp, typ, count, mm=None):
     return len(j["accessors"]) - 1, binb
 
 
-def build(quads=2, alpha="MASK", texture=True, atlas=(256, 128), bad_quads=False, name="trim_inscriptions"):
+def build(quads=2, alpha="MASK", texture=True, atlas=(256, 128), bad_quads=False, name="trim_inscriptions", uv=True):
     j, binb = load(SRC)
     nodes = j["nodes"]
     body = next(i for i, n in enumerate(nodes) if (n.get("extras") or {}).get("role") == "body")
-    verts, uv, idx = [], [], []
+    verts, uv_c, idx = [], [], []
     for q in range(quads):
         x0 = -0.5 + q * 0.6
         base = len(verts)
         verts += [(x0, 0.0, 1.0), (x0 + 0.5, 0.0, 1.0), (x0 + 0.5, 0.0, 1.1), (x0, 0.0, 1.1)]
-        uv += [(0, 0), (1, 0), (1, 1), (0, 1)]
+        uv_c += [(0, 0), (1, 0), (1, 1), (0, 1)]
         idx += [base, base + 1, base + 2, base, base + 2, base + 3]
     if bad_quads:
         idx = idx[:-3]
@@ -285,12 +286,12 @@ def build(quads=2, alpha="MASK", texture=True, atlas=(256, 128), bad_quads=False
     hi = [max(v[k] for v in verts) for k in range(3)]
     a_pos, binb = add_acc(j, binb, struct.pack("<%df" % len(flat), *flat), 5126, "VEC3", len(verts), (lo, hi))
     a_nor, binb = add_acc(j, binb, struct.pack("<%df" % (3 * len(verts)), *([0.0, -1.0, 0.0] * len(verts))), 5126, "VEC3", len(verts))
-    a_uv, binb = add_acc(j, binb, struct.pack("<%df" % (2 * len(uv)), *[c for p in uv for c in p]), 5126, "VEC2", len(uv))
+    a_uv, binb = add_acc(j, binb, struct.pack("<%df" % (2 * len(uv_c)), *[c for p in uv_c for c in p]), 5126, "VEC2", len(uv_c))
     a_idx, binb = add_acc(j, binb, struct.pack("<%dH" % len(idx), *idx), 5123, "SCALAR", len(idx))
     mat = {"name": name, "pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 1], "metallicFactor": 0.0, "roughnessFactor": 0.8}}
     if alpha != "OPAQUE":
         mat["alphaMode"] = alpha
-    if texture:
+    if texture and name == "trim_inscriptions":
         import numpy as np
         png = mod.png_bytes(np.zeros((atlas[1], atlas[0], 4), dtype=np.uint8))
         bv, binb = add_view(j, binb, png)
@@ -298,7 +299,10 @@ def build(quads=2, alpha="MASK", texture=True, atlas=(256, 128), bad_quads=False
         j.setdefault("textures", []).append({"source": len(j["images"]) - 1})
         mat["pbrMetallicRoughness"]["baseColorTexture"] = {"index": len(j["textures"]) - 1}
     j["materials"].append(mat)
-    j["meshes"].append({"name": "Inscriptions", "primitives": [{"attributes": {"POSITION": a_pos, "NORMAL": a_nor, "TEXCOORD_0": a_uv},
+    attrs = {"POSITION": a_pos, "NORMAL": a_nor}
+    if uv:
+        attrs["TEXCOORD_0"] = a_uv
+    j["meshes"].append({"name": "Inscriptions", "primitives": [{"attributes": attrs,
                                                                 "indices": a_idx, "material": len(j["materials"]) - 1}]})
     nodes.append({"name": "Inscriptions", "mesh": len(j["meshes"]) - 1})
     nodes[body].setdefault("children", []).append(len(nodes) - 1)
@@ -339,6 +343,51 @@ if loaded:
     check("надписи: не квадраты (3 вершины лишние треугольники) это WARN", len([ln for ln in lines(bq, "[WARN]") if "ожидаются квадраты" in ln]) == 1, lines(bq, "квадрат"))
     other = build(name="paint_inscriptions")
     check("другое имя материала проверку надписей не включает (обычные правила прозрачности)", not lines(other, "Надписи:") and len(lines(other, "прозрачный")) in (0, 1) and not lines(other, "ожидаются квадраты"))
+
+# ---------------------------------------------------------------- 3. I6: «Текст в меш»
+
+if loaded:
+    check("poly_tris: треугольник 1, четырёхугольник 2, пятиугольник 3, вырожденный 0", [mod.poly_tris(p) for p in ((0, 1, 2), (0, 1, 2, 3), (0, 1, 2, 3, 4), (0, 1))] == [1, 2, 3, 0])
+    check("srgb_to_linear: обратно к linear_to_srgb", all(abs(mod.srgb_to_linear(mod.linear_to_srgb(c)) - c) < 1e-9 for c in (0.0, 0.002, 0.2, 0.5, 1.0)))
+    # плоский квадрат лицом вверх (+Z) и его двойник лицом вниз (-Z)
+    front = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)]
+    verts = front + [(0, 0, 0), (0, 1, 0), (1, 1, 0), (1, 0, 0)]
+    nv, npol = mod.strip_back_caps(verts, [(0, 1, 2, 3), (4, 5, 6, 7)], 0.0)
+    check("strip_back_caps: вторая сторона плоского текста убрана вместе с лишними вершинами", len(npol) == 1 and len(nv) == 4 and npol[0] == (0, 1, 2, 3), (nv, npol))
+    # коробка толщиной 0.01 с z от -0.005 до 0.005: убирается нижняя крышка, меш сдвигается на Z=0
+    bx = [(0, 0, -0.005), (1, 0, -0.005), (1, 1, -0.005), (0, 1, -0.005), (0, 0, 0.005), (1, 0, 0.005), (1, 1, 0.005), (0, 1, 0.005)]
+    polys = [(3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
+    nv, npol = mod.strip_back_caps(bx, polys, 0.01)
+    check("strip_back_caps: у коробки убрана нижняя крышка (5 граней), боковые и лицевая остались", len(npol) == 5 and len(nv) == 8, (len(npol), len(nv)))
+    check("strip_back_caps: толщина больше 0 сдвигает меш: низ на Z=0, верх на 0.01", abs(min(v[2] for v in nv)) < 1e-12 and abs(max(v[2] for v in nv) - 0.01) < 1e-12, [v[2] for v in nv])
+    nv0, _ = mod.strip_back_caps(bx, polys, 0.0)
+    check("strip_back_caps: при толщине 0 сдвига нет", min(v[2] for v in nv0) == -0.005)
+    check("strip_back_caps: счёт треугольников коробки без нижней крышки = 5 граней x 2", sum(mod.poly_tris(p) for p in npol) == 10)
+    got = [o.name for o in mod.collect_texts(types.SimpleNamespace(objects=[Obj("a", cols=["EC_text3d_src"]), Obj("b", cols=["EC_text_src"]), Obj("txm_c")]), set(), "txm_", "EC_text3d_src")]
+    check("collect_texts: у I6 свои исходники (EC_text3d_src) и префикс, коллекция атласа I5 не мешается", got == ["a", "txm_c"], got)
+    mod.find_body = lambda sc: []
+    it = mod.bake_lettering(None, [Obj("t")], 3, 0.0, 3.0, 2000)
+    check("bake_lettering: нет кузова: ERROR про role = body", len(it) == 1 and it[0][0] == "ERROR" and "role = body" in it[0][1], it)
+    mod.find_body = lambda sc: [Obj("body", "MESH")]
+    it = mod.bake_lettering(None, [], 3, 0.0, 3.0, 2000)
+    check("bake_lettering: нет Text: ERROR с подсказкой про префикс", len(it) == 1 and it[0][0] == "ERROR" and "префикс" in it[0][1].lower(), it)
+
+
+def build_let(quads, uv=False):
+    return build(quads=quads, alpha="OPAQUE", texture=False, name="trim_lettering", uv=uv)
+
+
+if loaded:
+    small = build_let(20)
+    check("объёмные надписи: preflight не падает, строка с числом треугольников", "Итог:" in small and len(lines(small, "Объёмные надписи: 40 треугольников")) == 1, lines(small, "Объёмные"))
+    check("объёмные надписи: мало треугольников, предупреждения нет", not lines(small, "Объёмные надписи занимают"))
+    check("объёмные надписи: меш без UV не даёт «нет UV0» и не считается «мешем без UV2»",
+          not [ln for ln in lines(small, "UV0") if "Inscriptions" in ln] and not lines(small, "UV2 (TEXCOORD_1) нет у"), lines(small, "UV"))
+    check("объёмные надписи: материал trim_lettering непрозрачный, замечаний про прозрачность и префикс нет", not lines(small, "прозрачный") and not [ln for ln in lines(small, "без префикса") if "trim_lettering" in ln])
+    many = build_let(1100)
+    check("объёмные надписи: 2200 треугольников это WARN с советом про «Текст в текстуру»",
+          len([ln for ln in lines(many, "[WARN]") if "Объёмные надписи занимают 2200" in ln and "Текст в текстуру" in ln]) == 1, lines(many, "Объёмные"))
+    check("объёмные надписи: у обычного меша с UV и не trim_lettering замечание про UV0 остаётся", len(lines(build(quads=2, uv=False), "UV0")) >= 1)
 
 print()
 if fails:
