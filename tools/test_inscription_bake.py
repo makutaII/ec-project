@@ -1,0 +1,347 @@
+#!/usr/bin/env python3
+"""Проверка запекания надписей (ATTN_22 I5):  python tools/test_inscription_bake.py
+
+1. Чистые функции tools/blender/ec_model_tools.py без Blender (модуль bpy подменён заглушкой): размеры, укладка в атлас, UV, сборка атласа,
+   PNG, цвет, выбор Text, прижим луча, отчёт об ошибках.
+2. tools/glb_preflight.py на .glb, собранном из data/models/wagon_coal_01 с добавленным мешем надписей: материал, альфа-режим, атлас,
+   квадраты, и что меш надписей не считается «мешем без UV2».
+Рендер Workbench, меш, материал и экспорт проверяются в Blender (см. ATTN_22 I5, проверка в Blender).
+"""
+import importlib.util
+import json
+import math
+import os
+import random
+import struct
+import subprocess
+import sys
+import tempfile
+import types
+import zlib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+SRC = os.path.join(ROOT, "data", "models", "wagon_coal_01", "wagon_coal_01.glb")
+PREFLIGHT = os.path.join(HERE, "glb_preflight.py")
+fails = []
+
+
+def check(label, ok, extra=""):
+    print(("PASS " if ok else "FAIL ") + label + ("" if ok else "  " + str(extra)))
+    if not ok:
+        fails.append(label)
+
+
+# ---------------------------------------------------------------- 1. функции Blender-скрипта с заглушкой bpy
+
+class Anything:
+    def __call__(self, *a, **k):
+        return Anything()
+
+    def __getattr__(self, name):
+        return Anything()
+
+
+def stub_bpy():
+    bpy = types.ModuleType("bpy")
+    bpy.types = types.SimpleNamespace(PropertyGroup=object, Operator=object, Panel=object, UIList=object, Scene=Anything())
+    bpy.props = types.ModuleType("bpy.props")
+    for n in ("BoolProperty", "EnumProperty", "FloatProperty", "IntProperty", "PointerProperty", "StringProperty"):
+        setattr(bpy.props, n, lambda *a, **k: None)
+    bpy.app = Anything()
+    bpy.context = Anything()
+    bpy.data = Anything()
+    bpy.ops = Anything()
+    sys.modules["bpy"] = bpy
+    sys.modules["bpy.props"] = bpy.props
+    for n in ("mathutils", "bmesh"):
+        sys.modules.setdefault(n, Anything())
+
+
+stub_bpy()
+spec = importlib.util.spec_from_file_location("ec_model_tools", os.path.join(HERE, "blender", "ec_model_tools.py"))
+mod = importlib.util.module_from_spec(spec)
+try:
+    spec.loader.exec_module(mod)
+    loaded = True
+except Exception as e:  # noqa: BLE001
+    loaded = False
+    print("импорт не удался:", e)
+check("ec_model_tools импортируется с заглушкой bpy", loaded)
+
+
+class V:
+    """Минимальный трёхмерный вектор для текста прижима"""
+    def __init__(self, x, y, z):
+        self.t = (float(x), float(y), float(z))
+
+    def __add__(self, o):
+        return V(*(a + b for a, b in zip(self.t, o.t)))
+
+    def __sub__(self, o):
+        return V(*(a - b for a, b in zip(self.t, o.t)))
+
+    def __mul__(self, k):
+        return V(*(a * k for a in self.t))
+
+    def __neg__(self):
+        return V(*(-a for a in self.t))
+
+    def dot(self, o):
+        return sum(a * b for a, b in zip(self.t, o.t))
+
+    def __getitem__(self, i):
+        return self.t[i]
+
+
+class Obj:
+    def __init__(self, name, typ="FONT", cols=(), color=(1.0, 1.0, 1.0, 1.0), slots=()):
+        self.name, self.type, self.color, self.material_slots = name, typ, color, list(slots)
+        self.users_collection = [types.SimpleNamespace(name=c) for c in cols]
+        self.props = {}
+
+    def get(self, k, d=None):
+        return self.props.get(k, d)
+
+
+if loaded:
+    # ---- размеры
+    check("next_pow2", [mod.next_pow2(n) for n in (1, 2, 3, 100, 1024, 1025)] == [1, 2, 4, 128, 1024, 2048])
+    check("quad_px: 83 см при 5 мм/px = 166 px плюс поле по 1 px", mod.quad_px(0.83, 5.0) == 168, mod.quad_px(0.83, 5.0))
+    check("quad_px: крошечный габарит не меньше 4 px плюс поле", mod.quad_px(0.0001, 5.0) == 6)
+    check("quad_px: круглое число не округляется вверх лишний раз (0.1 м при 5 мм = 20 px)", mod.quad_px(0.1, 5.0) == 22)
+
+    # ---- укладка
+    check("pack_rects: пусто", mod.pack_rects([]) == ([], 0, 0))
+    one = mod.pack_rects([(100, 40)])
+    check("pack_rects: одна надпись в углу, стороны степени двойки", one == ([(0, 0)], 128, 64), one)
+    check("pack_rects: шире предела не влезает", mod.pack_rects([(2049, 10)]) is None)
+    check("pack_rects: по площади не влезает", mod.pack_rects([(2000, 1500), (2000, 1500)]) is None)
+    rnd = random.Random(7)
+    ok_all, bad = True, None
+    for trial in range(40):
+        sizes = [(rnd.randint(20, 400), rnd.randint(16, 120)) for _ in range(rnd.randint(1, 14))]
+        res = mod.pack_rects(sizes)
+        if res is None:
+            continue
+        pos, W, H = res
+        pw = W & (W - 1) == 0 and H & (H - 1) == 0 and W <= 2048 and H <= 2048
+        inside = all(x >= 0 and y >= 0 and x + w <= W and y + h <= H for (x, y), (w, h) in zip(pos, sizes))
+        overlap = any(pos[i][0] < pos[j][0] + sizes[j][0] and pos[j][0] < pos[i][0] + sizes[i][0] and
+                      pos[i][1] < pos[j][1] + sizes[j][1] and pos[j][1] < pos[i][1] + sizes[i][1]
+                      for i in range(len(sizes)) for j in range(i + 1, len(sizes)))
+        if not (pw and inside and not overlap):
+            ok_all, bad = False, (sizes, res)
+            break
+    check("pack_rects: 40 случайных наборов: степени двойки, в границах листа, без пересечений", ok_all, bad)
+    two = mod.pack_rects([(1000, 50), (1000, 50)])
+    check("pack_rects: два длинных ряда складываются в 1024 x 128, а не 2048 x 64", two is not None and (two[1], two[2]) == (1024, 128), two)
+
+    # ---- UV
+    u0, v0, u1, v1 = mod.uv_rect(8, 16, 100, 40, 256, 128, 8)
+    check("uv_rect: внутренняя часть без поля, v от низа", (u0, v0, u1, v1) == (16 / 256, 24 / 128, 116 / 256, 64 / 128), (u0, v0, u1, v1))
+
+    # ---- цвет
+    check("linear_to_srgb: 0, 1, 0.5 линейный даёт 0.735", mod.linear_to_srgb(0) == 0 and abs(mod.linear_to_srgb(1) - 1) < 1e-9 and abs(mod.linear_to_srgb(0.5) - 0.7354) < 1e-3)
+    mat = types.SimpleNamespace(node_tree=types.SimpleNamespace(nodes=[
+        types.SimpleNamespace(type="BSDF_PRINCIPLED", inputs={"Base Color": types.SimpleNamespace(is_linked=False, default_value=(1.0, 0.0, 0.5, 1.0))})]),
+        diffuse_color=(0, 0, 0, 1))
+    mat.node_tree.nodes[0].inputs = type("D", (dict,), {})(mat.node_tree.nodes[0].inputs)
+    col = mod.text_color(Obj("t", slots=[types.SimpleNamespace(material=mat)]))
+    check("text_color: Base Color материала, линейный в sRGB", abs(col[0] - 1.0) < 1e-9 and col[1] == 0.0 and abs(col[2] - 0.7354) < 1e-3, col)
+    col2 = mod.text_color(Obj("t", color=(0.0, 1.0, 0.0, 1.0)))
+    check("text_color: без материала цвет объекта", col2[0] == 0.0 and abs(col2[1] - 1.0) < 1e-9 and col2[2] == 0.0, col2)
+
+    # ---- атлас и PNG
+    import numpy as np
+    a1 = np.zeros((4, 6), dtype=np.float32)
+    a1[1, 2] = 1.0
+    a1[2, 3] = 0.5
+    a2 = np.ones((2, 2), dtype=np.float32)
+    g = 2
+    sizes = [(6 + 2 * g, 4 + 2 * g), (2 + 2 * g, 2 + 2 * g)]
+    pos, W, H = mod.pack_rects(sizes)
+    atlas = mod.compose_atlas([{"alpha": a1, "color": (1.0, 0.0, 0.0)}, {"alpha": a2, "color": (0.0, 0.0, 1.0)}], pos, W, H, g)
+    x, y = pos[0]
+    check("compose_atlas: форма и тип", atlas.shape == (H, W, 4) and atlas.dtype == np.uint8)
+    check("compose_atlas: альфа буквы на своём месте, полупрозрачная 128", atlas[y + g + 1, x + g + 2, 3] == 255 and atlas[y + g + 2, x + g + 3, 3] == 128, (atlas[y + g + 1, x + g + 2, 3], atlas[y + g + 2, x + g + 3, 3]))
+    check("compose_atlas: поле прозрачное, но цвет надписи продлён (мипы без тёмной каймы)",
+          atlas[y, x, 3] == 0 and tuple(atlas[y, x, :3]) == (255, 0, 0) and tuple(atlas[y + g + 3, x + g + 5, :3]) == (255, 0, 0))
+    x2, y2 = pos[1]
+    check("compose_atlas: вторая надпись своим цветом, чужой цвет не затёрт", tuple(atlas[y2 + g, x2 + g, :3]) == (0, 0, 255) and atlas[y2 + g, x2 + g, 3] == 255 and tuple(atlas[y, x, :3]) == (255, 0, 0))
+    # PNG: разбор обратно
+    data = mod.png_bytes(atlas)
+    sig_ok = data[:8] == b"\x89PNG\r\n\x1a\n"
+    pos_i, idat, ihdr = 8, b"", None
+    while pos_i < len(data):
+        ln = struct.unpack(">I", data[pos_i:pos_i + 4])[0]
+        tag = data[pos_i + 4:pos_i + 8]
+        body = data[pos_i + 8:pos_i + 8 + ln]
+        crc = struct.unpack(">I", data[pos_i + 8 + ln:pos_i + 12 + ln])[0]
+        if crc != (zlib.crc32(tag + body) & 0xFFFFFFFF):
+            sig_ok = False
+        if tag == b"IHDR":
+            ihdr = struct.unpack(">IIBBBBB", body)
+        elif tag == b"IDAT":
+            idat += body
+        pos_i += 12 + ln
+    raw = zlib.decompress(idat)
+    rows = [raw[k * (1 + W * 4) + 1:(k + 1) * (1 + W * 4)] for k in range(H)]
+    check("png_bytes: сигнатура, CRC, IHDR RGBA 8 бит нужного размера", sig_ok and ihdr == (W, H, 8, 6, 0, 0, 0), ihdr)
+    check("png_bytes: строка 0 файла это верх (атлас хранится снизу вверх)", rows[0] == atlas[H - 1].tobytes() and rows[H - 1] == atlas[0].tobytes())
+    check("atlas_memory_kb: 1024 x 512 RGBA с мипами около 2731 КБ", abs(mod.atlas_memory_kb(1024, 512) - 2730.7) < 1)
+
+    # ---- выбор Text
+    scene = types.SimpleNamespace(objects=[Obj("ins_a"), Obj("ins_b", cols=["EC_text_src"]), Obj("other"), Obj("INS_c"), Obj("Cube", typ="MESH"), Obj("sel")])
+    got = [o.name for o in mod.collect_texts(scene, {scene.objects[5]}, "ins_")]
+    check("collect_texts: выделенные, префикс без учёта регистра, коллекция исходников; меши и чужие нет, по имени",
+          got == ["INS_c", "ins_a", "ins_b", "sel"], got)
+    got2 = [o.name for o in mod.collect_texts(scene, set(), "")]
+    check("collect_texts: пустой префикс не берёт всё подряд", got2 == ["ins_b"], got2)
+
+    # ---- прижим луча
+    class Bvh:
+        """Плоскость высотой h над плоскостью надписи; опционально 'провал' (нет попадания) у края"""
+        def __init__(self, h, miss_edge=False, far=False):
+            self.h, self.miss_edge, self.far = h, miss_edge, far
+
+        def ray_cast(self, origin, direction, dist):
+            if self.miss_edge and abs(origin[0]) > 0.3:
+                return (None, None, None, None)
+            hh = 0.5 if self.far else self.h
+            return (V(origin[0], origin[1], hh), V(0, 0, 1), 0, 0.0)
+
+    c, u, v, n = V(0, 0, 0), V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)
+    check("text_lift: плоская поверхность на 4 мм выше плоскости", abs(mod.text_lift(Bvh(0.004), c, u, v, n, 0.8, 0.1) - 0.004) < 1e-9)
+    check("text_lift: поверхность ниже плоскости даёт отрицательное значение", abs(mod.text_lift(Bvh(-0.01), c, u, v, n, 0.8, 0.1) + 0.01) < 1e-9)
+    check("text_lift: попадания у центра хватает, когда у краёв луч промахнулся", abs(mod.text_lift(Bvh(0.002, miss_edge=True), c, u, v, n, 0.8, 0.1) - 0.002) < 1e-9)
+    check("text_lift: чужая геометрия дальше 10 см не считается, значит нет попаданий", mod.text_lift(Bvh(0, far=True), c, u, v, n, 0.8, 0.1) is None)
+
+    # ---- отчёт об ошибках, до Blender-вызовов
+    mod.find_body = lambda sc: []
+    items = mod.bake_inscriptions(None, [Obj("t")], 5.0, 3.0, "x.png")
+    check("bake_inscriptions: нет кузова: ERROR про role = body", len(items) == 1 and items[0][0] == "ERROR" and "role = body" in items[0][1], items)
+    mod.find_body = lambda sc: [Obj("body", "MESH")]
+    items = mod.bake_inscriptions(None, [], 5.0, 3.0, "x.png")
+    check("bake_inscriptions: нет Text: ERROR с подсказкой про префикс", len(items) == 1 and items[0][0] == "ERROR" and "префикс" in items[0][1].lower(), items)
+    check("формат отчёта: число полей и итог", mod.format_report([("ERROR", "e", None), ("INFO", "i", None)]).endswith("Итог: ERROR 1, WARN 0, INFO 1"))
+
+
+# ---------------------------------------------------------------- 2. glb_preflight на сборном .glb
+
+def load(path):
+    d = open(path, "rb").read()
+    jl = struct.unpack("<I", d[12:16])[0]
+    j = json.loads(d[20:20 + jl])
+    off = 20 + jl
+    bl = struct.unpack("<I", d[off:off + 4])[0]
+    return j, d[off + 8:off + 8 + bl]
+
+
+def save(path, j, binb):
+    js = json.dumps(j, separators=(",", ":")).encode("utf-8")
+    js += b" " * ((4 - len(js) % 4) % 4)
+    binb += b"\0" * ((4 - len(binb) % 4) % 4)
+    total = 12 + 8 + len(js) + 8 + len(binb)
+    with open(path, "wb") as f:
+        f.write(struct.pack("<4sII", b"glTF", 2, total))
+        f.write(struct.pack("<I4s", len(js), b"JSON") + js)
+        f.write(struct.pack("<I4s", len(binb), b"BIN\0") + binb)
+
+
+def add_view(j, binb, data):
+    start = len(binb)
+    binb += data
+    binb += b"\0" * ((4 - len(binb) % 4) % 4)
+    j["bufferViews"].append({"buffer": 0, "byteOffset": start, "byteLength": len(data)})
+    j["buffers"][0]["byteLength"] = len(binb)
+    return len(j["bufferViews"]) - 1, binb
+
+
+def add_acc(j, binb, data, comp, typ, count, mm=None):
+    bv, binb = add_view(j, binb, data)
+    acc = {"bufferView": bv, "componentType": comp, "count": count, "type": typ}
+    if mm:
+        acc["min"], acc["max"] = mm
+    j["accessors"].append(acc)
+    return len(j["accessors"]) - 1, binb
+
+
+def build(quads=2, alpha="MASK", texture=True, atlas=(256, 128), bad_quads=False, name="trim_inscriptions"):
+    j, binb = load(SRC)
+    nodes = j["nodes"]
+    body = next(i for i, n in enumerate(nodes) if (n.get("extras") or {}).get("role") == "body")
+    verts, uv, idx = [], [], []
+    for q in range(quads):
+        x0 = -0.5 + q * 0.6
+        base = len(verts)
+        verts += [(x0, 0.0, 1.0), (x0 + 0.5, 0.0, 1.0), (x0 + 0.5, 0.0, 1.1), (x0, 0.0, 1.1)]
+        uv += [(0, 0), (1, 0), (1, 1), (0, 1)]
+        idx += [base, base + 1, base + 2, base, base + 2, base + 3]
+    if bad_quads:
+        idx = idx[:-3]
+    flat = [c for v in verts for c in v]
+    lo = [min(v[k] for v in verts) for k in range(3)]
+    hi = [max(v[k] for v in verts) for k in range(3)]
+    a_pos, binb = add_acc(j, binb, struct.pack("<%df" % len(flat), *flat), 5126, "VEC3", len(verts), (lo, hi))
+    a_nor, binb = add_acc(j, binb, struct.pack("<%df" % (3 * len(verts)), *([0.0, -1.0, 0.0] * len(verts))), 5126, "VEC3", len(verts))
+    a_uv, binb = add_acc(j, binb, struct.pack("<%df" % (2 * len(uv)), *[c for p in uv for c in p]), 5126, "VEC2", len(uv))
+    a_idx, binb = add_acc(j, binb, struct.pack("<%dH" % len(idx), *idx), 5123, "SCALAR", len(idx))
+    mat = {"name": name, "pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 1], "metallicFactor": 0.0, "roughnessFactor": 0.8}}
+    if alpha != "OPAQUE":
+        mat["alphaMode"] = alpha
+    if texture:
+        import numpy as np
+        png = mod.png_bytes(np.zeros((atlas[1], atlas[0], 4), dtype=np.uint8))
+        bv, binb = add_view(j, binb, png)
+        j.setdefault("images", []).append({"bufferView": bv, "mimeType": "image/png"})
+        j.setdefault("textures", []).append({"source": len(j["images"]) - 1})
+        mat["pbrMetallicRoughness"]["baseColorTexture"] = {"index": len(j["textures"]) - 1}
+    j["materials"].append(mat)
+    j["meshes"].append({"name": "Inscriptions", "primitives": [{"attributes": {"POSITION": a_pos, "NORMAL": a_nor, "TEXCOORD_0": a_uv},
+                                                                "indices": a_idx, "material": len(j["materials"]) - 1}]})
+    nodes.append({"name": "Inscriptions", "mesh": len(j["meshes"]) - 1})
+    nodes[body].setdefault("children", []).append(len(nodes) - 1)
+    out = os.path.join(tempfile.mkdtemp(), "t.glb")
+    save(out, j, binb)
+    r = subprocess.run([sys.executable, PREFLIGHT, out, "--brush"], capture_output=True)
+    return (r.stdout + r.stderr).decode("utf-8", "replace")
+
+
+def lines(txt, key):
+    return [ln for ln in txt.split("\n") if key in ln]
+
+
+if loaded:
+    base = subprocess.run([sys.executable, PREFLIGHT, SRC, "--brush"], capture_output=True).stdout.decode("utf-8", "replace")
+    good = build()
+    check("надписи: исправный файл, preflight не падает", "Итог:" in good, good[-300:])
+    check("надписи: строка итога (2 квадрата, 4 треугольника, атлас 256 x 128)", len(lines(good, "Надписи: 2 квадратов, 4 треугольников, атлас 256 x 128")) == 1, lines(good, "Надписи"))
+    check("надписи: нет ERROR и WARN про материал, атлас, квадраты, прозрачность",
+          not [ln for ln in lines(good, "[ERROR]") + lines(good, "[WARN]") if any(k in ln for k in ("надпис", "Надпис", "trim_inscriptions", "прозрачн"))],
+          lines(good, "[WARN]") + lines(good, "[ERROR]"))
+    check("надписи: меш без UV2 не считается «мешем без UV2» (кисть остаётся доступной)",
+          not lines(good, "UV2 (TEXCOORD_1) нет у") and len(lines(good, "Атлас UV2 для кисти")) == 1
+          and lines(good, "Атлас UV2 для кисти")[0].split("в общем листе")[1].split("мешей")[0] == lines(base, "Атлас UV2 для кисти")[0].split("в общем листе")[1].split("мешей")[0],
+          (lines(good, "UV2"), lines(base, "Атлас UV2")))
+    check("надписи: «прозрачный материал не glass_/emit_» для trim_inscriptions не выдаётся", not lines(good, "прозрачный"))
+    check("надписи: материал не paint_ и с префиксом trim_: не попадает в «без префикса»", not lines(good, "без префикса") or "trim_inscriptions" not in "".join(lines(good, "без префикса")))
+
+    opq = build(alpha="OPAQUE")
+    check("надписи: alphaMode OPAQUE это ERROR", len([ln for ln in lines(opq, "[ERROR]") if "alphaMode OPAQUE" in ln]) == 1, lines(opq, "OPAQUE"))
+    blend = build(alpha="BLEND")
+    check("надписи: alphaMode BLEND это WARN про альфа-отсечение", len([ln for ln in lines(blend, "[WARN]") if "BLEND" in ln and "trim_inscriptions" in ln]) == 1, lines(blend, "BLEND"))
+    notex = build(texture=False)
+    check("надписи: нет текстуры цвета это ERROR", len([ln for ln in lines(notex, "[ERROR]") if "без текстуры цвета" in ln]) == 1, lines(notex, "текстуры"))
+    big = build(atlas=(4096, 64))
+    check("надписи: атлас шире 2048 это WARN", len([ln for ln in lines(big, "[WARN]") if "больше предела 2048" in ln]) == 1, lines(big, "предела"))
+    bq = build(bad_quads=True)
+    check("надписи: не квадраты (3 вершины лишние треугольники) это WARN", len([ln for ln in lines(bq, "[WARN]") if "ожидаются квадраты" in ln]) == 1, lines(bq, "квадрат"))
+    other = build(name="paint_inscriptions")
+    check("другое имя материала проверку надписей не включает (обычные правила прозрачности)", not lines(other, "Надписи:") and len(lines(other, "прозрачный")) in (0, 1) and not lines(other, "ожидаются квадраты"))
+
+print()
+if fails:
+    print("FAIL: %d" % len(fails))
+    sys.exit(1)
+print("Inscription bake: OK")

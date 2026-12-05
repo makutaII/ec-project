@@ -13,8 +13,9 @@
   роли, имена, масштаб и поворот, материалы (paint_*), UV и UV2, треугольники, анимации mech_*, метка Z=0 (ось буферов), стандартная высота буферов.
   Помощники: назначить роль, применить трансформы правильно (кузов целиком, детали только поворот и масштаб), эталон «рельс и колёса»,
   ключи покоя и рабочего положения механизма.
+  Надписи (блок «2б»): «Текст в текстуру» запекает объекты Text в атлас PNG и один меш Inscriptions (ATTN_22 I5, CHEATSHEET шаг 13).
   Экспорт: glb с нужными настройками (свойства оператора подбираются под версию Blender), затем tools/glb_preflight.py по готовому файлу.
-Из Blender ничего не пишется в репозиторий, кроме самого .glb.
+Из Blender ничего не пишется в репозиторий, кроме самого .glb и атласа надписей <id>_inscriptions.png рядом с ним.
 """
 bl_info = {
     "name": "EC model tools",
@@ -29,8 +30,11 @@ bl_info = {
 import math
 import os
 import re
+import struct
 import subprocess
 import sys
+import tempfile
+import zlib
 from pathlib import Path
 
 import bpy
@@ -393,6 +397,8 @@ def check_model(scene, buffer_h=BUFFER_H, kind="trains", brush=False):
                 add("WARN", "Меш '%s': пустой слот материала." % o.name, o)
             else:
                 mats[sl.material.name] = sl.material
+        if o.name == INS_MESH:
+            continue    # квадраты надписей (I5): одна UV-карта на атлас, UV2 не нужна
         uvs = len(o.data.uv_layers)
         if uvs == 0:
             add("WARN", "Меш '%s': нет UV-карт (кнопка «Создать UV1/UV2»)." % o.name, o)
@@ -412,13 +418,33 @@ def check_model(scene, buffer_h=BUFFER_H, kind="trains", brush=False):
     for name, mat in mats.items():
         if DUP_SUFFIX.search(name):
             add("WARN", "Материал '%s': хвост дубля (.001), переименуйте или слейте." % name)
-        if is_transparent(mat) and not name.lower().startswith(("glass_", "emit_")):
+        if is_transparent(mat) and not name.lower().startswith(("glass_", "emit_")) and name != INS_MATERIAL:
             add("WARN", "Материал '%s' прозрачный, но имя не glass_*/emit_*." % name)
     if mats and not paint:
         add("WARN", "Нет материалов paint_*: «Весь корпус» зальёт все непрозрачные поверхности. Красимые материалы назовите paint_body, paint_roof и т. д.")
     plain = sorted(n for n in mats if not n.lower().startswith(MAT_PREFIXES))
     if paint and plain:
         add("INFO", "Материалы без префикса (красить не будут): %s." % ", ".join(plain))
+
+    # ---- надписи (I5): Text внутри модели и запечённые квадраты ----
+    for o in objs:
+        if o.type == "FONT":
+            add("WARN", "Объект Text '%s' внутри модели: экспорт превратит его в меш (буквы в треугольниках). Запеките его кнопкой «Текст в текстуру» "
+                        "(блок «Надписи») или уберите из потомков кузова." % o.name, o)
+    for o in meshes:
+        if o.name != INS_MESH:
+            continue
+        quads = tri_count(o) // 2
+        im = None
+        for sl in o.material_slots:
+            if sl.material is not None and sl.material.name == INS_MATERIAL and sl.material.node_tree is not None:
+                im = next((n.image for n in sl.material.node_tree.nodes if n.type == "TEX_IMAGE" and n.image is not None), None)
+        if im is None:
+            add("WARN", "Меш надписей '%s': нет материала '%s' с атласом (запеките заново кнопкой «Текст в текстуру»)." % (o.name, INS_MATERIAL), o)
+        else:
+            add("INFO", "Надписи: %d квадратов (%d треугольников), атлас %d x %d px." % (quads, quads * 2, im.size[0], im.size[1]), o)
+            if max(im.size[0], im.size[1]) > INS_ATLAS_MAX:
+                add("WARN", "Атлас надписей %d x %d больше предела %d: увеличьте «мм на пиксель» и запеките заново." % (im.size[0], im.size[1], INS_ATLAS_MAX), o)
 
     # ---- анимации ----
     seen = set()
@@ -1165,7 +1191,7 @@ def mesh_datas(scene):
         return []
     out, seen = [], set()
     for o in export_set(bodies[0]):
-        if o.type == "MESH" and o.data not in seen:
+        if o.type == "MESH" and o.name != INS_MESH and o.data not in seen:   # меш надписей (I5) без UV2: кисти он не нужен
             seen.add(o.data)
             out.append((o, o.data))
     return out
@@ -1694,6 +1720,444 @@ def default_export_path(s):
     return str(models_dir_of(s) / mid / (mid + ".glb"))
 
 
+# ---------------------------------------------------------------- Надписи: Text в атлас и квадраты (ATTN_22 I5)
+
+INS_MESH = "Inscriptions"                # один меш со всеми квадратами надписей, ребёнок кузова
+INS_MATERIAL = "trim_inscriptions"       # не paint_*: надпись не перекрашивается (решение автора, I5); alphaMode MASK
+INS_SRC_COLLECTION = "EC_text_src"       # исходные Text после запекания: не потомки кузова, в экспорт не идут
+INS_ATLAS_SUFFIX = "_inscriptions.png"   # атлас кладётся рядом с .glb: <id>_inscriptions.png
+INS_ATLAS_MAX = 2048
+INS_GUTTER = 8                           # px вокруг надписи в атласе: цвет продлён, альфа 0 (мипы не тянут чужой цвет и тёмную кайму)
+INS_PAD = 1                              # px вокруг букв внутри рендера (край сглаживания не обрезается)
+INS_HIT_MAX = 0.10                       # м: луч, попавший дальше 10 см от плоскости надписи, считается чужой геометрией
+INS_OFFSET_MIN_MM = 1.0                  # меньше: предупреждение о z-fighting
+
+
+def next_pow2(n):
+    p = 1
+    while p < n:
+        p *= 2
+    return p
+
+
+def quad_px(size_m, mm_px):
+    """Размер надписи в пикселях рендера по габариту (м) и чёткости (мм на пиксель), с полем INS_PAD с каждой стороны"""
+    return max(4, int(math.ceil(size_m * 1000.0 / mm_px - 1e-9))) + 2 * INS_PAD
+
+
+def _shelf(sizes, order, side):
+    x = y = shelf_h = 0
+    pos = [None] * len(sizes)
+    for i in order:
+        w, h = sizes[i]
+        if x + w > side:
+            x, y, shelf_h = 0, y + shelf_h, 0
+        pos[i] = (x, y)
+        x += w
+        shelf_h = max(shelf_h, h)
+    return pos, y + shelf_h
+
+
+def pack_rects(sizes, max_side=INS_ATLAS_MAX):
+    """Укладка прямоугольников (w, h) полками в атлас со сторонами степени двойки, наименьшей площади.
+    Возвращает ([(x, y)], W, H) или None, если не влезает в max_side"""
+    if not sizes:
+        return [], 0, 0
+    widest = max(w for w, _ in sizes)
+    if widest > max_side:
+        return None
+    order = sorted(range(len(sizes)), key=lambda i: (-sizes[i][1], -sizes[i][0], i))
+    best = None
+    side = max(16, next_pow2(widest))
+    while side <= max_side:
+        pos, used_h = _shelf(sizes, order, side)
+        if used_h <= max_side:
+            w_used = max(p[0] + sizes[i][0] for i, p in enumerate(pos))
+            cand = (pos, next_pow2(w_used), next_pow2(used_h))
+            if best is None or cand[1] * cand[2] < best[1] * best[2]:
+                best = cand
+        side *= 2
+    return best
+
+
+def uv_rect(x, y, w, h, atlas_w, atlas_h, gutter=INS_GUTTER):
+    """UV внутренней части ячейки (без поля): (u0, v0, u1, v1), v от низа листа, как у картинок Blender"""
+    return ((x + gutter) / atlas_w, (y + gutter) / atlas_h, (x + gutter + w) / atlas_w, (y + gutter + h) / atlas_h)
+
+
+def linear_to_srgb(c):
+    c = max(0.0, min(1.0, float(c)))
+    return c * 12.92 if c <= 0.0031308 else 1.055 * (c ** (1.0 / 2.4)) - 0.055
+
+
+def compose_atlas(items, positions, atlas_w, atlas_h, gutter=INS_GUTTER):
+    """items: [{'alpha': ndarray (h, w) 0..1, строка 0 внизу (как у картинок Blender), 'color': (r, g, b) sRGB 0..1}].
+    Возвращает ndarray (H, W, 4) uint8, строка 0 внизу. Цвет надписи продлён на всё поле ячейки (мипы без тёмной каймы),
+    альфа только в буквах; вне ячеек всё 0"""
+    import numpy as np
+    out = np.zeros((atlas_h, atlas_w, 4), dtype=np.uint8)
+    for it, (x, y) in zip(items, positions):
+        a = it["alpha"]
+        h, w = a.shape
+        rgb = np.array([int(round(max(0.0, min(1.0, c)) * 255.0)) for c in it["color"]], dtype=np.uint8)
+        out[y:y + h + 2 * gutter, x:x + w + 2 * gutter, 0:3] = rgb
+        out[y + gutter:y + gutter + h, x + gutter:x + gutter + w, 3] = np.clip(np.rint(a * 255.0), 0, 255).astype(np.uint8)
+    return out
+
+
+def png_bytes(rgba):
+    """PNG RGBA 8 бит из ndarray (H, W, 4) uint8, строка 0 внизу (картинка переворачивается: в файле строка 0 вверху). Без Blender и PIL"""
+    h, w = rgba.shape[0], rgba.shape[1]
+    raw = b"".join(b"\x00" + rgba[r].tobytes() for r in range(h - 1, -1, -1))
+
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+
+
+def atlas_memory_kb(w, h):
+    """Память атласа RGBA8 с мипами, КБ"""
+    return w * h * 4 * 4.0 / 3.0 / 1024.0
+
+
+def inscription_atlas_path(s):
+    """Атлас рядом с .glb: <папка модели>/<id>_inscriptions.png"""
+    return str(Path(default_export_path(s)).with_name(model_id_of(s) + INS_ATLAS_SUFFIX))
+
+
+def text_color(obj):
+    """Цвет надписи (sRGB 0..1): Base Color или Emission материала Text (первый слот с цветом), иначе цвет объекта (Object, Viewport Display).
+    Цвета Blender линейные: переводятся в sRGB для PNG"""
+    lin = None
+    for sl in obj.material_slots:
+        mat = sl.material
+        if mat is None:
+            continue
+        nt = getattr(mat, "node_tree", None)
+        if nt is not None:
+            for n in nt.nodes:
+                sock = n.inputs.get("Base Color") if n.type == "BSDF_PRINCIPLED" else (n.inputs.get("Color") if n.type == "EMISSION" else None)
+                if sock is not None and not sock.is_linked:
+                    lin = tuple(sock.default_value)[:3]
+                    break
+        if lin is None:
+            lin = tuple(mat.diffuse_color)[:3]
+        break
+    if lin is None:
+        lin = tuple(obj.color)[:3]
+    return tuple(linear_to_srgb(c) for c in lin)
+
+
+def text_bounds(obj):
+    """Габарит Text в его плоскости (локальные оси, до масштаба): (x0, x1, y0, y1)"""
+    ev = obj.evaluated_get(depsgraph())
+    xs = [c[0] for c in ev.bound_box]
+    ys = [c[1] for c in ev.bound_box]
+    return min(xs), max(xs), min(ys), max(ys)
+
+
+def _set_attrs(obj, **kw):
+    """Выставляет свойства, которых может не быть в этой версии Blender"""
+    for k, v in kw.items():
+        try:
+            setattr(obj, k, v)
+        except (AttributeError, TypeError, ValueError):
+            pass
+
+
+def render_text_alpha(obj, mm_px):
+    """Рендерит Text сверху (ортографическая камера вдоль его локальной -Z, Workbench, плоский свет, прозрачный фон) и возвращает
+    {'alpha': ndarray (h, w) 0..1 строка 0 внизу, 'center': Vector, 'u': Vector, 'v': Vector, 'n': Vector (оси надписи в мире),
+    'w_m', 'h_m': размер кадра в метрах} или None, если надпись пустая. ValueError: не влезает в атлас на этой чёткости"""
+    import numpy as np
+    world = obj.matrix_world.copy()
+    loc, rot, scl = world.decompose()
+    sx, sy = abs(scl.x), abs(scl.y)
+    x0, x1, y0, y1 = text_bounds(obj)
+    w_m, h_m = (x1 - x0) * sx, (y1 - y0) * sy
+    if w_m < 1e-4 or h_m < 1e-4:
+        return None
+    wpx, hpx = quad_px(w_m, mm_px), quad_px(h_m, mm_px)
+    limit = INS_ATLAS_MAX - 2 * INS_GUTTER
+    if wpx > limit or hpx > limit:
+        raise ValueError("Text '%s': %.2f x %.2f м при %.1f мм/px дают %d x %d px, больше предела %d. Увеличьте «мм на пиксель»." %
+                         (obj.name, w_m, h_m, mm_px, wpx, hpx, limit))
+    frame_w, frame_h = wpx * mm_px / 1000.0, hpx * mm_px / 1000.0
+    local_c = Vector(((x0 + x1) / 2.0 * sx, (y0 + y1) / 2.0 * sy, 0.0))
+    center = loc + rot @ local_c
+
+    scn = bpy.data.scenes.new("EC_text_tmp")
+    cam_data = bpy.data.cameras.new("EC_text_cam")
+    cam_data.type = "ORTHO"
+    cam_data.ortho_scale = max(frame_w, frame_h)
+    cam_data.clip_start = 0.01
+    cam_data.clip_end = 10.0
+    cam = bpy.data.objects.new("EC_text_cam", cam_data)
+    tmp = obj.copy()          # общие данные Text; удаляется ниже вместе с временной сценой
+    tmpdir = tempfile.mkdtemp(prefix="ec_text_")
+    png = os.path.join(tmpdir, "t.png")
+    img = None
+    try:
+        scn.collection.objects.link(cam)
+        scn.collection.objects.link(tmp)
+        tmp.parent = None
+        tmp.matrix_world = world
+        tmp.hide_render = False
+        tmp.hide_viewport = False
+        cam.matrix_world = Matrix.LocRotScale(center + rot @ Vector((0.0, 0.0, 1.0)), rot, None)
+        scn.camera = cam
+        r = scn.render
+        r.engine = "BLENDER_WORKBENCH"
+        r.resolution_x, r.resolution_y, r.resolution_percentage = wpx, hpx, 100
+        r.film_transparent = True
+        r.image_settings.file_format = "PNG"
+        r.image_settings.color_mode = "RGBA"
+        r.image_settings.color_depth = "8"
+        r.filepath = png
+        _set_attrs(r, use_compositing=False, use_sequencer=False, filter_size=1.0, use_file_extension=False)
+        _set_attrs(scn.view_settings, view_transform="Standard", look="None")
+        _set_attrs(scn.display, render_aa="16")
+        _set_attrs(scn.display.shading, light="FLAT", color_type="SINGLE", single_color=(1.0, 1.0, 1.0), show_object_outline=False,
+                   show_cavity=False, show_shadows=False, show_specular_highlight=False, show_xray=False)
+        bpy.ops.render.render(write_still=True, scene=scn.name)
+        if not os.path.exists(png):      # Blender мог дописать расширение: берём единственный PNG во временной папке
+            found = [f for f in os.listdir(tmpdir) if f.lower().endswith(".png")]
+            if not found:
+                raise ValueError("Text '%s': Blender не записал рендер (папка %s)." % (obj.name, tmpdir))
+            png = os.path.join(tmpdir, found[0])
+        img = bpy.data.images.load(png)
+        buf = np.empty(wpx * hpx * 4, dtype=np.float32)
+        img.pixels.foreach_get(buf)
+        alpha = buf[3::4].reshape(hpx, wpx).copy()     # строка 0 внизу, как у картинок Blender; на альфу премультипликация не влияет
+    finally:
+        if img is not None:
+            bpy.data.images.remove(img)
+        try:
+            bpy.data.objects.remove(tmp, do_unlink=True)
+            bpy.data.objects.remove(cam, do_unlink=True)
+            bpy.data.cameras.remove(cam_data)
+            bpy.data.scenes.remove(scn)
+        except (RuntimeError, ReferenceError):
+            pass
+        try:
+            for f in os.listdir(tmpdir):
+                os.remove(os.path.join(tmpdir, f))
+            os.rmdir(tmpdir)
+        except OSError:
+            pass
+    if float(alpha.max()) < 0.01:
+        return None
+    return {"alpha": alpha, "center": center, "u": rot @ Vector((1.0, 0.0, 0.0)), "v": rot @ Vector((0.0, 1.0, 0.0)),
+            "n": rot @ Vector((0.0, 0.0, 1.0)), "w_m": frame_w, "h_m": frame_h}
+
+
+def world_bvh(objs):
+    """BVH по треугольникам мешей (в мировых осях, с модификаторами), кроме самого меша надписей. None, если мешей нет"""
+    from mathutils.bvhtree import BVHTree
+    verts, tris = [], []
+    dg = depsgraph()
+    for o in objs:
+        if o.type != "MESH" or o.name == INS_MESH:
+            continue
+        ev = o.evaluated_get(dg)
+        me = ev.to_mesh()
+        try:
+            base = len(verts)
+            mw = ev.matrix_world
+            verts.extend(mw @ v.co for v in me.vertices)
+            me.calc_loop_triangles()
+            tris.extend((base + t.vertices[0], base + t.vertices[1], base + t.vertices[2]) for t in me.loop_triangles)
+        finally:
+            ev.to_mesh_clear()
+    if not tris:
+        return None
+    return BVHTree.FromPolygons(verts, tris)
+
+
+def text_lift(bvh, center, u, v, n, w_m, h_m):
+    """Высота поверхности кузова над плоскостью надписи вдоль нормали n (м): наибольшая из сетки 3 x 3 лучей по кадру.
+    Лучи идут от 0.5 м над плоскостью вниз; попадание дальше INS_HIT_MAX от плоскости не считается. None, если лучи ничего не нашли"""
+    best = None
+    for i in (-1, 0, 1):
+        for j in (-1, 0, 1):
+            p = center + u * (i * w_m / 2.0) + v * (j * h_m / 2.0)
+            hit = bvh.ray_cast(p + n * 0.5, -n, 1.0)
+            if hit[0] is None:
+                continue
+            h = (hit[0] - center).dot(n)
+            if abs(h) > INS_HIT_MAX:
+                continue
+            best = h if best is None else max(best, h)
+    return best
+
+
+def collect_texts(scene, selected, prefix):
+    """Text для запекания: выделенные, все с префиксом имени и все, что уже лежат в коллекции исходников (повторный запуск пересобирает
+    весь набор, а не только выделенное). Без повторов, по имени"""
+    out = {}
+    pre = (prefix or "").strip().lower()
+    for o in scene.objects:
+        if o.type != "FONT":
+            continue
+        in_src = any(c.name == INS_SRC_COLLECTION for c in o.users_collection)
+        if o in selected or in_src or (pre and o.name.lower().startswith(pre)):
+            out[o.name] = o
+    return [out[k] for k in sorted(out)]
+
+
+def make_inscription_material(img):
+    """Материал надписей: Principled, цвет и альфа из атласа, альфа-отсечение (glTF alphaMode MASK). Имя trim_inscriptions: не paint_*"""
+    mat = bpy.data.materials.get(INS_MATERIAL) or bpy.data.materials.new(INS_MATERIAL)
+    _set_attrs(mat, use_nodes=True)
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    tex.image = img
+    tex.interpolation = "Linear"
+    _set_attrs(tex, extension="EXTEND")
+    out.location, bsdf.location, tex.location = (300, 0), (0, 0), (-320, 0)
+    nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    nt.links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    bsdf.inputs["Roughness"].default_value = 0.8
+    for key in ("Specular IOR Level", "Specular"):
+        if key in bsdf.inputs:
+            bsdf.inputs[key].default_value = 0.0
+            break
+    # Альфа-отсечение для экспортёра glTF: в Blender до 4.1 blend_method CLIP; в новых версиях свойство может быть устаревшим,
+    # результат проверяет glb_preflight (alphaMode MASK) после экспорта
+    _set_attrs(mat, blend_method="CLIP", alpha_threshold=0.5, shadow_method="NONE")
+    return mat
+
+
+def bake_inscriptions(scene, texts, mm_px, offset_mm, atlas_path):
+    """Text -> один атлас PNG и меш INS_MESH из квадратов (ребёнок кузова) с материалом INS_MATERIAL; исходные Text уходят в коллекцию
+    INS_SRC_COLLECTION. Возвращает отчёт [(ERROR|WARN|INFO, текст, имя объекта|None)]"""
+    items = []
+
+    def add(level, text, obj=None):
+        items.append((level, text, obj.name if obj else None))
+
+    bodies = find_body(scene)
+    if len(bodies) != 1:
+        add("ERROR", "Объектов с Custom Property role = body: %d, нужен ровно один (кузов)." % len(bodies))
+        return items
+    body = bodies[0]
+    if not texts:
+        add("ERROR", "Нет объектов Text: выделите их или назовите с префиксом из поля «Префикс имени».")
+        return items
+
+    rendered = []
+    for t in texts:
+        try:
+            r = render_text_alpha(t, mm_px)
+        except ValueError as e:
+            add("ERROR", str(e), t)
+            continue
+        if r is None:
+            add("WARN", "Text '%s' пустой или без видимых букв: пропущен." % t.name, t)
+            continue
+        r["obj"], r["color"] = t, text_color(t)
+        rendered.append(r)
+    if any(lv == "ERROR" for lv, _, _ in items):
+        return items
+    if not rendered:
+        add("ERROR", "Ни у одного Text нет видимых букв.")
+        return items
+
+    sizes = [(r["alpha"].shape[1] + 2 * INS_GUTTER, r["alpha"].shape[0] + 2 * INS_GUTTER) for r in rendered]
+    packed = pack_rects(sizes)
+    if packed is None:
+        add("ERROR", "Надписи не влезают в атлас %d x %d при %.1f мм/px: увеличьте «мм на пиксель» или уберите часть надписей." % (INS_ATLAS_MAX, INS_ATLAS_MAX, mm_px))
+        return items
+    pos, aw, ah = packed
+
+    # Прежний результат убираем до построения BVH: он не должен прижимать надписи сам к себе
+    old = bpy.data.objects.get(INS_MESH)
+    if old is not None:
+        old_me = old.data
+        bpy.data.objects.remove(old, do_unlink=True)
+        if old_me is not None and old_me.users == 0:
+            bpy.data.meshes.remove(old_me)
+    bvh = world_bvh(export_set(body))
+    if bvh is None:
+        add("WARN", "В модели нет мешей кузова: прижать надписи к поверхности нечем, квадраты стоят на плоскости Text со смещением %.1f мм." % offset_mm)
+
+    verts, faces, uvs = [], [], []
+    offset_m = offset_mm / 1000.0
+    for r, (x, y) in zip(rendered, pos):
+        t = r["obj"]
+        a = r["alpha"]
+        lift = text_lift(bvh, r["center"], r["u"], r["v"], r["n"], r["w_m"], r["h_m"]) if bvh is not None else None
+        if bvh is not None and lift is None:
+            add("WARN", "Text '%s': лучи не нашли поверхность кузова ближе %d см от плоскости надписи. Квадрат остался на плоскости Text со смещением %.1f мм: "
+                        "положите Text на борт (плоскость надписи у поверхности)." % (t.name, int(INS_HIT_MAX * 100), offset_mm), t)
+        c = r["center"] + r["n"] * ((lift or 0.0) + offset_m)
+        hw, hh = r["w_m"] / 2.0, r["h_m"] / 2.0
+        base = len(verts)
+        for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+            verts.append(tuple(c + r["u"] * (sx * hw) + r["v"] * (sy * hh)))
+        faces.append((base, base + 1, base + 2, base + 3))
+        u0, v0, u1, v1 = uv_rect(x, y, a.shape[1], a.shape[0], aw, ah)
+        uvs.extend(((u0, v0), (u1, v0), (u1, v1), (u0, v1)))
+        body_txt = (t.data.body or "").replace("\n", " / ")
+        add("INFO", "Надпись '%s' («%s»): %.1f x %.1f см, %d x %d px (%.1f мм/px), поднята на %.1f мм над поверхностью%s." %
+            (t.name, body_txt[:40], r["w_m"] * 100.0, r["h_m"] * 100.0, a.shape[1], a.shape[0], mm_px,
+             (lift or 0.0) * 1000.0 + offset_mm, "" if lift is not None or bvh is None else " (от плоскости Text)"), t)
+    if offset_mm < INS_OFFSET_MIN_MM:
+        add("WARN", "Смещение %.2f мм меньше %.1f мм: на расстоянии квадраты сливаются с кузовом (z-fighting, мерцание). Поставьте 2-3 мм." % (offset_mm, INS_OFFSET_MIN_MM))
+
+    atlas = compose_atlas(rendered, pos, aw, ah)
+    os.makedirs(os.path.dirname(atlas_path) or ".", exist_ok=True)
+    with open(atlas_path, "wb") as f:
+        f.write(png_bytes(atlas))
+    name = os.path.basename(atlas_path)
+    for im in list(bpy.data.images):
+        if im.name == name:
+            bpy.data.images.remove(im)
+    img = bpy.data.images.load(atlas_path, check_existing=False)
+    img.name = name
+    img.colorspace_settings.name = "sRGB"
+    _set_attrs(img, alpha_mode="STRAIGHT")
+    img.pack()
+    mat = make_inscription_material(img)
+
+    me = bpy.data.meshes.new(INS_MESH)
+    me.from_pydata(verts, [], faces)
+    me.materials.append(mat)
+    layer = me.uv_layers.new(name="UV1")
+    for k, uv in enumerate(uvs):
+        layer.data[k].uv = uv
+    me.update()
+    ob = bpy.data.objects.new(INS_MESH, me)
+    (body.users_collection[0] if body.users_collection else scene.collection).objects.link(ob)
+    ob.parent = body
+    ob.matrix_parent_inverse = body.matrix_world.inverted()     # вершины заданы в мировых осях
+
+    col = bpy.data.collections.get(INS_SRC_COLLECTION)
+    if col is None:
+        col = bpy.data.collections.new(INS_SRC_COLLECTION)
+        scene.collection.children.link(col)
+    _set_attrs(col, hide_render=True)
+    for r in rendered:
+        t = r["obj"]
+        mw = t.matrix_world.copy()
+        t.parent = None
+        t.matrix_world = mw
+        for c in list(t.users_collection):
+            c.objects.unlink(t)
+        col.objects.link(t)
+
+    add("INFO", "Итог: %d надписей, меш '%s' (%d треугольников), материал '%s' (не paint_*: не перекрашивается), атлас %d x %d px, около %.0f КБ с мипами, файл %s." %
+        (len(rendered), INS_MESH, 2 * len(rendered), INS_MATERIAL, aw, ah, atlas_memory_kb(aw, ah), atlas_path))
+    add("INFO", "Исходные Text перенесены в коллекцию %s (в экспорт не идут). Чтобы изменить надпись, правьте Text там и нажмите кнопку снова: меш и атлас пересоберутся." % INS_SRC_COLLECTION)
+    return items
+
+
 # ---------------------------------------------------------------- Blender: свойства, операторы, панель
 
 class ECSettings(bpy.types.PropertyGroup):
@@ -1721,6 +2185,13 @@ class ECSettings(bpy.types.PropertyGroup):
                               "общий атлас придётся упаковать снова. Выключено: существующие карты не трогаются", default=False)
     uv2_weight_value: FloatProperty(name="uv2_weight", description="Значение Custom Property uv2_weight для выделенных объектов: множитель линейной плотности UV2 "
                                     "(2 вдвое больше текселей на метр, 0.25 вчетверо меньше)", default=0.25, min=0.05, max=8.0, precision=2)
+    ins_mm_px: FloatProperty(name="мм на пиксель", description="Чёткость надписей при запекании «Текст в текстуру»: сколько миллиметров поверхности в одном пикселе атласа. "
+                             "5 мм: буква 10 см это 20 px; 10 мм приемлемо на всех размерах (ATTN_22 Q21), меньше значение, больше атлас",
+                             default=5.0, min=1.0, max=30.0, precision=1)
+    ins_offset_mm: FloatProperty(name="Смещение, мм", description="Насколько квадрат надписи приподнят над поверхностью кузова (по лучу к ближайшей грани). "
+                                 "Меньше 1 мм вдали сливается с кузовом (z-fighting); 2-3 мм не видно сбоку", default=3.0, min=0.2, max=20.0, precision=1)
+    ins_prefix: StringProperty(name="Префикс имени", description="Объекты Text с таким началом имени запекаются без выделения (вместе с выделенными и теми, что уже лежат в коллекции исходников)",
+                               default="ins_")
     uv2_margin_px: FloatProperty(name="Поле UV2, px", description="Поле между островами UV2 в пикселях слоя. Много мелких островов (тысячи): 1 и меньше, "
                                  "иначе поля съедают лист и острова становятся крошечными", default=1.0, min=0.0, max=8.0, precision=2)
 
@@ -2239,6 +2710,26 @@ class EC_OT_mech_id_from_action(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class EC_OT_text_to_tex(bpy.types.Operator):
+    bl_idname = "ec.text_to_tex"
+    bl_label = "Текст в текстуру"
+    bl_description = ("Запекает объекты Text (выделенные, с префиксом имени и уже лежащие в коллекции EC_text_src) в один атлас PNG рядом с .glb и один меш Inscriptions "
+                      "из квадратов (2 треугольника на надпись, один материал trim_inscriptions, не перекрашивается). Text кладите на поверхность: квадрат прижмётся к кузову "
+                      "лучом и поднимется на «Смещение». Исходные Text уходят в коллекцию EC_text_src (в экспорт не идут). Отчёт в панели и в тексте EC_report")
+
+    def execute(self, context):
+        s = settings(context.scene)
+        texts = collect_texts(context.scene, set(context.selected_objects), s.ins_prefix)
+        items = bake_inscriptions(context.scene, texts, s.ins_mm_px, s.ins_offset_mm, inscription_atlas_path(s))
+        text = format_report(items)
+        copied = publish_report("Текст в текстуру", text, REPORT_TEXT)
+        print(text)
+        e, w, i = summarize(items)
+        self.report({"ERROR"} if e else ({"WARNING"} if w else {"INFO"}),
+                    "Текст в текстуру: ERROR %d, WARN %d. %s" % (e, w, "Отчёт скопирован в буфер обмена" if copied else "Отчёт в тексте EC_report"))
+        return {"CANCELLED"} if e else {"FINISHED"}
+
+
 class EC_OT_export(bpy.types.Operator):
     bl_idname = "ec.export"
     bl_label = "Экспорт .glb"
@@ -2306,6 +2797,14 @@ class EC_PT_panel(bpy.types.Panel):
         box.operator("ec.refs", icon="MESH_CYLINDER")
 
         box = lay.box()
+        box.label(text="2б. Надписи (Text в атлас)")
+        col = box.column(align=True)
+        col.prop(s, "ins_mm_px")
+        col.prop(s, "ins_offset_mm")
+        col.prop(s, "ins_prefix")
+        box.operator("ec.text_to_tex", icon="FONT_DATA")
+
+        box = lay.box()
         box.label(text="3. Механизм (анимация)")
         ao = context.active_object
         if ao is None:
@@ -2366,7 +2865,7 @@ class EC_PT_panel(bpy.types.Panel):
 
 
 CLASSES = (ECSettings, EC_OT_check, EC_OT_show_report, EC_OT_copy_report, EC_OT_open_report, EC_OT_set_role, EC_OT_clear_role, EC_OT_add_buffers,
-           EC_OT_prepare, EC_OT_static_body, EC_OT_clean_copy, EC_OT_parent_body, EC_OT_make_unit, EC_OT_linear_keys, EC_OT_bake_cycle, EC_OT_make_uvs, EC_OT_remove_uv2, EC_OT_add_uv2_weight, EC_OT_pack_uv2, EC_OT_uv2_report, EC_OT_trim_uvs, EC_OT_refs, EC_OT_mech_key, EC_OT_mech_id_from_action, EC_OT_export, EC_PT_panel)
+           EC_OT_prepare, EC_OT_static_body, EC_OT_clean_copy, EC_OT_parent_body, EC_OT_make_unit, EC_OT_linear_keys, EC_OT_bake_cycle, EC_OT_make_uvs, EC_OT_remove_uv2, EC_OT_add_uv2_weight, EC_OT_pack_uv2, EC_OT_uv2_report, EC_OT_trim_uvs, EC_OT_refs, EC_OT_text_to_tex, EC_OT_mech_key, EC_OT_mech_id_from_action, EC_OT_export, EC_PT_panel)
 
 
 def register():

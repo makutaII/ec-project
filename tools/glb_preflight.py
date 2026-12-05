@@ -39,6 +39,9 @@ WHEEL_ROLE_RE = re.compile(r"^wheel_(\d+)_(\d+)$")
 FLANGE_DEPTH = 0.05   # реборда колеса уходит ниже головки рельса (единицы = метры прототипа)
 # Префиксы материалов (см. ATTN_24 §24.4). Остальные материалы считаются «как есть», не красятся
 MAT_PREFIXES = ("paint_", "trim_", "glass_", "emit_", "rubber_", "metal_")
+# Запечённые надписи (ATTN_22 I5, кнопка «Текст в текстуру»): один материал с атласом, квадраты по два треугольника, UV2 не нужна, не перекрашивается
+INS_MATERIAL = "trim_inscriptions"
+INS_ATLAS_MAX = 2048
 ANCHOR_PREFIXES = ("anchor_", "light_", "lamp_", "headlight", "taillight", "cab_", "emit_")
 # NEM 303 «Puffer» (обязательная норма, издание 2015), H0: высота середины буфера над головкой рельса 12.2 ±0.5 мм,
 # расстояние между осями буферов 20.0 ±0.2 мм, нижняя кромка тарелки не ниже 9.6 мм.
@@ -337,6 +340,45 @@ def _image_size(g, binb, img):
     return None
 
 
+def check_inscriptions(g, binb, mats_used, ins_prims, rep):
+    """Запечённые надписи (ATTN_22 I5): материал trim_inscriptions с атласом, альфа-отсечение, не больше 2048, два треугольника на надпись"""
+    m = mats_used.get(INS_MATERIAL)
+    if m is None:
+        return
+    alpha = m.get("alphaMode", "OPAQUE")
+    if alpha == "OPAQUE":
+        rep.add("ERROR", "Материал надписей '%s': alphaMode OPAQUE, квадраты закроют кузов сплошным прямоугольником. Нужно альфа-отсечение (MASK): "
+                         "в Blender у материала Blend Mode: Alpha Clip (в версиях с Render Method: Dithered с альфой из атласа), экспорт заново." % INS_MATERIAL)
+    elif alpha == "BLEND":
+        rep.add("WARN", "Материал надписей '%s': alphaMode BLEND. Для надписей нужно альфа-отсечение (MASK): смешивание даёт ошибки порядка отрисовки на вагоне. "
+                        "В Blender у материала Blend Mode: Alpha Clip." % INS_MATERIAL)
+    pbr = m.get("pbrMetallicRoughness", {})
+    tex = pbr.get("baseColorTexture")
+    img = None
+    if tex is not None:
+        t = g.get("textures", [])[tex["index"]] if tex["index"] < len(g.get("textures", [])) else None
+        if t is not None and "source" in t and t["source"] < len(g.get("images", [])):
+            img = g["images"][t["source"]]
+    if img is None:
+        rep.add("ERROR", "Материал надписей '%s' без текстуры цвета: нет атласа. Запеките надписи заново («Текст в текстуру»)." % INS_MATERIAL)
+        return
+    size = _image_size(g, binb, img)
+    quads = sum(v // 4 for _, v, _ in ins_prims)
+    tris = sum(t for _, _, t in ins_prims)
+    if size is None:
+        rep.add("WARN", "Атлас надписей: размер картинки прочитать не удалось.")
+    else:
+        w, h = size
+        if max(w, h) > INS_ATLAS_MAX:
+            rep.add("WARN", "Атлас надписей %d x %d больше предела %d: увеличьте «мм на пиксель» в панели Blender и запеките заново." % (w, h, INS_ATLAS_MAX))
+        kb = w * h * 4 * 4.0 / 3.0 / 1024.0
+        rep.add("INFO", "Надписи: %d квадратов, %d треугольников, атлас %d x %d px (около %.0f КБ с мипами), материал '%s' не перекрашивается." % (quads, tris, w, h, kb, INS_MATERIAL))
+    for name, verts, t in ins_prims:
+        if verts % 4 != 0 or t != verts // 2:
+            rep.add("WARN", "Меш надписей '%s': %d вершин и %d треугольников, ожидаются квадраты (4 вершины, 2 треугольника на надпись). "
+                            "Это не результат «Текст в текстуру»? Для объёмных букв используйте «Текст в меш» и материал не %s." % (name, verts, t, INS_MATERIAL))
+
+
 def load_room_rules():
     """Правила комнаты лежат в tools/blender/ec_room_tools.py (один набор на Blender и на этот файл). Модуль, None если файла нет"""
     here = os.path.dirname(os.path.abspath(__file__))
@@ -623,6 +665,7 @@ def main():
     tris_total = 0
     uv2_missing = 0
     prims_total = 0
+    ins_prims = []   # (имя узла, вершин, треугольников) поверхностей с материалом надписей
     bbox = None  # в локальных координатах корня (корень без трансформа)
     part_bbox = {}
 
@@ -645,18 +688,23 @@ def main():
         lo = [1e9] * 3
         hi = [-1e9] * 3
         for pr in mesh["primitives"]:
-            prims_total += 1
+            is_ins = "material" in pr and g["materials"][pr["material"]].get("name", "") == INS_MATERIAL
+            if not is_ins:
+                prims_total += 1
             at = pr["attributes"]
             if "TEXCOORD_0" not in at:
                 rep.add("WARN", "Меш '%s': нет UV0. Покраска плоским цветом работает, текстуры нет." % node_name(g, i))
-            if "TEXCOORD_1" not in at:
+            if "TEXCOORD_1" not in at and not is_ins:
                 uv2_missing += 1
             if "NORMAL" not in at:
                 rep.add("WARN", "Меш '%s': нет нормалей." % node_name(g, i))
             if "indices" in pr:
-                tris_total += g["accessors"][pr["indices"]]["count"] // 3
+                tris_here = g["accessors"][pr["indices"]]["count"] // 3
             else:
-                tris_total += g["accessors"][at["POSITION"]]["count"] // 3
+                tris_here = g["accessors"][at["POSITION"]]["count"] // 3
+            tris_total += tris_here
+            if is_ins:
+                ins_prims.append((node_name(g, i), g["accessors"][at["POSITION"]]["count"], tris_here))
             pos = g["accessors"][at["POSITION"]]
             if "min" in pos:
                 for k in range(3):
@@ -691,7 +739,7 @@ def main():
         if DUP_SUFFIX.search(name):
             rep.add("WARN", "Материал '%s': хвост дубля (.001). Переименуйте или слейте материалы." % name)
         alpha = m.get("alphaMode", "OPAQUE")
-        if alpha != "OPAQUE" and not name.lower().startswith(("glass_", "emit_")):
+        if alpha != "OPAQUE" and not name.lower().startswith(("glass_", "emit_")) and name != INS_MATERIAL:
             rep.add("WARN", "Материал '%s' прозрачный (%s), но имя не glass_*/emit_*: «Весь корпус» его не отличит от красимого." % (name, alpha))
         ex = m.get("extensions", {})
         if "KHR_materials_clearcoat" in ex:
@@ -699,6 +747,7 @@ def main():
     if mats_used and not paint_mats:
         rep.add("WARN", "Нет материалов paint_*. Покраска зоной «Весь корпус» зальёт ВСЕ непрозрачные поверхности (сталь, резину, днище). "
                         "Назовите красимые материалы paint_body, paint_roof и т.д.")
+    check_inscriptions(g, binb, mats_used, ins_prims, rep)
     unnamed = [k for k in mats_used if not k.lower().startswith(MAT_PREFIXES)]
     if paint_mats and unnamed:
         rep.add("INFO", "Материалы без префикса (красить не планируется): %s" % ", ".join(sorted(unnamed)))
