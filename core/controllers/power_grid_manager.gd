@@ -123,10 +123,161 @@ func _physics_process(delta: float) -> void:
 
 ## Шина аксессуаров и датчики занятости (10 Гц, независимо от наличия пультов)
 func _step_peripherals(dt: float) -> void:
+	var pults := _bus_pults()
+	if not pults.is_empty():
+		_sync_bus_from_pults(pults)
+	bus.skip_fn = Callable(self, "_bus_consumer_wired")
 	if bus.step(dt, mains, rules.supply_required, load_for_lights, short_protection_on()) == "trip":
 		print("⚡ Шина аксессуаров отключена защитой (нагрузка выше %.1f А)" % bus.i_max)
 		bus_event.emit("trip")
+	_step_bus_groups(dt)
+	# XX claude-wire W9b: сеть питает и рельсы, и шину: нагрузка шины входит в нагрузку сети
+	mains.bus_w = (bus.load_a + _groups_a) * AccessoryBus.VOLTS
+	mains.overloaded = mains.total_w() > mains.capacity_w
 	_step_occupancy()
+
+
+## XX claude-wire W9b: пульты шины на столе (C_BusSource). У пульта несколько выводов, у каждого свой включатель, пульты питают независимые цепи.
+## Без проводки (правило физической проводки выключено) шина общая: все выводы всех пультов объединены. С проводкой (правило включено) потребитель с
+## клеммой питается по проводам от своих выводов, цепь ограничена суммой пределов её выводов; выводы разных пультов соединяют перемычкой шины (мощность складывается)
+func _bus_pults() -> Array[C_BusSource]:
+	var res: Array[C_BusSource] = []
+	for n in get_tree().get_nodes_in_group(&"bus_pult"):
+		var p := n as C_BusSource
+		if p != null and p.entity != null and not p.entity.is_queued_for_deletion() and not p.entity.has_comp(C_Ghost):
+			res.append(p)
+	return res
+
+
+## Общая шина по пультам: включена, пока включён хоть один вывод; предел тока это сумма пределов включённых выводов.
+## Если пультов на столе нет, шина управляется как раньше (отладочная вкладка, бывший выключатель)
+func _sync_bus_from_pults(pults: Array[C_BusSource]) -> void:
+	var on := false
+	var cap := 0.0
+	for p in pults:
+		for i in p.outputs:
+			if p.output_on(i):
+				on = true
+				cap += p.limit_a
+	bus.enabled = on
+	bus.i_max = maxf(cap, 0.1)
+
+
+## Нагрузку потребителя на проводной цепи шина не считает: её считает группа (_step_bus_groups). Только при правиле физической проводки
+func _bus_consumer_wired(c: Object) -> bool:
+	if not wiring_required:
+		return false
+	return input_for(c.get("entity") as Entity, C_BusTerminal) != null
+
+
+## Нагрузка проводных цепей шины в этом шаге, А
+var _groups_a := 0.0
+## Время перегрузки группы, с (ключ: номер группы)
+var _group_over: Dictionary = {}
+## Перемычки шины: вывод -> соединённые с ним выводы (строится в _solve_wiring)
+var _bus_ties: Dictionary = {}
+
+
+## Выводы, соединённые перемычками с выводом t (включая сам t): цепь пультов, мощность которых складывается
+func tied_outputs(t: PowerTerminal) -> Array[PowerTerminal]:
+	var res: Array[PowerTerminal] = []
+	if t == null:
+		return res
+	var stack: Array = [t]
+	var seen := {t: true}
+	while not stack.is_empty():
+		var cur: PowerTerminal = stack.pop_back()
+		res.append(cur)
+		for o in (_bus_ties.get(cur, []) as Array):
+			if not seen.has(o) and is_instance_valid(o):
+				seen[o] = true
+				stack.append(o)
+	return res
+
+
+## Проводные цепи шины: у каждого потребителя C_BusTerminal с проводом цепь это его источники (с перемычками). Нагрузка цепи это нагрузки её потребителей,
+## предел это сумма пределов её включённых выводов. Перегрузка дольше AccessoryBus.DELAY (или вдвое сразу) отключает все выводы цепи
+func _step_bus_groups(dt: float) -> void:
+	_groups_a = 0.0
+	if not wiring_required or not short_protection_on() or not load_for_lights:
+		_group_over.clear()
+		if wiring_required and load_for_lights:
+			_groups_a = _total_wired_watts() / AccessoryBus.VOLTS
+		return
+	var per_input: Dictionary = {}
+	for c in bus.consumers:
+		if not is_instance_valid(c):
+			continue
+		var inp := input_for(c.get("entity") as Entity, C_BusTerminal)
+		if inp != null and inp.is_fed():
+			per_input[inp] = float(per_input.get(inp, 0.0)) + float(c.bus_watts())
+	var groups: Dictionary = {}
+	for n in get_tree().get_nodes_in_group(&"bus_terminal"):
+		var inp := n as C_PowerInput
+		if inp == null or not inp.is_fed():
+			continue
+		var srcs: Array = inp.trace.get("sources", [])
+		if srcs.is_empty():
+			continue
+		var gid := 0
+		for s in srcs:
+			var tid: int = (s["terminal"] as Object).get_instance_id()
+			gid = tid if gid == 0 else mini(gid, tid)
+		if not groups.has(gid):
+			groups[gid] = {"outs": srcs, "watts": 0.0}
+		groups[gid]["watts"] += float(per_input.get(inp, 0.0))
+	for gid in _group_over.keys():
+		if not groups.has(gid):
+			_group_over.erase(gid)
+	for gid in groups:
+		var grp: Dictionary = groups[gid]
+		var cap := 0.0
+		for s in (grp["outs"] as Array):
+			var term: PowerTerminal = s["terminal"]
+			var pr = term.get_meta(&"bus_out", null)
+			if pr != null and (pr[0] as C_BusSource).output_live(int(pr[1])):
+				cap += (pr[0] as C_BusSource).limit_a
+		var load_a: float = float(grp["watts"]) / AccessoryBus.VOLTS
+		_groups_a += load_a
+		var limit := maxf(cap, 0.001)
+		if load_a > limit * AccessoryBus.INSTANT_FACTOR or (load_a > limit and float(_group_over.get(gid, 0.0)) + dt >= AccessoryBus.DELAY):
+			for s in (grp["outs"] as Array):
+				var pr2 = (s["terminal"] as PowerTerminal).get_meta(&"bus_out", null)
+				if pr2 != null:
+					(pr2[0] as C_BusSource).trip_output(int(pr2[1]))
+			_group_over.erase(gid)
+			print("⚡ Цепь шины отключена защитой (нагрузка %.2f А, предел %.1f А)" % [load_a, cap])
+			bus_event.emit("trip")
+		elif load_a > limit:
+			_group_over[gid] = float(_group_over.get(gid, 0.0)) + dt
+		else:
+			_group_over.erase(gid)
+
+
+## Суммарная нагрузка проводных потребителей шины, Вт (для индикатора, когда защита выключена)
+func _total_wired_watts() -> float:
+	var w := 0.0
+	for c in bus.consumers:
+		if is_instance_valid(c) and _bus_consumer_wired(c):
+			var inp := input_for(c.get("entity") as Entity, C_BusTerminal)
+			if inp != null and inp.is_fed():
+				w += float(c.bus_watts())
+	return w
+
+
+## Общий предел тока включённых выводов всех пультов шины, А (для индикатора)
+func bus_capacity_a() -> float:
+	var cap := 0.0
+	for p in _bus_pults():
+		for i in p.outputs:
+			if p.output_live(i):
+				cap += p.limit_a
+	return cap
+
+
+## Общая нагрузка шины, А: виртуальные потребители и проводные цепи
+func bus_total_a() -> float:
+	return bus.load_a + _groups_a
 
 
 func bus_powered() -> bool:
@@ -141,6 +292,8 @@ const SIGNAL_VOLTS := 5.0
 func terminal_volts(t: PowerTerminal) -> float:
 	if t == null:
 		return 0.0
+	if t.volts_fn.is_valid():
+		return float(t.volts_fn.call())   # XX claude-wire W9b: вывод пульта шины сам знает, включён ли он
 	match t.kind:
 		PowerTerminal.Kind.ACCESSORY:
 			return bus.voltage(mains, rules.supply_required)
@@ -862,10 +1015,14 @@ func recalculate_grid() -> void:
 func _solve_wiring() -> void:
 	get_tree().call_group(&"power_device", "sync_terminals")
 	var g := DeviceGraph.new()
+	_bus_ties.clear()
 	for w in get_tree().get_nodes_in_group(&"power_wire"):
 		var cw := w as C_Wire
 		if cw != null and cw.is_valid_wire():
 			g.add_wire(cw.a, cw.b, cw.twist)
+			if PowerTerminal.is_bus_tie(cw.a, cw.b):   # XX claude-wire W9b
+				(_bus_ties.get_or_add(cw.a, []) as Array).append(cw.b)
+				(_bus_ties.get_or_add(cw.b, []) as Array).append(cw.a)
 	for clip in active_clips:
 		if not is_instance_valid(clip) or clip.terminal == null or not is_instance_valid(clip.terminal):
 			continue

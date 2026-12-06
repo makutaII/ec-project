@@ -27,8 +27,8 @@ script = ExtResource("8_dr")
 [resource]
 script = ExtResource("2_es")
 key = &"dc_controller.switch.block_selector_01"
-name = "Селектор блоков"
-description = "Два входа, один выход: выкл, вход A, вход B"
+name = "Универсальный переключатель"
+description = "2–4 входа, один выход: выкл или выбранный вход. Работает с пультом рельсов и с пультом шины 12 В"
 category = &"dc_controller"
 tag = &"switch"
 icon = ExtResource("6_ic")

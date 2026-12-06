@@ -1,10 +1,10 @@
 extends Node
 
 # XX claude-wire W9a (новый файл)
-## ATTN_23 W9a: фонарь и пульт шины. Запуск: открыть tests/street_lamp_test.tscn и нажать F6.
+## ATTN_23 W9a: фонарь на шине. Запуск: открыть tests/street_lamp_test.tscn и нажать F6.
 ## Результат в Output: во всех строках OK, в конце ИТОГ: OK.
 ## Проверяет: паспорт фонаря (категория decor, тег lamp, каталог), компонент C_StreetLamp (клемма шины, нагрузка на шине, яркость по питанию и по напряжению на входе,
-## правило физической проводки), пульт шины C_BusSource (ручка включает и выключает шину, сбрасывает защиту, индикатор, подпись с нагрузкой).
+## правило физической проводки). Пульт шины проверяет tests/bus_pult_test.
 
 var _bad := 0
 var _saved := {}
@@ -100,29 +100,6 @@ func _ready() -> void:
 	inp.apply_trace(g3.trace(inp.terminal, PowerTerminal.Kind.ACCESSORY))
 	check("слишком большое сопротивление: напряжения меньше половины, не горит", is_equal_approx(lamp.target_level(), 0.0) or lamp.target_level() < 0.5)
 	PGM.wiring_required = false
-
-	print("== 4. Пульт шины")
-	var ps := load("res://data/power/objects/bus_box_01.tres") as EntitySetting
-	var box := _entity(ps, Vector3(50, 0, 0))
-	await get_tree().physics_frame
-	var src := box.get_comp(C_BusSource) as C_BusSource
-	check("пульт шины создан", src != null and src.title() == "Пульт шины 12 В")
-	PGM.bus.enabled = true
-	PGM.bus.tripped = false
-	src._refresh()
-	check("шина запитана: ручка зелёная, в подписи нагрузка и предел в амперах", src._knob_color().g > 0.7 and src.state_text().contains("А") and src.state_text().begins_with("запитана"), src.state_text())
-	src.activate()
-	check("ручка выключает шину: выключена, ручка серая", not PGM.bus.enabled and src.state_text().begins_with("выключена") and src._knob_color().r > 0.5 and src._knob_color().g < 0.6)
-	src.activate()
-	check("ручка включает шину обратно", PGM.bus.enabled)
-	PGM.bus.tripped = true
-	check("защита сработала: ручка красная, в подписи отключена защитой", src._knob_color().r > 0.9 and src._knob_color().g < 0.3 and src.state_text().begins_with("отключена защитой"))
-	src.activate()
-	check("нажатие при сработавшей защите сбрасывает её, шина остаётся включённой", not PGM.bus.tripped and PGM.bus.enabled)
-	PGM.rules.supply_required = true
-	PGM.mains.on = false
-	check("сети нет: индикатор нет сети, ручка серая", src.state_text().begins_with("нет сети") and src._knob_color().g < 0.6, src.state_text())
-	PGM.mains.on = true
 
 	PGM.bus.enabled = _saved["enabled"]
 	PGM.bus.tripped = _saved["tripped"]

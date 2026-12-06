@@ -14,7 +14,14 @@ var on := true
 var capacity_w := 60.0
 ## Нагрузка в момент последнего расчёта, Вт
 var load_w := 0.0
+## XX claude-wire W9b: нагрузка шины аксессуаров, Вт (считает PGM): сеть питает и рельсы, и шину
+var bus_w := 0.0
 var overloaded := false
+
+
+## Полная нагрузка сети: рельсы и шина аксессуаров, Вт
+func total_w() -> float:
+	return load_w + bus_w
 
 
 func save_data() -> Dictionary:

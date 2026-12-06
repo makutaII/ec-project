@@ -5,7 +5,7 @@ class_name PowerTasks extends RefCounted
 #####################
 ## Каркаса задач в проекте пока нет, поэтому задача это условия, проверяемые по состоянию макета: каждое условие
 ## даёт строку «✓» или «✗» с подсказкой, что сделать. Показываются во вкладке «Коммутаторы». Чистое чтение PGM, ничего не меняет.
-## T1 «Два пульта, два поезда»: два источника, селектор, два локо на разных цепях, нет конфликта выводов
+## T1 «Два пульта, два поезда»: два источника, универсальный переключатель, два локо на разных цепях, нет конфликта выводов
 ## T2 «Петля с реверсором»: реверсор в цепи питания клипа, нет КЗ полярности
 
 const TASKS := {
@@ -50,7 +50,7 @@ static func _two_cabs(tree: SceneTree) -> Dictionary:
 	var ok_src := sources >= 2
 	lines.append(_line(ok_src, "Два пульта на столе (сейчас %d)" % sources))
 	var ok_sel := not _devices(tree, C_BlockSelector).is_empty()
-	lines.append(_line(ok_sel, "Селектор блоков на общем участке" if ok_sel else "Поставьте селектор блоков: он выбирает, какой пульт ведёт общий участок"))
+	lines.append(_line(ok_sel, "Универсальный переключатель на общем участке" if ok_sel else "Поставьте универсальный переключатель: он выбирает, какой пульт ведёт общий участок"))
 	var nets: Dictionary = {}
 	for p in PGM.ports:
 		if p != null and p.net != 0 and (p.owner == null or is_instance_valid(p.owner)):
@@ -58,7 +58,7 @@ static func _two_cabs(tree: SceneTree) -> Dictionary:
 	var ok_trains := nets.size() >= 2
 	lines.append(_line(ok_trains, "Два локо питаются от разных выводов (сейчас %d)" % nets.size()))
 	var conf := _conflicts()
-	lines.append(_line(conf == 0, "Нет конфликта выводов" if conf == 0 else "Два пульта на одну цепь: разделите блоки изостыком или поставьте селектор (конфликтов: %d)" % conf))
+	lines.append(_line(conf == 0, "Нет конфликта выводов" if conf == 0 else "Два пульта на одну цепь: разделите блоки изостыком или поставьте универсальный переключатель (конфликтов: %d)" % conf))
 	return {"done": ok_src and ok_sel and ok_trains and conf == 0, "lines": lines}
 
 

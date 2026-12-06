@@ -86,7 +86,7 @@ func step(sources: Array, ports: Array, mains: PowerSupply, dt: float, light_loa
 			_protect(src, out, dt, events)
 	if mains != null:
 		mains.load_w = load_w
-		mains.overloaded = load_w > mains.capacity_w
+		mains.overloaded = load_w + mains.bus_w > mains.capacity_w
 	return events
 
 

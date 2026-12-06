@@ -24,6 +24,8 @@ var load_a := 0.0
 var overload_t := 0.0
 ## Объекты с методом bus_watts() -> float
 var consumers: Array = []
+## XX claude-wire W9b: потребитель, нагрузку которого шина не считает (он на проводной цепи пульта шины, её считает PGM по группе). Callable(consumer) -> bool
+var skip_fn := Callable()
 
 
 func add_consumer(o: Object) -> void:
@@ -54,6 +56,8 @@ func step(dt: float, mains: PowerSupply, supply_required: bool, light_load: bool
 	var watts := 0.0
 	for c in consumers.duplicate():
 		if is_instance_valid(c):
+			if skip_fn.is_valid() and skip_fn.call(c):
+				continue
 			watts += float(c.bus_watts())
 		else:
 			consumers.erase(c)

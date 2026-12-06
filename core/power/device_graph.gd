@@ -65,6 +65,18 @@ func trace(start: PowerTerminal, kind: int) -> Dictionary:
 			if nt.role == PowerTerminal.Role.SRC:
 				if nt.kind == kind:
 					(res.sources as Array).append({"terminal": nt, "flip": n[1], "drop_v": n[2], "ohm": n[3], "via": n[4]})
+					# XX claude-wire W9b: перемычки шины: выводы, соединённые с достигнутым, тоже источники этой цепи (мощность складывается)
+					var ties: Array = [[nt, n[1]]]
+					while not ties.is_empty():
+						var tie: Array = ties.pop_back()
+						for te in (_adj.get(tie[0], []) as Array):
+							var other: PowerTerminal = te[0]
+							if other == null or seen.has(other) or other.role != PowerTerminal.Role.SRC or other.kind != kind:
+								continue
+							seen[other] = true
+							var fl := bool(tie[1]) != bool(te[1])
+							(res.sources as Array).append({"terminal": other, "flip": fl, "drop_v": n[2], "ohm": n[3], "via": n[4]})
+							ties.append([other, fl])
 				continue
 			stack.append(n)
 	var best: Dictionary = {}

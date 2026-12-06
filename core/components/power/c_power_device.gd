@@ -146,6 +146,35 @@ func term(key: StringName) -> PowerTerminal:
 	return _terms.get(key)
 
 
+## XX claude-wire W9b: убрать клемму прибора. Из дерева сразу, не только queue_free (иначе список мешей C_Visual видит освобождённую сферу)
+func _remove_term(key: StringName) -> void:
+	var t: PowerTerminal = _terms.get(key)
+	_terms.erase(key)
+	if t == null:
+		return
+	t.collision_layer = 0
+	t.remove_from_group(&"power_terminal")
+	if t.get_parent() != null:
+		t.get_parent().remove_child(t)
+	t.queue_free()
+
+
+## Есть ли провод хотя бы на одной клемме прибора
+func _any_wire() -> bool:
+	for t: PowerTerminal in _terms.values():
+		if t.has_wire():
+			return true
+	return false
+
+
+## Вид клемм прибора сменился (рельсы или шина): все клеммы получают вид, цвет обновляется
+func _apply_term_kind(k: PowerTerminal.Kind) -> void:
+	term_kind = k
+	for t: PowerTerminal in _terms.values():
+		t.kind = k
+		t.set_highlight(false)
+
+
 func on_select_layer(data: Dictionary) -> void:
 	if _body == null:
 		return

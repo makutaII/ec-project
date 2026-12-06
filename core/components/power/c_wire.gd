@@ -18,6 +18,17 @@ const HIT_RADIUS := 0.3
 ## Изоляция жил: красная и чёрная. Скрутка меняет жилы местами по ходу провода
 const COLOR_RED := Color(0.85, 0.15, 0.12)
 const COLOR_BLACK := Color(0.08, 0.08, 0.09)
+## XX claude-wire W9b: палитры изоляции жил (жила 1, жила 2). Провод шины аксессуаров по умолчанию синий, цвет можно выбрать в инфопанели
+const PALETTES := [
+	{"name": "Красный и чёрный", "a": Color(0.85, 0.15, 0.12), "b": Color(0.08, 0.08, 0.09)},
+	{"name": "Синий", "a": Color(0.15, 0.4, 0.95), "b": Color(0.1, 0.2, 0.6)},
+	{"name": "Зелёный", "a": Color(0.15, 0.7, 0.25), "b": Color(0.08, 0.35, 0.12)},
+	{"name": "Жёлтый", "a": Color(0.95, 0.8, 0.15), "b": Color(0.55, 0.45, 0.08)},
+	{"name": "Белый", "a": Color(0.92, 0.92, 0.92), "b": Color(0.55, 0.55, 0.58)},
+	{"name": "Коричневый", "a": Color(0.45, 0.28, 0.15), "b": Color(0.25, 0.15, 0.08)},
+]
+## Номер палитры шины (синяя)
+const PALETTE_BUS := 1
 ## Цвет и толщина контура выбора и ховера
 const COLOR_SELECTED := Color(1.0, 0.85, 0.2)
 const COLOR_HOVER := Color(1.0, 0.6, 0.35)
@@ -43,6 +54,9 @@ var _vis: Node3D
 var _mi: MeshInstance3D
 var _area: Area3D
 var _mats: Array[StandardMaterial3D] = []
+## Выбранная палитра: -1 по виду клемм (шина синяя, остальное красный и чёрный), иначе индекс PALETTES
+var palette := -1
+var _palette_shown := -2
 var _outline_selected: StandardMaterial3D
 var _outline_hover: StandardMaterial3D
 ## Ручки свободных концов и втулки: узлы на _vis, пересоздаются при каждой перестройке
@@ -150,6 +164,8 @@ func _physics_process(_delta: float) -> void:
 		return
 	if (is_instance_valid(a) and not a.is_inside_tree()) or (is_instance_valid(b) and not b.is_inside_tree()):
 		return
+	if _palette_shown != effective_palette():
+		_apply_palette()   # клемма сменила вид (клеммник включили на шину)
 	var sig := _terminals_sig()
 	if not sig.is_equal_approx(_sig):
 		_rebuild()
@@ -214,6 +230,7 @@ func _ensure_visual() -> void:
 		m.roughness = 0.45
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_mats.append(m)
+	_apply_palette()
 	_outline_selected = _make_outline(COLOR_SELECTED)
 	_outline_hover = _make_outline(COLOR_HOVER)
 	# область выбора мышью: одна на провод, по форме на отрезок
@@ -245,6 +262,30 @@ func _apply_highlight() -> void:
 		outline = _outline_hover
 	for m in _mats:
 		m.next_pass = outline
+
+
+## Какая палитра показывается: выбранная, иначе по виду клемм (клемма шины делает провод синим)
+func effective_palette() -> int:
+	if palette >= 0:
+		return mini(palette, PALETTES.size() - 1)
+	for t in [a, b]:
+		if is_instance_valid(t) and t.kind == PowerTerminal.Kind.ACCESSORY:
+			return PALETTE_BUS
+	return 0
+
+
+func set_palette(i: int) -> void:
+	palette = clampi(i, -1, PALETTES.size() - 1)
+	_apply_palette()
+
+
+func _apply_palette() -> void:
+	if _mats.size() < 2:
+		return
+	var idx := effective_palette()
+	_palette_shown = idx
+	_mats[0].albedo_color = PALETTES[idx]["a"]
+	_mats[1].albedo_color = PALETTES[idx]["b"]
 
 
 func _rebuild() -> void:
@@ -417,6 +458,8 @@ func save_data() -> Dictionary:
 	if not is_alive():
 		return {}
 	var d := {"points": points, "twist": twist}
+	if palette >= 0:
+		d["color"] = palette
 	# свободный конец без записи о клемме (старые сейвы с двумя клеммами читаются как раньше)
 	if is_instance_valid(a):
 		d["a"] = _term_data(a)
@@ -433,6 +476,7 @@ func load_data(d: Dictionary) -> void:
 	_loaded = d
 	points = d.get("points", PackedVector3Array())
 	twist = bool(d.get("twist", false))
+	palette = int(d.get("color", -1))
 
 
 ## Одна попытка восстановления после загрузки: ищем клеммы по ключу и геометрии

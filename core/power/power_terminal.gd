@@ -16,6 +16,8 @@ const RADIUS := 0.45
 var kind: Kind = Kind.TRACK
 ## XX claude-wire W8b: уровень на выходе вида SIGNAL (датчик занят, кнопка нажата, геркон замкнут). Читают входы C_SignalTerminal на лету
 var level := false
+## XX claude-wire W9b: напряжение, которое отдаёт этот вывод-источник (Callable без аргументов, В). Пусто: считает PGM по виду. Задают пульты шины, у каждого вывода своё
+var volts_fn := Callable()
 var role: Role = Role.SRC
 ## +1 или -1: маркировка клеммы (цвет), на расчёт не влияет: чётность меняет «скрутка» провода
 var polarity := 1
@@ -92,6 +94,12 @@ func has_wire() -> bool:
 
 
 ## Можно ли соединить две клеммы: тот же тип, разные, обе свободны, одна выше по току, другая ниже
+## Перемычка шины: два вывода шины аксессуаров (SRC, ACCESSORY) разных приборов соединяются, их мощность складывается (одна цепь)
+static func is_bus_tie(a: PowerTerminal, b: PowerTerminal) -> bool:
+	return a != null and b != null and a != b and a.kind == Kind.ACCESSORY and b.kind == Kind.ACCESSORY \
+			and a.role == Role.SRC and b.role == Role.SRC and not (a.host != null and a.host == b.host)
+
+
 static func can_connect(a: PowerTerminal, b: PowerTerminal) -> bool:
 	if a == null or b == null or a == b:
 		return false
@@ -101,6 +109,8 @@ static func can_connect(a: PowerTerminal, b: PowerTerminal) -> bool:
 		return false
 	if not a.is_free() or not b.is_free():
 		return false
+	if is_bus_tie(a, b):
+		return true   # перемычка шины
 	return a.is_upstream() != b.is_upstream()
 
 
@@ -112,6 +122,8 @@ static func refuse_reason(a: PowerTerminal, b: PowerTerminal) -> String:
 		return "разные типы клемм"
 	if not a.is_free() or not b.is_free():
 		return "на клемме уже есть провод"
+	if is_bus_tie(a, b):
+		return ""   # перемычка шины: выводы объединяются
 	if a.is_upstream() == b.is_upstream():
 		return "провод идёт от источника к потребителю, а не между двумя одинаковыми клеммами"
 	if not can_connect(a, b):
@@ -133,6 +145,8 @@ func set_highlight(on: bool) -> void:
 	var base := Color(0.9, 0.15, 0.1) if polarity > 0 else Color(0.1, 0.1, 0.1)
 	if kind == Kind.ACCESSORY:   # XX claude-wire W8: шина 12 В отличается от рельсовой проводки
 		base = Color(0.2, 0.5, 1.0)
+	if role == Role.DEV_IN:   # XX claude-wire W9b: вход зелёный у всех устройств со входом, конечные потребители не в счёт
+		base = Color(0.15, 0.75, 0.25)
 	mat.albedo_color = Color(1.0, 0.85, 0.2) if on else base
 	mat.emission_enabled = on
 	mat.emission = Color(1.0, 0.85, 0.2)

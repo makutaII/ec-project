@@ -105,7 +105,7 @@ func refresh() -> void:
 		if source.outputs.size() > 1:
 			txt += "\nВсего по источнику: %.2f А" % total
 		if source.needs_supply():
-			txt += "\nСеть: %.1f Вт из %.0f Вт" % [PGM.mains.load_w, PGM.mains.capacity_w]
+			txt += "\nСеть: %.1f Вт из %.0f Вт" % [PGM.mains.total_w(), PGM.mains.capacity_w]   # XX claude-wire W9b: с шиной аксессуаров
 			if PGM.mains.overloaded:
 				txt += " · перегрузка сети"
 		if out.state != PowerOutput.State.OK:

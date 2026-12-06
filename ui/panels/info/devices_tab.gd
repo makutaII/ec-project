@@ -12,6 +12,8 @@ var _wiring_req: CheckBox
 var _wire_box: VBoxContainer
 var _wire_info: Label
 var _twist: CheckBox
+# XX claude-wire W9b: цвет провода
+var _color: OptionButton
 var _syncing := false
 
 
@@ -48,6 +50,17 @@ func _setup() -> void:
 	_twist.text = "Скрутка (поменять полярность)"
 	_twist.toggled.connect(_on_twist_toggled)
 	_wire_box.add_child(_twist)
+	var color_row := HBoxContainer.new()
+	_wire_box.add_child(color_row)
+	var color_label := Label.new()
+	color_label.text = "Цвет провода"
+	color_row.add_child(color_label)
+	_color = OptionButton.new()
+	_color.add_item("Авто (шина синяя)", 0)
+	for i in C_Wire.PALETTES.size():
+		_color.add_item(String(C_Wire.PALETTES[i]["name"]), i + 1)
+	_color.item_selected.connect(_on_color_selected)
+	color_row.add_child(_color)
 	var del_hint := Label.new()
 	del_hint.text = "Удалить провод: Del"
 	del_hint.theme_type_variation = &"LabelDim"
@@ -92,7 +105,16 @@ func refresh() -> void:
 			lines2.append("Не подключён: свободный конец, тока нет")   # XX claude-wire W5
 		_wire_info.text = "\n".join(lines2)
 		_twist.set_pressed_no_signal(w.twist)
+		_color.select(w.palette + 1)
 	_syncing = false
+
+
+func _on_color_selected(index: int) -> void:
+	if _syncing or target == null:
+		return
+	var w := target.get_comp(C_Wire) as C_Wire
+	if w != null:
+		w.set_palette(index - 1)
 
 
 func _on_autowire_pressed() -> void:
