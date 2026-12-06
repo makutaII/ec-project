@@ -1,5 +1,7 @@
 [gd_scene format=4 uid="uid://dm1ns1cmqg4da"]
 
+[ext_resource type="PackedScene" uid="uid://cvovxuapt2y6s" path="res://data/models/wagon_post_01/wagon_post_01.glb" id="1_65jyj"]
+
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_u6kne"]
 resource_name = "Black_Satin"
 cull_mode = 2
@@ -505,7 +507,11 @@ _data = {
 
 [node name="WagonRigidBody3D" type="RigidBody3D" unique_id=994244073]
 
+[node name="wagon_post_01" parent="." unique_id=1047879633 instance=ExtResource("1_65jyj")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.07558155, 0, -0.08726025)
+
 [node name="W_CentreSill2" type="MeshInstance3D" parent="." unique_id=685315905]
+visible = false
 mesh = SubResource("ArrayMesh_wdpoy")
 metadata/extras = {
 "role": "body"
@@ -513,6 +519,7 @@ metadata/extras = {
 
 [node name="W_Door_L" type="MeshInstance3D" parent="W_CentreSill2" unique_id=782597638]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.70526, 1.7817259, 1.351145)
+visible = false
 mesh = SubResource("ArrayMesh_7ar0h")
 metadata/extras = {
 "role": "door_l"
@@ -520,6 +527,7 @@ metadata/extras = {
 
 [node name="W_Door_R" type="MeshInstance3D" parent="W_CentreSill2" unique_id=628617346]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.6912155, 0.36234522, -2.7616704)
+visible = false
 mesh = SubResource("ArrayMesh_40n33")
 metadata/extras = {
 "role": "door_r"

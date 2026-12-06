@@ -1,0 +1,136 @@
+[gd_resource type="Resource" script_class="EntitySetting" format=3 uid="uid://clcub7gducseb"]
+
+[ext_resource type="Script" uid="uid://m4g5jbfwmaa0" path="res://core/component_setting.gd" id="1_k1g1l"]
+[ext_resource type="Script" uid="uid://7vuxuiiysiji" path="res://setting/bogie_config.gd" id="2_wovlr"]
+[ext_resource type="PackedScene" uid="uid://dpl2u278hhocd" path="res://data/trains/bogie_03.tscn" id="3_yomcw"]
+[ext_resource type="PackedScene" uid="uid://gwsdt87qd0o8" path="res://data/trains/wheel_pair_03.tscn" id="4_u86dr"]
+[ext_resource type="Script" uid="uid://cr05knmrehg62" path="res://setting/emitter_config.gd" id="5_rf5u0"]
+[ext_resource type="Script" uid="uid://daeylhso0elsx" path="res://setting/light_config.gd" id="6_3pu0v"]
+[ext_resource type="Script" uid="uid://gv2lrhu17dtf" path="res://setting/mechanism_config.gd" id="7_mrefc"]
+[ext_resource type="PackedScene" uid="uid://dm1ns1cmqg4da" path="res://data/models/wagon_post_01/wagon_post_01.tscn" id="8_i2upw"]
+[ext_resource type="Script" uid="uid://bicjny5dv1h3s" path="res://setting/wagon_config.gd" id="9_hgjvg"]
+[ext_resource type="Script" uid="uid://bwaluvayi2o8k" path="res://setting/suspension_config.gd" id="10_lytl1"]
+[ext_resource type="Script" uid="uid://dssggpx8q8unl" path="res://setting/unit_tuning.gd" id="11_3ogbq"]
+[ext_resource type="Script" uid="uid://mpakwrr6lum8" path="res://core/components/comp_settings/identity_setting.gd" id="12_nrckh"]
+[ext_resource type="Script" uid="uid://b830vi2lx3hl5" path="res://core/components/comp_settings/trainvisual_setting.gd" id="13_n3ena"]
+[ext_resource type="Script" uid="uid://bkdny7eq5jthn" path="res://core/components/comp_settings/traindraggable_setting.gd" id="14_v1qs6"]
+[ext_resource type="Script" uid="uid://cuumo0qj7r7gb" path="res://core/components/comp_settings/hoverable_setting.gd" id="15_7elft"]
+[ext_resource type="Script" uid="uid://deljgsmo4bpow" path="res://core/components/comp_settings/selectable_setting.gd" id="16_8l6ub"]
+[ext_resource type="Script" uid="uid://chprgtlxn3aub" path="res://core/components/comp_settings/blockable_setting.gd" id="17_84wep"]
+[ext_resource type="Script" uid="uid://bhvk4o3qrvslv" path="res://core/components/comp_settings/chassis_setting.gd" id="18_rxkf0"]
+[ext_resource type="Script" uid="uid://cpuhrycuvnuar" path="res://core/components/comp_settings/kinematics_setting.gd" id="19_rgi2q"]
+[ext_resource type="Script" uid="uid://b5kx0oyxhiaux" path="res://core/components/comp_settings/bogie_setting.gd" id="20_ltwpg"]
+[ext_resource type="Script" uid="uid://mqrnwkjfweqr" path="res://core/components/comp_settings/coupler_setting.gd" id="21_3xjok"]
+[ext_resource type="Script" uid="uid://brbladjp7pfki" path="res://core/components/comp_settings/mechanisms_setting.gd" id="22_c7h8s"]
+[ext_resource type="Script" uid="uid://0kotdjt5iv43" path="res://core/components/comp_settings/sound_setting.gd" id="23_4mrme"]
+[ext_resource type="Texture2D" uid="uid://c7opn7g5dyq4d" path="res://ui/icons/transport/coal-wagon.svg" id="24_cusam"]
+[ext_resource type="Script" uid="uid://do5hjkm3r2pdg" path="res://core/entity_setting.gd" id="25_u2fai"]
+
+[sub_resource type="Resource" id="Resource_u60jt"]
+script = ExtResource("2_wovlr")
+b_offset_z = -5.4
+scene = ExtResource("3_yomcw")
+wheel_pair_scene = ExtResource("4_u86dr")
+wheel_pair_position = Vector3(0, 0.526, 0.8)
+axle_offsets = null
+metadata/_custom_type_script = "uid://7vuxuiiysiji"
+
+[sub_resource type="Resource" id="Resource_6ly6f"]
+script = ExtResource("2_wovlr")
+b_offset_z = 5.4
+scene = ExtResource("3_yomcw")
+wheel_pair_scene = ExtResource("4_u86dr")
+wheel_pair_position = Vector3(0, 0.526, 0.8)
+axle_offsets = null
+metadata/_custom_type_script = "uid://7vuxuiiysiji"
+
+[sub_resource type="Resource" id="Resource_c2b1p"]
+script = ExtResource("7_mrefc")
+title = "Дверь L"
+part_role = &"door_l"
+axis = Vector3(0, 0, 1)
+metadata/_custom_type_script = "uid://gv2lrhu17dtf"
+
+[sub_resource type="Resource" id="Resource_m4bxq"]
+script = ExtResource("7_mrefc")
+id = &"door_right"
+title = "Дверь R"
+part_role = &"door_r"
+axis = Vector3(0, 0, -1)
+metadata/_custom_type_script = "uid://gv2lrhu17dtf"
+
+[sub_resource type="Resource" id="Resource_yrtcf"]
+script = ExtResource("10_lytl1")
+metadata/_custom_type_script = "uid://bwaluvayi2o8k"
+
+[sub_resource type="Resource" id="Resource_pgcyc"]
+script = ExtResource("9_hgjvg")
+min_curve_radius = 10.0
+suspension = SubResource("Resource_yrtcf")
+scene = ExtResource("8_i2upw")
+offset_mesh_y = 1.15
+bogie_configs = Array[ExtResource("2_wovlr")]([SubResource("Resource_u60jt"), SubResource("Resource_6ly6f")])
+coupler_offset = 8.0
+coupler_rear = &"fixed"
+mechanisms = Array[ExtResource("7_mrefc")]([SubResource("Resource_c2b1p"), SubResource("Resource_m4bxq")])
+metadata/_custom_type_script = "uid://bicjny5dv1h3s"
+
+[sub_resource type="Resource" id="Resource_lvfb0"]
+script = ExtResource("12_nrckh")
+object_config = SubResource("Resource_pgcyc")
+metadata/_custom_type_script = "uid://mpakwrr6lum8"
+
+[sub_resource type="Resource" id="Resource_wjam3"]
+script = ExtResource("13_n3ena")
+metadata/_custom_type_script = "uid://b830vi2lx3hl5"
+
+[sub_resource type="Resource" id="Resource_s3hn0"]
+script = ExtResource("14_v1qs6")
+metadata/_custom_type_script = "uid://bkdny7eq5jthn"
+
+[sub_resource type="Resource" id="Resource_aqgj4"]
+script = ExtResource("15_7elft")
+metadata/_custom_type_script = "uid://cuumo0qj7r7gb"
+
+[sub_resource type="Resource" id="Resource_j3fkf"]
+script = ExtResource("16_8l6ub")
+metadata/_custom_type_script = "uid://deljgsmo4bpow"
+
+[sub_resource type="Resource" id="Resource_tip3w"]
+script = ExtResource("17_84wep")
+metadata/_custom_type_script = "uid://chprgtlxn3aub"
+
+[sub_resource type="Resource" id="Resource_mqnqg"]
+script = ExtResource("18_rxkf0")
+metadata/_custom_type_script = "uid://bhvk4o3qrvslv"
+
+[sub_resource type="Resource" id="Resource_6hxcd"]
+script = ExtResource("19_rgi2q")
+metadata/_custom_type_script = "uid://cpuhrycuvnuar"
+
+[sub_resource type="Resource" id="Resource_1pi1k"]
+script = ExtResource("20_ltwpg")
+metadata/_custom_type_script = "uid://b5kx0oyxhiaux"
+
+[sub_resource type="Resource" id="Resource_h3v5j"]
+script = ExtResource("21_3xjok")
+metadata/_custom_type_script = "uid://mqrnwkjfweqr"
+
+[sub_resource type="Resource" id="Resource_mk2dv"]
+script = ExtResource("22_c7h8s")
+metadata/_custom_type_script = "uid://brbladjp7pfki"
+
+[sub_resource type="Resource" id="Resource_snd01"]
+script = ExtResource("23_4mrme")
+
+[resource]
+script = ExtResource("25_u2fai")
+key = &"train.boxcar.wagon_post_01"
+name = "wagon_post_01"
+description = "Почтовый вагон"
+category = &"train"
+tag = &"boxcar"
+icon = ExtResource("24_cusam")
+build_behavior = 1
+components = Array[ExtResource("1_k1g1l")]([SubResource("Resource_lvfb0"), SubResource("Resource_wjam3"), SubResource("Resource_s3hn0"), SubResource("Resource_aqgj4"), SubResource("Resource_j3fkf"), SubResource("Resource_tip3w"), SubResource("Resource_mqnqg"), SubResource("Resource_6hxcd"), SubResource("Resource_1pi1k"), SubResource("Resource_h3v5j"), SubResource("Resource_mk2dv"), SubResource("Resource_snd01")])
+metadata/_custom_type_script = "uid://do5hjkm3r2pdg"
