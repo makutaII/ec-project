@@ -774,7 +774,7 @@ func _build_inscription_rows() -> void:
 	_fill_ins_fonts()
 	_ins_cap = _ins_spin_row("Высота букв", InscriptionData.CAP_MIN_CM, InscriptionData.CAP_MAX_CM, 1.0, InscriptionData.DEFAULT_CAP_CM, " см", "Высота заглавной буквы на модели")
 	_ins_mm = _ins_spin_row("Чёткость", InscriptionData.MM_MIN, InscriptionData.MM_MAX, 0.1, InscriptionData.DEFAULT_MM, " мм/px", "Сколько миллиметров на модели приходится на пиксель картинки надписи. Меньше: чётче и тяжелее по памяти (картинка не больше 2048 px в ширину). Кегль не ниже 16 px, поэтому у мелких надписей при чёткости 8–10 мм картинка и так крошечная")
-	_ins_pic_opt = _option_row("Картинка", [""], "Встроенные формы и картинки из папки игры data/library/paint_decals. Картинки из папки пользователя в исполнение пока не берутся (этап I4)")
+	_ins_pic_opt = _option_row("Картинка", [""], "Встроенные формы, картинки из папки игры data/library/paint_decals и из папки пользователя user://library/paint_decals. Файл пользователя при постановке вкладывается в исполнение (до %d КБ и %d px, не больше %d картинок на исполнение): он доедет до игры и другого ПК" % [int(PictureStore.MAX_BYTES / 1024.0), PictureStore.MAX_PX, PictureStore.MAX_PICTURES])
 	_ins_pic_opt.item_selected.connect(func(_i: int) -> void:
 		if not _ins_silent:
 			_ins_rebuild())
@@ -866,7 +866,15 @@ func _fill_ins_fonts() -> void:
 	_fill_ins_pictures()
 
 
-## Список картинок для надписей: встроенные формы и файлы папки игры (res://); файлы пользователя в исполнение не берутся (I4)
+## Картинки игрока, вложенные в текущее исполнение (хэш -> байты)
+func _ins_pictures() -> Dictionary:
+	if screen != null and screen.variant != null:
+		return screen.variant.pictures
+	return {}
+
+
+## Список картинок для надписей: встроенные формы, файлы папки игры (res://) и пользователя (user://, вкладываются в исполнение при постановке),
+## затем уже вложенные в это исполнение (их можно ставить снова без нового файла)
 func _fill_ins_pictures() -> void:
 	if _ins_pic_opt == null:
 		return
@@ -876,7 +884,12 @@ func _fill_ins_pictures() -> void:
 	for id in PaintDecals.ids():
 		if InscriptionApplier.picture_allowed(id):
 			_ins_pic_ids.append(id)
-			_ins_pic_opt.add_item(PaintDecals.title(id))
+			_ins_pic_opt.add_item(PaintDecals.title(id) + (" (файл пользователя)" if InscriptionApplier.picture_is_user_file(id) else ""))
+	var embedded := _ins_pictures().keys()
+	embedded.sort()
+	for k in embedded.size():
+		_ins_pic_ids.append(PictureStore.id_of(str(embedded[k])))
+		_ins_pic_opt.add_item("Вложенная №%d (%s)" % [k + 1, str(embedded[k]).substr(0, 6)])
 	_ins_pic_opt.select(maxi(_ins_pic_ids.find(keep), 0))
 
 
@@ -912,6 +925,8 @@ func _ins_records() -> Array:
 
 ## Записи изменены: применить исполнение (узлы надписей строит InscriptionApplier) и обновить строку состояния
 func _ins_commit() -> void:
+	PictureStore.prune(screen.variant.pictures, screen.variant.decals)     # картинки без надписей из исполнения уходят
+	_fill_ins_pictures()
 	screen.apply_variant()
 	_ins_update_info()
 
@@ -962,10 +977,10 @@ func _ins_rebuild() -> void:
 ## Данные картинки-декали для курсора и размещения (без построения: текстура уже есть в PaintDecals)
 func _ins_picture_data() -> void:
 	var p := _ins_params()
-	var d := InscriptionApplier.picture_for(str(p["decal"]))
+	var d := InscriptionApplier.picture_for(str(p["decal"]), _ins_pictures(), true)
 	if d.is_empty():
 		_ins_data = {}
-		_ins_info.text = "Нет картинки: выберите из списка (картинки папки игры data/library/paint_decals)."
+		_ins_info.text = "Нет картинки: выберите из списка (папки игры и пользователя data/library/paint_decals, user://library/paint_decals)."
 		return
 	d["width_m"] = float(p["width_cm"]) / 100.0
 	d["key"] = _ins_key(p)
@@ -1011,11 +1026,15 @@ func _ins_update_info() -> void:
 		if keys.has(key):
 			continue
 		keys[key] = true
-		var pic := InscriptionApplier.picture_for(str(rec["decal"])) if InscriptionData.is_image(rec) else InscriptionApplier.cached(key)
+		var pic := InscriptionApplier.picture_for(str(rec["decal"]), _ins_pictures()) if InscriptionData.is_image(rec) else InscriptionApplier.cached(key)
 		if not pic.is_empty():
 			mem += _ins_mem_mb(int(pic["w"]), int(pic["h"]))
 	if not keys.is_empty():
 		lines.append("Разных картинок в исполнении: %d, память около %.1f МБ (с копией в атласе декалей)." % [keys.size(), mem])
+	if not _ins_pictures().is_empty():
+		lines.append(PictureStore.summary(_ins_pictures()))
+	if _ins_type() == 1 and InscriptionApplier.picture_is_user_file(str(_ins_params()["decal"])):
+		lines.append("Файл пользователя при постановке вложится в исполнение (уменьшится до %d px и %d КБ, если больше)." % [PictureStore.MAX_PX, int(PictureStore.MAX_BYTES / 1024.0)])
 	if screen != null and screen.world != null:
 		lines.append("Декалей в сцене: %d из лимита %d (общий со светом); бюджет надписей качества %d." % [_ins_decals_in_scene(), PaintInscriptions.cluster_limit(), InscriptionApplier.budget()])
 	_ins_info.text = "\n".join(lines)
@@ -1044,6 +1063,22 @@ func _ins_click(pos: Vector2) -> void:
 			_ins_place_at(pos)
 
 
+## Идентификатор картинки для записи: файл пользователя вкладывается в исполнение (PictureStore) и даёт "h:<хэш>", остальные идентификаторы
+## как есть. Пустая строка и причина в строке состояния, если вложить не удалось (файл не читается, не уложился в пределы)
+func _ins_resolve_picture(id: String) -> String:
+	if not InscriptionApplier.picture_is_user_file(id):
+		return id
+	var bytes := PictureStore.from_file(PaintDecals.file_path(id))
+	if bytes.is_empty():
+		_ins_info.text = "Картинку не удалось вложить: файл не читается или не помещается в %d КБ даже после уменьшения." % int(PictureStore.MAX_BYTES / 1024.0)
+		return ""
+	var r := PictureStore.add(screen.variant.pictures, bytes)
+	if not bool(r["ok"]):
+		_ins_info.text = str(r["reason"])
+		return ""
+	return str(r["id"])
+
+
 ## Новая запись надписи в точке экрана по текущим полям. Возвращает, добавлена ли
 func _ins_place_at(pos: Vector2) -> bool:
 	var eng: PaintEngine = screen.paint_engine
@@ -1058,11 +1093,15 @@ func _ins_place_at(pos: Vector2) -> bool:
 	var p := _ins_params()
 	var rec: Dictionary
 	if int(p["type"]) == 1:
-		rec = InscriptionData.make_image(str(p["decal"]), float(p["width_cm"]), float(p["angle"]), _color_btn.color, str(eng.target.name), hit["position"], hit["normal"])
+		var pid := _ins_resolve_picture(str(p["decal"]))
+		if pid.is_empty():
+			return false
+		rec = InscriptionData.make_image(pid, float(p["width_cm"]), float(p["angle"]), _color_btn.color, str(eng.target.name), hit["position"], hit["normal"])
 	else:
 		rec = InscriptionData.make(str(p["text"]), str(p["font"]), float(p["cap_m"]) * 100.0, float(p["mm"]), float(p["angle"]), _color_btn.color,
 			str(eng.target.name), hit["position"], hit["normal"])
 	if rec.is_empty():
+		PictureStore.prune(screen.variant.pictures, screen.variant.decals)
 		return false
 	_ins_records().append(rec)
 	_ins_commit()
@@ -1071,6 +1110,7 @@ func _ins_place_at(pos: Vector2) -> bool:
 
 ## Поля показывают параметры выбранной записи (картинку для курсора берём из общего кэша)
 func _ins_load_fields(i: int) -> void:
+	_fill_ins_pictures()      # вложенные картинки исполнения могли смениться (другое исполнение)
 	var recs := InscriptionData.sanitize_indexed(_ins_records())
 	var rec: Dictionary = {}
 	for it in recs:
@@ -1131,7 +1171,10 @@ func _ins_apply_selected() -> void:
 	var p := _ins_params()
 	var rec: Dictionary
 	if int(p["type"]) == 1:
-		rec = InscriptionData.make_image(str(p["decal"]), float(p["width_cm"]), float(p["angle"]), _color_btn.color,
+		var pid := _ins_resolve_picture(str(p["decal"]))
+		if pid.is_empty():
+			return
+		rec = InscriptionData.make_image(pid, float(p["width_cm"]), float(p["angle"]), _color_btn.color,
 			str(old["mesh"]), InscriptionData.pos_of(old), InscriptionData.normal_of(old))
 	else:
 		rec = InscriptionData.make(str(p["text"]), str(p["font"]), float(p["cap_m"]) * 100.0, float(p["mm"]), float(p["angle"]), _color_btn.color,

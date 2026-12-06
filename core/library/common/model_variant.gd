@@ -9,7 +9,7 @@ class_name ModelVariant extends RefCounted
 ## Здесь только данные; применение к экземпляру сцены делает VariantApplier (шаг L3).
 
 const VERSION := 1
-const KNOWN := ["v", "id", "base", "name", "paint", "decals", "parts", "fit", "tuning", "built"]
+const KNOWN := ["v", "id", "base", "name", "paint", "decals", "pictures", "parts", "fit", "tuning", "built"]
 
 var id := ""
 ## key модели (EntitySetting.get_key()), к которой относится исполнение
@@ -18,6 +18,8 @@ var name := ""
 ## Покраска, схема v2: {v: 2, layers: [...]}, см. PaintData
 var paint: Dictionary = {}
 var decals: Array = []
+## Картинки игрока внутри исполнения: хэш -> байты PNG (PictureStore, ATTN_22 I4); на них ссылаются записи-картинки decals ("h:<хэш>")
+var pictures: Dictionary = {}
 ## слот -> опция
 var parts: Dictionary = {}
 ## свет и механизмы: id -> {on: bool, color: "#rrggbb"}
@@ -52,6 +54,8 @@ func to_dict() -> Dictionary:
 	d["name"] = name
 	d["paint"] = paint.duplicate(true)
 	d["decals"] = decals.duplicate(true)
+	if not pictures.is_empty():      # ключа нет у исполнений без вложенных картинок: старые файлы и сейвы не меняются
+		d["pictures"] = pictures.duplicate(true)
 	d["parts"] = parts.duplicate(true)
 	d["fit"] = fit.duplicate(true)
 	d["tuning"] = tuning.duplicate(true)
@@ -67,6 +71,7 @@ static func from_dict(d: Dictionary) -> ModelVariant:
 	v.name = str(d.get("name", ""))
 	v.paint = _dict_of(d.get("paint"))
 	v.decals = _array_of(d.get("decals"))
+	v.pictures = PictureStore.sanitize(d.get("pictures"))      # из JSON приходят строки base64, из игры и сейва байты
 	v.parts = _dict_of(d.get("parts"))
 	v.fit = _dict_of(d.get("fit"))
 	v.tuning = _dict_of(d.get("tuning"))

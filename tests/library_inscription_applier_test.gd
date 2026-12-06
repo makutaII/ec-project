@@ -135,9 +135,9 @@ func _run() -> void:
 	PaintDecals._files["f:test_user"] = "user://library/paint_decals/test_user.png"
 	PaintDecals._files["f:test_res"] = "res://data/models/loco_blue_baby/loco_blue_baby_Image_1.png"
 	var res_pic := InscriptionApplier.picture_for("f:test_res")
-	_check("картинка из папки игры (res://) годна и читается, из папки пользователя (user://) пока нет, встроенная годна",
-		InscriptionApplier.picture_allowed("f:test_res") and not res_pic.is_empty() and int(res_pic["w"]) > 0 and not InscriptionApplier.picture_allowed("f:test_user")
-		and InscriptionApplier.picture_for("f:test_user").is_empty() and InscriptionApplier.picture_allowed("star") and not InscriptionApplier.picture_allowed("нет_такой"))
+	_check("картинка из папки игры (res://) годна и читается; из папки пользователя (user://) выбирается, но в запись напрямую не берётся (вкладывается, I4); встроенная годна",
+		InscriptionApplier.picture_allowed("f:test_res") and not res_pic.is_empty() and int(res_pic["w"]) > 0 and InscriptionApplier.picture_allowed("f:test_user") and InscriptionApplier.picture_is_user_file("f:test_user")
+		and not InscriptionApplier.picture_is_user_file("f:test_res") and InscriptionApplier.picture_for("f:test_user").is_empty() and InscriptionApplier.picture_allowed("star") and not InscriptionApplier.picture_allowed("нет_такой"))
 	PaintDecals._cache.erase("f:test_res")
 	PaintDecals.refresh()
 
@@ -147,6 +147,23 @@ func _run() -> void:
 	var via := await _wait(body, 1)
 	VariantApplier.clear([body])
 	_check("VariantApplier.apply ставит надписи из variant.decals, VariantApplier.clear снимает", via and InscriptionApplier.decals_of(body).is_empty())
+
+	# картинка игрока внутри исполнения (ATTN_22 I4): байты в variant.pictures, в записи идентификатор "h:<хэш>"
+	var emb_img := Image.create(64, 32, false, Image.FORMAT_RGBA8)
+	emb_img.fill(Color(0.2, 0.6, 1.0, 1.0))
+	var store := {}
+	var added := PictureStore.add(store, PictureStore.normalize(emb_img))
+	var emb := InscriptionData.make_image(str(added["id"]), 40.0, 0.0, Color.WHITE, "Body", Vector3(0, 0, 0.5), Vector3(0, 0, 1))
+	VariantApplier.apply([body], {"decals": [emb], "pictures": store})
+	var emb_ok := await _wait(body, 1)
+	var emb_dec := InscriptionApplier.decal_of(body, 0)
+	_check("картинка игрока внутри исполнения (h:хэш) строит узел: ширина 40 см, высота 20 см по пропорциям 64 x 32",
+		emb_ok and emb_dec != null and absf(emb_dec.size.x - 0.4) < 0.001 and absf(emb_dec.size.z - 0.2) < 0.001)
+	VariantApplier.apply([body], {"decals": [emb]})      # байтов картинки в исполнении нет: запись пропускается, прежние узлы снимаются
+	for i in 30:
+		await get_tree().process_frame
+	_check("запись h:хэш без байтов в исполнении пропускается без узла", InscriptionApplier.decals_of(body).is_empty())
+	VariantApplier.clear([body])
 
 
 ## Применяет записи и ждёт n узлов у проверяемого меша

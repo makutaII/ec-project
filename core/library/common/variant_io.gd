@@ -164,6 +164,8 @@ static func embed_layers(variant: Dictionary, id: String, dir: String = DEFAULT_
 
 static func _strip_data(d: Dictionary) -> Dictionary:
 	var out := d.duplicate(true)
+	if out.has("pictures"):
+		out["pictures"] = PictureStore.to_json(out["pictures"])    # картинки игрока (I4) в JSON строками base64
 	var pv: Variant = out.get("paint")
 	if pv is Dictionary:
 		for layer in PaintData.texture_layers(pv):

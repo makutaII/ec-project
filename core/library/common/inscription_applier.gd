@@ -10,6 +10,8 @@ class_name InscriptionApplier extends RefCounted
 ## Идемпотентно: каждое применение заменяет прежние узлы надписей меша (свои узлы помечены метой META с номером записи в ModelVariant.decals).
 ## Замена атомарная: старые узлы снимаются, когда готовы картинки новых (без мигания). Если за время построения картинок пришло
 ## новое применение к тем же мешам, прежнее обрывается.
+## Картинки-записи: встроенная форма, файл папки игры (res://) или картинка игрока внутри исполнения ("h:<хэш>", PictureStore, I4):
+## байты берутся из ModelVariant.pictures (apply получает их третьим параметром), текстура кэшируется по хэшу и общая у всех вагонов.
 ## Бюджет (D3c): число узлов надписей на сцену ограничено QualityPreset.inscription_budget (0 выключает надписи); лишние не строятся.
 
 const META := &"library_inscription"
@@ -21,16 +23,19 @@ static var enabled := true
 ## Для тестов: >= 0 заменяет бюджет качества
 static var budget_override := -1
 
+const PICTURE_CACHE_MAX := 32
+
 static var _cache := {}       # ключ картинки -> словарь PaintInscriptions.render_text
+static var _pic_cache := {}   # хэш встроенной картинки -> {tex, w, h}
 static var _inflight := {}    # ключ -> true, пока картинка строится
 static var _gen := {}         # id меша -> номер последнего применения
 static var _token := 0
 static var _live: Array[Decal] = []
 
 
-## records: ModelVariant.decals (или variant.get("decals")); meshes: меши кузова. Ничего не возвращает: надписи появляются,
-## когда готовы картинки (обычно через 2-3 кадра, у уже построенных сразу)
-static func apply(meshes: Array, records: Variant) -> void:
+## records: ModelVariant.decals (или variant.get("decals")); meshes: меши кузова; pictures: ModelVariant.pictures (хэш -> байты PNG,
+## нужны записям "h:<хэш>"). Ничего не возвращает: надписи появляются, когда готовы картинки (обычно через 2-3 кадра, у уже построенных сразу)
+static func apply(meshes: Array, records: Variant, pictures: Variant = null) -> void:
 	var valid: Array[MeshInstance3D] = []
 	for m in meshes:
 		if m is MeshInstance3D and is_instance_valid(m):
@@ -44,7 +49,7 @@ static func apply(meshes: Array, records: Variant) -> void:
 	if items.is_empty() or not enabled or budget() <= 0:
 		_clear(valid)
 		return
-	_build(valid, items, token)
+	_build(valid, items, token, pictures if pictures is Dictionary else {})
 
 
 ## Бюджет узлов надписей на сцену из пресета качества графики (QualityPreset.inscription_budget)
@@ -127,20 +132,30 @@ static func cached(key: String) -> Dictionary:
 	return _cache.get(key, {})
 
 
-## Можно ли брать картинку-декаль в запись исполнения: встроенная форма или файл из папки игры (res://). Файлы из папки пользователя
-## (user://) на другом ПК и в сейве не появятся, их подключит этап I4
+## Можно ли выбрать картинку-декаль для надписи: встроенная форма или файл из папок игры (res://) и пользователя (user://).
+## Файл пользователя при постановке вкладывается в исполнение (PictureStore) и в записи получает идентификатор "h:<хэш>"
 static func picture_allowed(id: String) -> bool:
 	if PaintDecals.is_builtin(id):
 		return true
-	return id.begins_with(PaintDecals.FILE_PREFIX) and PaintDecals.file_path(id).begins_with("res://")
+	return id.begins_with(PaintDecals.FILE_PREFIX) and PaintDecals.file_path(id) != ""
 
 
-## Картинка-декаль для узла надписи: {tex (с мипами), w, h, key, decal} или {}, если такой нет, она не из папки игры или не читается.
-## Текстуру кэширует PaintDecals: все надписи с одной картинкой делят её
-static func picture_for(id: String) -> Dictionary:
+## Файл из папки пользователя: на другом ПК его нет, поэтому в запись он попадает только вложенным в исполнение
+static func picture_is_user_file(id: String) -> bool:
+	return id.begins_with(PaintDecals.FILE_PREFIX) and PaintDecals.file_path(id).begins_with("user://")
+
+
+## Картинка-декаль для узла надписи: {tex (с мипами), w, h, key, decal} или {}, если такой нет или она не читается.
+## pictures: ModelVariant.pictures (для "h:<хэш>"). allow_user: брать и файлы из папки пользователя (предпросмотр в Library; в запись они
+## не попадают, там вложенная картинка). Текстуру кэширует PaintDecals (для файлов) и _pic_cache (для вложенных): надписи с одной картинкой делят её
+static func picture_for(id: String, pictures: Dictionary = {}, allow_user := false) -> Dictionary:
+	if PictureStore.is_embedded_id(id):
+		return _embedded_picture(id, pictures)
 	if id.begins_with(PaintDecals.FILE_PREFIX) and not PaintDecals.has(id):
 		PaintDecals.refresh()          # в игре списка файлов ещё нет: Library его не перечитывала
 	if not picture_allowed(id):
+		return {}
+	if picture_is_user_file(id) and not allow_user:
 		return {}
 	var tex := PaintDecals.texture(id)
 	var img := PaintDecals.image(id)
@@ -152,6 +167,38 @@ static func picture_for(id: String) -> Dictionary:
 ## Сбросить кэш картинок (смена шрифтов в папке и т.п.)
 static func clear_cache() -> void:
 	_cache.clear()
+	_pic_cache.clear()
+
+
+## Вложенная картинка "h:<хэш>": байты из pictures (PackedByteArray или base64), хэш должен совпасть, размеры в пределах PictureStore.
+## {} если байтов нет, они негодны или не декодируются
+static func _embedded_picture(id: String, pictures: Dictionary) -> Dictionary:
+	var h := PictureStore.hash_of_id(id)
+	if h.is_empty():
+		return {}
+	if _pic_cache.has(h):
+		return _picture_result(id, _pic_cache[h])
+	var raw: Variant = pictures.get(h)
+	var bytes := PackedByteArray()
+	if raw is PackedByteArray:
+		bytes = raw
+	elif raw is String:
+		bytes = Marshalls.base64_to_raw(raw)
+	if PictureStore.hash_of(bytes) != h:
+		return {}
+	var img := PictureStore.decode(bytes)
+	if img == null:
+		return {}
+	img.fix_alpha_edges()
+	img.generate_mipmaps()
+	if _pic_cache.size() >= PICTURE_CACHE_MAX:
+		_pic_cache.erase(_pic_cache.keys()[0])
+	_pic_cache[h] = {"tex": ImageTexture.create_from_image(img), "w": img.get_width(), "h": img.get_height()}
+	return _picture_result(id, _pic_cache[h])
+
+
+static func _picture_result(id: String, e: Dictionary) -> Dictionary:
+	return {"tex": e["tex"], "w": e["w"], "h": e["h"], "key": InscriptionData.picture_key(id), "decal": id}
 
 
 # ==========================================
@@ -201,7 +248,7 @@ static func _mesh_named(meshes: Array[MeshInstance3D], mesh_name: String) -> Mes
 	return null
 
 
-static func _build(meshes: Array[MeshInstance3D], items: Array, token: int) -> void:
+static func _build(meshes: Array[MeshInstance3D], items: Array, token: int, pictures: Dictionary = {}) -> void:
 	var host: Node = meshes[0]
 	if not host.is_inside_tree():
 		await host.tree_entered
@@ -212,9 +259,9 @@ static func _build(meshes: Array[MeshInstance3D], items: Array, token: int) -> v
 		if images.has(key):
 			continue
 		if InscriptionData.is_image(rec):
-			var pic := picture_for(str(rec["decal"]))
+			var pic := picture_for(str(rec["decal"]), pictures)
 			if pic.is_empty():
-				push_warning("InscriptionApplier: картинка %s недоступна на этом ПК (нет в папке игры res://data/library/paint_decals), запись пропущена" % str(rec["decal"]))
+				push_warning("InscriptionApplier: картинка %s недоступна (нет в папке игры res://data/library/paint_decals или внутри исполнения), запись пропущена" % str(rec["decal"]))
 			images[key] = pic
 			continue
 		var d := await image_for(host, str(rec["text"]), str(rec["font"]), InscriptionData.cap_m(rec), float(rec["mm"]))
