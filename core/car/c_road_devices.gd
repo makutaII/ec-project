@@ -19,6 +19,10 @@ var version := 0
 ## Навесы из паспорта (RoadDevicesSettings), создаются при готовности сущности, если сейв их не задал
 var defaults: Array = []
 
+## XX claude-car CS4f. Подключение к контроллеру сети: 0 общая шина PGM.bus (виртуальная, как раньше), больше 0 шина контроллера с этим номером.
+## Контроллер удалён или без питания: навесы без питания
+var controller_id := 0
+
 var _inactive := false
 var _loaded := false
 
@@ -152,12 +156,48 @@ func tick(dt: float, vehicles: Array) -> void:
 		d.tick(dt, vehicles)
 
 
-## Мощность всех навесов на шине аксессуаров, Вт
-func bus_watts() -> float:
+## Мощность всех навесов, Вт (на какой бы шине они ни стояли)
+func device_watts() -> float:
 	var w := 0.0
 	for d in devices:
 		w += d.bus_watts()
 	return w
+
+
+## Потребитель общей шины PGM.bus: подключённые к контроллеру навесы грузят его шину, не общую (CS4f)
+func bus_watts() -> float:
+	return 0.0 if controller_id > 0 else device_watts()
+
+
+## Контроллер, к которому подключён хозяин, или null
+func controller() -> C_RoadController:
+	return CSM.controller_by_id(controller_id) if controller_id > 0 else null
+
+
+## Запитаны ли навесы: общая шина или шина контроллера (CS4f)
+func bus_powered() -> bool:
+	if controller_id <= 0:
+		return PGM.bus_powered()
+	var c := controller()
+	return c != null and c.powered()
+
+
+func set_controller(id: int) -> void:
+	id = maxi(id, 0)
+	if id == controller_id:
+		return
+	controller_id = id
+	touch()
+
+
+## Питание словами для инфопанели
+func power_text() -> String:
+	if controller_id <= 0:
+		return "питание есть" if PGM.bus_powered() else "нет питания шины"
+	var c := controller()
+	if c == null:
+		return "контроллер %d не найден, нет питания" % controller_id
+	return "питание есть" if c.powered() else "нет питания контроллера %d" % controller_id
 
 
 ## Клик по лампе (SelectTool шлёт, когда луч попал в слой handles и у сущности есть этот компонент)
@@ -191,11 +231,13 @@ func save_data() -> Dictionary:
 		'comp_path': get_script().resource_path,
 		'comp_name': get_script().resource_path.get_file().get_basename(),
 		'devices': list,
+		'controller': controller_id,
 	}
 
 
 func load_data(data: Dictionary) -> void:
 	_loaded = true
+	controller_id = maxi(int(data.get("controller", 0)), 0)
 	for d in devices:
 		d.free_indicator()
 	devices.clear()

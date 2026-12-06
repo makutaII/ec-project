@@ -17,6 +17,10 @@ const KIND_HINTS := {
 
 var _list: VBoxContainer
 var _add_kind: OptionButton
+var _ctrl_opt: OptionButton
+var _ctrl_state: Label
+var _ctrl_sig := ""
+var _syncing := false
 var _version := -1
 var _status: Array = []   # пары [RoadDevice, Label] для живого статуса
 
@@ -29,6 +33,19 @@ func _setup() -> void:
 	hint.theme_type_variation = &"LabelDim"
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(hint)
+	# XX claude-car CS4f: подключение к контроллеру сети дорог (у контроллера своя шина)
+	var crow := HBoxContainer.new()
+	var clab := Label.new()
+	clab.text = "Питание от"
+	crow.add_child(clab)
+	_ctrl_opt = OptionButton.new()
+	_ctrl_opt.item_selected.connect(_on_ctrl_selected)
+	crow.add_child(_ctrl_opt)
+	box.add_child(crow)
+	_ctrl_state = Label.new()
+	_ctrl_state.theme_type_variation = &"LabelDim"
+	_ctrl_state.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(_ctrl_state)
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 10)
 	box.add_child(_list)
@@ -61,6 +78,8 @@ func _get_host() -> C_RoadDevices:
 func _on_bind() -> void:
 	footer_message(&"road_devices", "")
 	_version = -1
+	_ctrl_sig = ""
+	_sync_ctrl()
 	_rebuild()
 
 
@@ -69,10 +88,55 @@ func refresh() -> void:
 	var h := _get_host()
 	if h == null:
 		return
+	_sync_ctrl()
 	if h.version != _version:
 		_rebuild()
 	else:
 		_update_status()
+
+
+# ==========================================
+# Контроллер сети (CS4f)
+# ==========================================
+
+## Список контроллеров перестраиваем, когда он или выбор поменялись, подпись питания живая
+func _sync_ctrl() -> void:
+	var h := _get_host()
+	if h == null:
+		return
+	var ids: Array = []
+	for c in CSM.controllers():
+		ids.append(c.ctrl_id)
+	var sig := "%s|%d" % [str(ids), h.controller_id]
+	if sig != _ctrl_sig:
+		_ctrl_sig = sig
+		_syncing = true
+		_ctrl_opt.clear()
+		_ctrl_opt.add_item("общая шина")
+		_ctrl_opt.set_item_metadata(0, 0)
+		var sel := 0
+		for id in ids:
+			_ctrl_opt.add_item("контроллер %d" % int(id))
+			_ctrl_opt.set_item_metadata(_ctrl_opt.item_count - 1, int(id))
+			if int(id) == h.controller_id:
+				sel = _ctrl_opt.item_count - 1
+		if h.controller_id > 0 and sel == 0:
+			_ctrl_opt.add_item("контроллер %d (нет в сцене)" % h.controller_id)
+			_ctrl_opt.set_item_metadata(_ctrl_opt.item_count - 1, h.controller_id)
+			sel = _ctrl_opt.item_count - 1
+		_ctrl_opt.select(sel)
+		_syncing = false
+	_ctrl_state.text = h.power_text()
+
+
+func _on_ctrl_selected(idx: int) -> void:
+	var h := _get_host()
+	if _syncing or h == null:
+		return
+	h.set_controller(int(_ctrl_opt.get_item_metadata(idx)))
+	_ctrl_sig = ""
+	_sync_ctrl()
+	_update_status()
 
 
 # ==========================================
@@ -227,11 +291,12 @@ func _update_status() -> void:
 		var lab: Label = pair[1]
 		if not is_instance_valid(lab) or dev.host == null:
 			continue
-		lab.text = _status_text(dev)
+		lab.text = device_status(dev)
 
 
-func _status_text(dev: RoadDevice) -> String:
-	var power := "питание есть" if PGM.bus_powered() else "нет питания шины"
+## Статус навеса одной строкой (и в блоке контроллера дорог, CS4f)
+static func device_status(dev: RoadDevice) -> String:
+	var power := dev.host.power_text()
 	match dev.kind:
 		RoadDevice.KIND_SENSOR:
 			return "%s; %s" % ["занят (%s)" % dev.detected if dev.occupied else "свободен", power]

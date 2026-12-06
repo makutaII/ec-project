@@ -107,8 +107,13 @@ func holds_for(v: C_RoadVehicle) -> bool:
 	if not can_hold() or _released.has(v):
 		return false
 	if kind == KIND_STOP:
-		return enabled and PGM.bus_powered() and (group.is_empty() or CSM.group_occupied(group))
+		return enabled and bus_ok() and (group.is_empty() or CSM.group_occupied(group))
 	return true   # парковка: постоянный магнит, питание не нужно
+
+
+## Есть ли питание у хозяина навеса: общая шина или шина контроллера, к которому он подключён (CS4f)
+func bus_ok() -> bool:
+	return host != null and host.bus_powered()
 
 
 ## Мощность на шине аксессуаров, Вт
@@ -137,7 +142,7 @@ func toggle() -> void:
 
 ## Парковка: команда «поехали» машинам, которые здесь стоят или подъезжают. Нужна шина. false: не приняли
 func release() -> bool:
-	if kind != KIND_PARKING or host == null or host.is_inactive() or not PGM.bus_powered():
+	if kind != KIND_PARKING or host == null or host.is_inactive() or not bus_ok():
 		return false
 	for v in CSM.get_vehicles():
 		if v.hold_device == self:
@@ -149,7 +154,7 @@ func release() -> bool:
 ## Перевод: щёлкнули по лампе: переложить стрелку сегмента на другой маршрут (в обход сенсора, если питание есть)
 func throw() -> bool:
 	var sw := host.entity.get_comp(C_Switch) as C_Switch if host != null else null
-	if kind != KIND_DRIVE or sw == null or not PGM.bus_powered():
+	if kind != KIND_DRIVE or sw == null or not bus_ok():
 		return false
 	return sw.request(-1, &"force")
 
@@ -217,7 +222,7 @@ func _prune(vehicles: Array) -> void:
 
 func _tick_drive() -> void:
 	var sw := host.entity.get_comp(C_Switch) as C_Switch
-	if sw == null or not PGM.bus_powered():
+	if sw == null or not bus_ok():
 		return
 	var trig := false
 	if group.is_empty():
@@ -306,7 +311,7 @@ func _compute_lamp_code() -> int:
 		return 0
 	match kind:
 		KIND_STOP:
-			if not PGM.bus_powered():
+			if not bus_ok():
 				return 0
 			return 1 if (enabled and (group.is_empty() or CSM.group_occupied(group))) else 2
 		KIND_PARKING:
@@ -317,7 +322,7 @@ func _compute_lamp_code() -> int:
 		KIND_SENSOR:
 			return 1 if occupied else 2
 		KIND_DRIVE:
-			if not PGM.bus_powered():
+			if not bus_ok():
 				return 0
 			var sw := host.entity.get_comp(C_Switch) as C_Switch
 			return 6 if (sw != null and sw.route == target_route and target_route != idle_route) else 5

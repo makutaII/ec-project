@@ -36,6 +36,8 @@ signal sensor_changed(device: RoadDevice, occupied: bool)
 var _vehicles: Array[C_RoadVehicle] = []
 var _devices: Dictionary = {}      # instance_id куска дороги -> C_RoadDevices
 var _groups_occupied: Dictionary = {}   # метка группы -> занят ли какой-либо датчик группы
+var _controllers: Dictionary = {}   # номер -> C_RoadController (CS4f)
+var _next_controller_id := 1
 var _acc := 0.0
 var _step_usec := 0
 
@@ -97,6 +99,56 @@ func register_devices(h: C_RoadDevices) -> void:
 func unregister_devices(h: C_RoadDevices) -> void:
 	if h != null and h.entity != null and _devices.get(h.entity.get_instance_id()) == h:
 		_devices.erase(h.entity.get_instance_id())
+
+
+# XX claude-car CS4f. Контроллеры сети дорог: у каждого своя шина аксессуаров, навесы подключаются к нему по номеру
+
+## Контроллер регистрируется при готовности сущности. Номер 0 или занятый другим живым контроллером заменяется свободным
+func register_controller(c: C_RoadController) -> void:
+	if c == null:
+		return
+	var other = _controllers.get(c.ctrl_id)
+	if c.ctrl_id <= 0 or (other != null and other != c and is_instance_valid(other)):
+		while _controllers.has(_next_controller_id) and is_instance_valid(_controllers[_next_controller_id]):
+			_next_controller_id += 1
+		c.ctrl_id = _next_controller_id
+	_controllers[c.ctrl_id] = c
+	_next_controller_id = maxi(_next_controller_id, c.ctrl_id + 1)
+
+
+func unregister_controller(c: C_RoadController) -> void:
+	if c != null and _controllers.get(c.ctrl_id) == c:
+		_controllers.erase(c.ctrl_id)
+
+
+## Контроллер с этим номером или null
+func controller_by_id(id: int) -> C_RoadController:
+	var c = _controllers.get(id)
+	return c as C_RoadController if c != null and is_instance_valid(c) else null
+
+
+## Живые контроллеры по возрастанию номера
+func controllers() -> Array[C_RoadController]:
+	var res: Array[C_RoadController] = []
+	var ids := _controllers.keys()
+	ids.sort()
+	for id in ids:
+		var c := controller_by_id(int(id))
+		if c != null:
+			res.append(c)
+	return res
+
+
+## Хозяева навесов, подключённые к контроллеру с этим номером
+func hosts_of_controller(id: int) -> Array[C_RoadDevices]:
+	var res: Array[C_RoadDevices] = []
+	if id <= 0:
+		return res
+	for k in _devices.keys():
+		var h := _devices[k] as C_RoadDevices
+		if h != null and is_instance_valid(h) and h.controller_id == id:
+			res.append(h)
+	return res
 
 
 ## Занят ли какой-либо датчик группы (по состоянию последнего тика)
