@@ -62,11 +62,21 @@ var _mat: StandardMaterial3D
 var _lamp_code := -1
 
 
+## Навес вида k: значения по умолчанию из паспорта вида (RoadDeviceConfig.for_kind), поверх них словарь d (сейв)
 static func make(k: StringName, d: Dictionary = {}) -> RoadDevice:
 	var dev := RoadDevice.new()
 	dev.kind = k
+	var base := RoadDeviceConfig.for_kind(k)
+	if base != null:
+		dev.apply(base.to_dict())
 	dev.apply(d)
+	dev.kind = k
 	return dev
+
+
+## Навес из паспорта сегмента (RoadDevicesSettings.devices)
+static func make_from_config(cfg: RoadDeviceConfig) -> RoadDevice:
+	return RoadDevice.make(cfg.kind(), cfg.to_dict())
 
 
 ## Значения из словаря (паспорт, сейв). Ключи как в to_dict

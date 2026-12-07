@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/road_device_config_test.gd" id="1_t"]
+
+[node name="RoadDeviceConfigTest" type="Node"]
+script = ExtResource("1_t")

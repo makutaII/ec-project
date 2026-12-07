@@ -17,6 +17,8 @@
 
 
 [ext_resource type="Script" path="res://core/car/road_devices_setting.gd" id="40_dv"]
+[ext_resource type="Script" path="res://core/car/road_parking_config.gd" id="41_dc"]
+[ext_resource type="Script" path="res://core/car/road_device_config.gd" id="45_db"]
 
 [sub_resource type="Resource" id="Resource_cfg"]
 script = ExtResource("2_rc")
@@ -51,13 +53,12 @@ script = ExtResource("12_sk")
 [sub_resource type="Resource" id="Resource_sup"]
 script = ExtResource("13_su")
 
+[sub_resource type="Resource" id="Resource_dv1"]
+script = ExtResource("41_dc")
+
 [sub_resource type="Resource" id="Resource_dev"]
 script = ExtResource("40_dv")
-devices = Array[Dictionary]([{
-"kind": "parking",
-"s": 5.0,
-"route": -1
-}])
+devices = Array[ExtResource("45_db")]([SubResource("Resource_dv1")])
 
 [resource]
 script = ExtResource("16_es")

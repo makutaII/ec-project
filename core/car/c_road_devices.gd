@@ -17,7 +17,7 @@ var devices: Array[RoadDevice] = []
 ## Растёт при любом изменении списка и состояния, по нему инфопанель перестраивает свои виджеты
 var version := 0
 ## Навесы из паспорта (RoadDevicesSettings), создаются при готовности сущности, если сейв их не задал
-var defaults: Array = []
+var defaults: Array[RoadDeviceConfig] = []
 
 ## XX claude-car CS4f. Подключение к контроллеру сети: 0 общая шина PGM.bus (виртуальная, как раньше), больше 0 шина контроллера с этим номером.
 ## Контроллер удалён или без питания: навесы без питания
@@ -30,8 +30,10 @@ var _loaded := false
 func on_entity_ready() -> void:
 	_inactive = entity.has_comp(C_Ghost) or entity.has_comp(C_Drag)
 	if not _loaded:
-		for d in defaults:
-			var dev := RoadDevice.make(StringName((d as Dictionary).get("kind", "stop")), d)
+		for cfg in defaults:
+			if cfg == null or cfg.kind() == &"":
+				continue
+			var dev := RoadDevice.make_from_config(cfg)
 			dev.host = self
 			devices.append(dev)
 	CSM.register_devices(self)
