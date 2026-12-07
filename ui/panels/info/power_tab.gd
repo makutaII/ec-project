@@ -14,6 +14,8 @@ class_name InfoPowerTab extends InfoTab
 ## Сколько строк состояния цепи может быть в подвале одновременно
 const STATE_SLOTS := 6
 
+## XX claude-car CS4f-4: блок «Шина аксессуаров» (нагрузка шины, потребители, вклад объекта), строится кодом
+var _bus_label: Label
 var _extra: VBoxContainer
 ## Ток локомотива, А (строка «Потребление» под напряжением)
 var _train_current_label: Label
@@ -32,12 +34,13 @@ func _setup() -> void:
 	_n("ClipContourIDButton").item_selected.connect(_on_contour_id_item_selected)
 	_build_extras()
 	_build_train_current_row()
+	_build_bus_block()
 	PGM.sensor_triggered.connect(func(_s: C_OccupancySensor, _o: bool) -> void: update_tab())
 
 
 ## Питание есть у трака с C_PowerTrack и у локомотива с C_Engine
 func can_show(entity: Entity) -> bool:
-	return entity != null and (entity.has_comp(C_PowerTrack) or entity.has_comp(C_Engine))
+	return entity != null and (entity.has_comp(C_PowerTrack) or entity.has_comp(C_Engine) or not BusNetInfo.of(entity).is_empty())
 
 
 func components_changed() -> void:
@@ -72,6 +75,27 @@ func _build_train_current_row() -> void:
 	_train_current_label = Label.new()
 	_train_current_label.custom_minimum_size = Vector2(50, 0)
 	grid.add_child(_train_current_label)
+
+
+## Блок «Шина аксессуаров» (CS4f-4): под таблицами трака и локомотива, виден у объектов на шине (общей или контроллера дорог)
+func _build_bus_block() -> void:
+	var page := _n("PowerTab") as Control
+	if page == null:
+		return
+	_bus_label = Label.new()
+	_bus_label.name = "BusNetInfo"
+	_bus_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_bus_label.custom_minimum_size = Vector2(120, 0)
+	_bus_label.visible = false
+	page.add_child(_bus_label)
+
+
+func _update_bus() -> void:
+	if _bus_label == null:
+		return
+	var text := BusNetInfo.text_of(BusNetInfo.of(target))
+	_bus_label.visible = text != ""
+	_bus_label.text = text
 
 
 ## Блок D1 под таблицей трака (в info_panel.tscn не правится)
@@ -110,6 +134,10 @@ func update_tab() -> void:
 		_n("PowerTrackTab").hide()
 		_n("PowerTrainTab").show()
 		refresh()
+	else:
+		_n("PowerTrackTab").hide()
+		_n("PowerTrainTab").hide()
+	_update_bus()
 
 
 ## Трак: контур, напряжение, полярность, клип и блок «PowerExtras»
@@ -140,6 +168,7 @@ func _update_track(power_comp: C_PowerTrack) -> void:
 ## Локомотив: контур, напряжение его источника питания и ток, который он берёт сейчас
 func refresh() -> void:
 	if not target: return
+	_update_bus()
 	var engine := target.get_comp(C_Engine) as C_Engine
 	if engine == null: return
 
