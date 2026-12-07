@@ -8,7 +8,8 @@ class_name PowerTerminal extends Area3D
 ## Роль задаёт направление: провод всегда соединяет «выше по току» (SRC, DEV_OUT) с «ниже по току» (SINK, DEV_IN).
 ## Устройства коммутации (D5) задают `link_fn`: какие клеммы устройства соединены внутри и с какой чётностью.
 
-enum Kind { TRACK, SUPPLY, ACCESSORY, SIGNAL }
+## XX claude-car CS4f: ROAD это связь навесов сегмента дороги с контроллером (фиолетовый провод), добавлен в конец, чтобы номера прежних видов не менялись
+enum Kind { TRACK, SUPPLY, ACCESSORY, SIGNAL, ROAD }
 enum Role { SRC, SINK, DEV_IN, DEV_OUT }
 
 const RADIUS := 0.45
@@ -145,6 +146,8 @@ func set_highlight(on: bool) -> void:
 	var base := Color(0.9, 0.15, 0.1) if polarity > 0 else Color(0.1, 0.1, 0.1)
 	if kind == Kind.ACCESSORY:   # XX claude-wire W8: шина 12 В отличается от рельсовой проводки
 		base = Color(0.2, 0.5, 1.0)
+	if kind == Kind.ROAD:   # XX claude-car CS4f: красный, чёрный, синий и зелёный заняты, связь с контроллером фиолетовая
+		base = Color(0.62, 0.28, 0.88)
 	if role == Role.DEV_IN:   # XX claude-wire W9b: вход зелёный у всех устройств со входом, конечные потребители не в счёт
 		base = Color(0.15, 0.75, 0.25)
 	mat.albedo_color = Color(1.0, 0.85, 0.2) if on else base

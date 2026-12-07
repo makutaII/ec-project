@@ -107,7 +107,9 @@ func _sync_ctrl() -> void:
 	var ids: Array = []
 	for c in CSM.controllers():
 		ids.append(c.ctrl_id)
-	var sig := "%s|%d" % [str(ids), h.controller_id]
+	var wired := h.wired_controller_id()
+	var shown := h.effective_controller_id()
+	var sig := "%s|%d|%d" % [str(ids), shown, wired]
 	if sig != _ctrl_sig:
 		_ctrl_sig = sig
 		_syncing = true
@@ -118,15 +120,21 @@ func _sync_ctrl() -> void:
 		for id in ids:
 			_ctrl_opt.add_item("контроллер %d" % int(id))
 			_ctrl_opt.set_item_metadata(_ctrl_opt.item_count - 1, int(id))
-			if int(id) == h.controller_id:
+			if int(id) == shown:
 				sel = _ctrl_opt.item_count - 1
-		if h.controller_id > 0 and sel == 0:
-			_ctrl_opt.add_item("контроллер %d (нет в сцене)" % h.controller_id)
-			_ctrl_opt.set_item_metadata(_ctrl_opt.item_count - 1, h.controller_id)
+		if shown > 0 and sel == 0:
+			_ctrl_opt.add_item("контроллер %d (нет в сцене)" % shown)
+			_ctrl_opt.set_item_metadata(_ctrl_opt.item_count - 1, shown)
 			sel = _ctrl_opt.item_count - 1
 		_ctrl_opt.select(sel)
+		_ctrl_opt.disabled = wired > 0   # провод важнее выбора: чтобы сменить контроллер, снимите провод
 		_syncing = false
-	_ctrl_state.text = h.power_text()
+	var text := h.power_text()
+	if wired > 0:
+		text += "; подключён фиолетовым проводом к контроллеру %d" % wired
+	elif is_instance_valid(h.link):
+		text += "; фиолетовая клемма связи на сегменте, провод к контроллеру не проложен"
+	_ctrl_state.text = text
 
 
 func _on_ctrl_selected(idx: int) -> void:

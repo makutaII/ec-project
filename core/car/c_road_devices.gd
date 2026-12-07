@@ -23,6 +23,9 @@ var defaults: Array[RoadDeviceConfig] = []
 ## Контроллер удалён или без питания: навесы без питания
 var controller_id := 0
 
+## Клемма связи с контроллером (C_RoadLink): есть, пока у сегмента есть навесы
+var link: C_RoadLink
+
 var _inactive := false
 var _loaded := false
 
@@ -40,6 +43,7 @@ func on_entity_ready() -> void:
 	if not _inactive:
 		PGM.bus.add_consumer(self)
 	_rebuild_indicators()
+	_sync_link()
 
 
 func _exit_tree() -> void:
@@ -52,10 +56,14 @@ func _exit_tree() -> void:
 func on_component_added(t: Script) -> void:
 	if t == C_Ghost or t == C_Drag:
 		_set_inactive(true)
+	if t == C_Ghost:
+		_sync_link()
 
 
 func on_component_removed(t: Script) -> void:
 	_set_inactive((t != C_Drag and entity.has_comp(C_Drag)) or (t != C_Ghost and entity.has_comp(C_Ghost)))
+	if t == C_Ghost:
+		_sync_link()
 
 
 func _set_inactive(v: bool) -> void:
@@ -121,6 +129,7 @@ func add_device(kind: StringName) -> RoadDevice:
 			dev.s = length * 0.5
 	devices.append(dev)
 	_rebuild_indicators()
+	_sync_link()
 	touch()
 	return dev
 
@@ -129,6 +138,7 @@ func remove_device(dev: RoadDevice) -> void:
 	devices.erase(dev)
 	dev.free_indicator()
 	_rebuild_indicators()
+	_sync_link()
 	touch()
 
 
@@ -146,6 +156,53 @@ func _rebuild_indicators() -> void:
 	for d in devices:
 		d.build_indicator(i)
 		i += 1
+
+
+# ==========================================
+# Клемма связи с контроллером (CS4f)
+# ==========================================
+
+## Клемма нужна, пока на сегменте есть навесы и он не призрак. Нет навесов: клемма и провод с неё убираются
+func _sync_link() -> void:
+	if entity == null or not is_inside_tree():
+		return
+	var want := not devices.is_empty() and not entity.has_comp(C_Ghost)
+	var have := is_instance_valid(link)
+	if want and not have:
+		link = C_RoadLink.new()
+		entity.add_component(link)
+	elif not want and have:
+		entity.remove_component(C_RoadLink)
+		link = null
+		PGM.request_recalculate()
+		return
+	if want:
+		_place_link()
+
+
+## Клемма у середины маршрута, с той стороны, где нет ламп (лампы справа, клемма слева)
+func _place_link() -> void:
+	if not is_instance_valid(link) or not is_instance_valid(link.terminal):
+		return
+	var path := entity.get_comp(C_Path) as C_Path
+	var curve := route_curve(0)
+	var at := Vector3.ZERO
+	if curve != null and curve.get_baked_length() > 0.0 and path != null and path.path_node != null:
+		at = _point_in_entity(path.path_node, curve.sample_baked(curve.get_baked_length() * 0.5))
+	var side := (path.bed_half_width() if path != null else 2.5) + LAMP_OUT
+	var y := (path.head_height() if path != null else 0.3) + LAMP_SIZE * 0.5
+	link.terminal.position = Vector3(at.x - side, at.y + y, at.z)
+
+
+## Точка в координатах узла node, пересчитанная в координаты сущности по цепочке родителей
+func _point_in_entity(node: Node3D, p: Vector3) -> Vector3:
+	var xf := Transform3D.IDENTITY
+	var cur: Node = node
+	while cur != null and cur != entity:
+		if cur is Node3D:
+			xf = (cur as Node3D).transform * xf
+		cur = cur.get_parent()
+	return xf * p
 
 
 # ==========================================
@@ -168,17 +225,29 @@ func device_watts() -> float:
 
 ## Потребитель общей шины PGM.bus: подключённые к контроллеру навесы грузят его шину, не общую (CS4f)
 func bus_watts() -> float:
-	return 0.0 if controller_id > 0 else device_watts()
+	return 0.0 if effective_controller_id() > 0 else device_watts()
 
 
 ## Контроллер, к которому подключён хозяин, или null
 func controller() -> C_RoadController:
-	return CSM.controller_by_id(controller_id) if controller_id > 0 else null
+	var id := effective_controller_id()
+	return CSM.controller_by_id(id) if id > 0 else null
+
+
+## Номер контроллера, к которому ведёт провод с клеммы связи, 0: провода нет
+func wired_controller_id() -> int:
+	return link.controller_id() if is_instance_valid(link) else 0
+
+
+## Действующий номер контроллера: провод важнее выбора в инфопанели, 0: общая шина
+func effective_controller_id() -> int:
+	var w := wired_controller_id()
+	return w if w > 0 else controller_id
 
 
 ## Запитаны ли навесы: общая шина или шина контроллера (CS4f)
 func bus_powered() -> bool:
-	if controller_id <= 0:
+	if effective_controller_id() <= 0:
 		return PGM.bus_powered()
 	var c := controller()
 	return c != null and c.powered()
@@ -194,12 +263,13 @@ func set_controller(id: int) -> void:
 
 ## Питание словами для инфопанели
 func power_text() -> String:
-	if controller_id <= 0:
+	var id := effective_controller_id()
+	if id <= 0:
 		return "питание есть" if PGM.bus_powered() else "нет питания шины"
 	var c := controller()
 	if c == null:
-		return "контроллер %d не найден, нет питания" % controller_id
-	return "питание есть" if c.powered() else "нет питания контроллера %d" % controller_id
+		return "контроллер %d не найден, нет питания" % id
+	return "питание есть" if c.powered() else "нет питания контроллера %d" % id
 
 
 ## Клик по лампе (SelectTool шлёт, когда луч попал в слой handles и у сущности есть этот компонент)
@@ -248,4 +318,5 @@ func load_data(data: Dictionary) -> void:
 		dev.host = self
 		devices.append(dev)
 	_rebuild_indicators()
+	_sync_link()
 	touch()

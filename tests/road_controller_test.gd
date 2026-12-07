@@ -7,6 +7,7 @@ extends Node
 ##   2) подключение навесов к контроллеру: нагрузку несёт шина контроллера, общая шина её не получает
 ##   3) питание: выключатель, защита по пределу тока и её сброс, нет сети макета
 ##   4) отключённый от контроллера сегмент возвращается на общую шину
+##   4b) фиолетовый провод от клеммы контроллера к клемме сегмента: цвет, подключение, провод важнее выбора в панели, клемма есть, пока есть навесы
 ##   5) сейв: номер контроллера у сегмента и состояние шины у контроллера
 ##   6) контроллер удалён: навесы без питания, статус «не найден»
 ## Красных строк FAIL в Output быть не должно.
@@ -111,6 +112,40 @@ func _ready() -> void:
 	print("== 4. Отключение от контроллера")
 	h.set_controller(0)
 	check("снова на общей шине", h.controller_id == 0 and is_equal_approx(h.bus_watts(), watts) and c1.connected_count() == 0)
+
+	print("== 4b. Провод к контроллеру (фиолетовый)")
+	check("у сегмента с навесами есть клемма связи, вид ROAD, вход", is_instance_valid(h.link) and h.link.terminal.kind == PowerTerminal.Kind.ROAD and h.link.terminal.role == PowerTerminal.Role.SINK)
+	var out := c1.term(&"road")
+	check("у контроллера фиолетовая клемма связи: вид ROAD, выход", out != null and out.kind == PowerTerminal.Kind.ROAD and out.role == PowerTerminal.Role.SRC)
+	var tc: Color = out._mesh.material_override.albedo_color
+	check("клемма ROAD фиолетовая: не красная, не синяя и не зелёная", tc.b > 0.8 and tc.r > 0.5 and tc.g < 0.4)
+	var we := C_Wire.create_wire(self, out, h.link.terminal)
+	check("провод проложен", we != null)
+	var w := we.get_comp(C_Wire) as C_Wire
+	w._ensure_visual()
+	check("палитра провода фиолетовая, не красная, не синяя, не зелёная", w.effective_palette() == C_Wire.PALETTE_ROAD and w.effective_palette() != C_Wire.PALETTE_BUS)
+	check("жилы провода окрашены по палитре", w._mats[0].albedo_color.is_equal_approx(C_Wire.PALETTES[C_Wire.PALETTE_ROAD]["a"]))
+	var g := DeviceGraph.new()
+	g.add_wire(w.a, w.b, w.twist)
+	h.link.apply_trace(g.trace(h.link.terminal, PowerTerminal.Kind.ROAD))
+	check("провод ведёт к контроллеру 1", h.wired_controller_id() == c1.ctrl_id and h.effective_controller_id() == c1.ctrl_id)
+	check("сегмент на шине контроллера по проводу, общая шина нагрузки не видит", h.bus_watts() == 0.0 and c1.connected_count() == 1 and h.bus_powered())
+	h.set_controller(c2.ctrl_id)
+	check("провод важнее выбора в инфопанели", h.effective_controller_id() == c1.ctrl_id)
+	h.set_controller(0)
+	g = DeviceGraph.new()
+	h.link.apply_trace(g.trace(h.link.terminal, PowerTerminal.Kind.ROAD))
+	check("провода нет в графе: сегмент снова на общей шине", h.wired_controller_id() == 0 and h.effective_controller_id() == 0)
+	we.free()
+	for d in h.devices.duplicate():
+		h.remove_device(d)
+	await get_tree().physics_frame
+	check("навесов нет: клеммы связи нет", h.link == null)
+	var added := h.add_device(RoadDevice.KIND_STOP)
+	await get_tree().physics_frame
+	check("навес повешен: клемма связи вернулась", is_instance_valid(h.link) and is_instance_valid(h.link.terminal))
+	h.remove_device(added)
+	h.add_device(RoadDevice.KIND_STOP)
 
 	print("== 5. Сейв")
 	h.set_controller(c2.ctrl_id)

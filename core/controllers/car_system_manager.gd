@@ -146,7 +146,7 @@ func hosts_of_controller(id: int) -> Array[C_RoadDevices]:
 		return res
 	for k in _devices.keys():
 		var h := _devices[k] as C_RoadDevices
-		if h != null and is_instance_valid(h) and h.controller_id == id:
+		if h != null and is_instance_valid(h) and h.effective_controller_id() == id:
 			res.append(h)
 	return res
 

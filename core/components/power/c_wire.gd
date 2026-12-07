@@ -26,9 +26,12 @@ const PALETTES := [
 	{"name": "Жёлтый", "a": Color(0.95, 0.8, 0.15), "b": Color(0.55, 0.45, 0.08)},
 	{"name": "Белый", "a": Color(0.92, 0.92, 0.92), "b": Color(0.55, 0.55, 0.58)},
 	{"name": "Коричневый", "a": Color(0.45, 0.28, 0.15), "b": Color(0.25, 0.15, 0.08)},
+	{"name": "Фиолетовый", "a": Color(0.62, 0.28, 0.88), "b": Color(0.35, 0.15, 0.55)},   # XX claude-car CS4f: связь навесов дороги с контроллером
 ]
 ## Номер палитры шины (синяя)
 const PALETTE_BUS := 1
+## Номер палитры связи навесов дороги с контроллером (фиолетовая, CS4f)
+const PALETTE_ROAD := 6
 ## Цвет и толщина контура выбора и ховера
 const COLOR_SELECTED := Color(1.0, 0.85, 0.2)
 const COLOR_HOVER := Color(1.0, 0.6, 0.35)
@@ -271,6 +274,9 @@ func effective_palette() -> int:
 	for t in [a, b]:
 		if is_instance_valid(t) and t.kind == PowerTerminal.Kind.ACCESSORY:
 			return PALETTE_BUS
+	for t in [a, b]:
+		if is_instance_valid(t) and t.kind == PowerTerminal.Kind.ROAD:
+			return PALETTE_ROAD
 	return 0
 
 
