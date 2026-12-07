@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="TrackStyle" format=3 uid="uid://bameruuirt8rp"]
+
+[ext_resource type="Shader" uid="uid://rhbsjgsh4xd7" path="res://data/roads/shaders/road_surface.gdshader" id="1_pykxc"]
+[ext_resource type="Script" uid="uid://cfpx56q1cgoy5" path="res://core/components/tracks/track_style.gd" id="2_0u320"]
+
+[sub_resource type="ShaderMaterial" id="Material_asphalt"]
+render_priority = 0
+shader = ExtResource("1_pykxc")
+shader_parameter/asphalt_color = Color(0.17, 0.17, 0.18, 1)
+shader_parameter/asphalt_roughness = 0.95
+shader_parameter/use_asphalt_texture = false
+shader_parameter/asphalt_tiling = Vector2(0.1, 4)
+shader_parameter/line_color = Color(0.9, 0.9, 0.84, 1)
+shader_parameter/line_pos = 0.5
+shader_parameter/line_width = 0.04
+shader_parameter/dash_length = 2.5
+shader_parameter/gap_length = 2.5
+shader_parameter/line_enabled = true
+
+[resource]
+script = ExtResource("2_0u320")
+id = &"asphalt"
+rail_enabled = false
+rail_profile = null
+sleeper_enabled = false
+ballast_profile = PackedVector2Array(-2.5, 0, -2.5, 0.3, 2.5, 0.3, 2.5, 0)
+ballast_material = SubResource("Material_asphalt")
+ballast_uv_tile = Vector2(1, 0)
+collision_width = 4.0
+collision_end_inset = 0.4
