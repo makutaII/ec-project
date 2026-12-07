@@ -17,8 +17,7 @@
 [ext_resource type="Script" uid="uid://dxvppg2gy7tqj" path="res://core/components/comp_settings/switch_setting.gd" id="16_sw"]
 [ext_resource type="Texture2D" uid="uid://c8tndy1lksot8" path="res://ui/icons/transport/rail-road.svg" id="17_ic"]
 [ext_resource type="Resource" uid="uid://dtc2lk77k3o2p" path="res://data/roads/styles/asphalt.tres" id="18_st"]
-
-[ext_resource type="Script" path="res://core/car/road_devices_setting.gd" id="40_dv"]
+[ext_resource type="Script" uid="uid://cad4xa3jh5apr" path="res://core/car/road_devices_setting.gd" id="40_dv"]
 
 [sub_resource type="Resource" id="Resource_cfg"]
 script = ExtResource("3_cfg")
@@ -66,25 +65,25 @@ script = ExtResource("16_sw")
 [sub_resource type="Resource" id="Resource_dev"]
 script = ExtResource("40_dv")
 devices = Array[Dictionary]([{
-"kind": "sensor",
-"s": 1.0,
-"route": -1,
-"group": "bus",
 "flag": "bus",
+"group": "bus",
+"kind": "sensor",
+"route": -1,
+"s": 1.0,
 "zone": 2.0
 }, {
-"kind": "switch_drive",
-"s": 0.5,
-"route": -1,
 "group": "bus",
-"target_route": 1,
-"idle_route": 0
+"idle_route": 0,
+"kind": "switch_drive",
+"route": -1,
+"s": 0.5,
+"target_route": 1
 }, {
-"kind": "stop",
-"s": 29.8,
-"route": 1,
 "enabled": true,
-"hold_time": 5.0
+"hold_time": 1.0,
+"kind": "stop",
+"route": 1,
+"s": 29.8
 }])
 
 [resource]

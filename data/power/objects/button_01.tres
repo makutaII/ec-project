@@ -1,13 +1,13 @@
-[gd_resource type="Resource" script_class="EntitySetting" format=3]
+[gd_resource type="Resource" script_class="EntitySetting" format=3 uid="uid://dty4lblshta47"]
 
-[ext_resource type="Script" path="res://core/component_setting.gd" id="1_cs"]
-[ext_resource type="Script" path="res://core/entity_setting.gd" id="2_es"]
-[ext_resource type="Script" path="res://core/components/comp_settings/identity_setting.gd" id="3_id"]
-[ext_resource type="Script" path="res://core/components/comp_settings/selectable_setting.gd" id="4_sel"]
-[ext_resource type="Script" path="res://core/components/comp_settings/hoverable_setting.gd" id="5_hov"]
-[ext_resource type="Texture2D" path="res://ui/icons/electric/plug.svg" id="6_ic"]
-[ext_resource type="Script" path="res://core/components/comp_settings/button_setting.gd" id="7_ps"]
-[ext_resource type="Script" path="res://core/components/comp_settings/mountdraggable_setting.gd" id="8_dr"]
+[ext_resource type="Script" uid="uid://m4g5jbfwmaa0" path="res://core/component_setting.gd" id="1_cs"]
+[ext_resource type="Script" uid="uid://do5hjkm3r2pdg" path="res://core/entity_setting.gd" id="2_es"]
+[ext_resource type="Script" uid="uid://mpakwrr6lum8" path="res://core/components/comp_settings/identity_setting.gd" id="3_id"]
+[ext_resource type="Script" uid="uid://deljgsmo4bpow" path="res://core/components/comp_settings/selectable_setting.gd" id="4_sel"]
+[ext_resource type="Script" uid="uid://cuumo0qj7r7gb" path="res://core/components/comp_settings/hoverable_setting.gd" id="5_hov"]
+[ext_resource type="Texture2D" uid="uid://dku4ge7aj4ig6" path="res://ui/icons/electric/button-finger.svg" id="7_d5xr2"]
+[ext_resource type="Script" uid="uid://ccrfp2oedrmma" path="res://core/components/comp_settings/button_setting.gd" id="7_ps"]
+[ext_resource type="Script" uid="uid://bxsb5eug8tksc" path="res://core/components/comp_settings/mountdraggable_setting.gd" id="8_dr"]
 
 [sub_resource type="Resource" id="Resource_id"]
 script = ExtResource("3_id")
@@ -27,11 +27,11 @@ script = ExtResource("8_dr")
 [resource]
 script = ExtResource("2_es")
 key = &"dc_controller.switch.button_01"
+sort_order = 17
 name = "Кнопка"
 description = "Замыкает вход с выходом: без фиксации импульсом, с фиксацией переключателем. Рельсы или шина 12 В"
 category = &"dc_controller"
 tag = &"switch"
-icon = ExtResource("6_ic")
-sort_order = 17
-pick_layers = Array[StringName]([&"ground"])
+icon = ExtResource("7_d5xr2")
 components = Array[ExtResource("1_cs")]([SubResource("Resource_id"), SubResource("Resource_sel"), SubResource("Resource_hov"), SubResource("Resource_fu"), SubResource("Resource_dr")])
+pick_layers = Array[StringName]([&"ground"])

@@ -1,13 +1,13 @@
-[gd_resource type="Resource" script_class="EntitySetting" format=3]
+[gd_resource type="Resource" script_class="EntitySetting" format=3 uid="uid://bmosafd27w0jd"]
 
-[ext_resource type="Script" path="res://core/component_setting.gd" id="1_cs"]
-[ext_resource type="Script" path="res://core/entity_setting.gd" id="2_es"]
-[ext_resource type="Script" path="res://core/components/comp_settings/identity_setting.gd" id="3_id"]
-[ext_resource type="Script" path="res://core/components/comp_settings/selectable_setting.gd" id="4_sel"]
-[ext_resource type="Script" path="res://core/components/comp_settings/hoverable_setting.gd" id="5_hov"]
-[ext_resource type="Texture2D" path="res://ui/icons/electric/plug.svg" id="6_ic"]
-[ext_resource type="Script" path="res://core/components/comp_settings/road_controller_setting.gd" id="7_ps"]
-[ext_resource type="Script" path="res://core/components/comp_settings/mountdraggable_setting.gd" id="8_dr"]
+[ext_resource type="Script" uid="uid://m4g5jbfwmaa0" path="res://core/component_setting.gd" id="1_cs"]
+[ext_resource type="Script" uid="uid://do5hjkm3r2pdg" path="res://core/entity_setting.gd" id="2_es"]
+[ext_resource type="Script" uid="uid://mpakwrr6lum8" path="res://core/components/comp_settings/identity_setting.gd" id="3_id"]
+[ext_resource type="Script" uid="uid://deljgsmo4bpow" path="res://core/components/comp_settings/selectable_setting.gd" id="4_sel"]
+[ext_resource type="Script" uid="uid://cuumo0qj7r7gb" path="res://core/components/comp_settings/hoverable_setting.gd" id="5_hov"]
+[ext_resource type="Script" uid="uid://cxwsqujj5stdu" path="res://core/components/comp_settings/road_controller_setting.gd" id="7_ps"]
+[ext_resource type="Texture2D" uid="uid://dxyvsg40h3ct4" path="res://ui/icons/choice.svg" id="7_q3cn0"]
+[ext_resource type="Script" uid="uid://bxsb5eug8tksc" path="res://core/components/comp_settings/mountdraggable_setting.gd" id="8_dr"]
 
 [sub_resource type="Resource" id="Resource_id"]
 script = ExtResource("3_id")
@@ -26,12 +26,13 @@ script = ExtResource("8_dr")
 
 [resource]
 script = ExtResource("2_es")
-key = &"dc_controller.switch.road_controller_01"
-name = "Контроллер дорог"
+key = &"dc_controller.3d.road_controller_01"
+sort_order = 17
+name = "Контроллер автодорог"
 description = "Контроллер сети дорог (Car System): своя шина аксессуаров 12 В, к нему подключают сенсоры, переводы, стопы и парковки сегментов дороги; выключатель, нагрузка и защита по току"
 category = &"dc_controller"
-tag = &"switch"
-icon = ExtResource("6_ic")
-sort_order = 17
-pick_layers = Array[StringName]([&"ground"])
+tag = &"3d"
+icon = ExtResource("7_q3cn0")
+build_behavior = 1
 components = Array[ExtResource("1_cs")]([SubResource("Resource_id"), SubResource("Resource_sel"), SubResource("Resource_hov"), SubResource("Resource_fu"), SubResource("Resource_dr")])
+pick_layers = Array[StringName]([&"ground"])
