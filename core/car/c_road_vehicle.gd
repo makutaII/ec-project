@@ -358,7 +358,7 @@ func _follow_limit(others: Array, st: Dictionary, d0: float, br: float) -> float
 		var ahead := (float(w.state.dist) - float(st.dist)) * float(st.dir)
 		if ahead <= 0.0:
 			continue
-		var gap := d0 + ahead - (body_length() + w.body_length()) * 0.5 - FOLLOW_GAP - speed * FOLLOW_HEADWAY
+		var gap = d0 + ahead - (body_length() + w.body_length()) * 0.5 - FOLLOW_GAP - speed * FOLLOW_HEADWAY
 		var lead_v: float = w.speed if w.mode == Mode.DRIVING else 0.0
 		best = minf(best, lead_v + sqrt(2.0 * br * maxf(gap, 0.0)))
 	return best

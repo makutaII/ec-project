@@ -28,3 +28,4 @@ ballast_material = SubResource("Material_asphalt")
 ballast_uv_tile = Vector2(1, 0)
 collision_width = 4.0
 collision_end_inset = 0.4
+surface_height = 0.3
