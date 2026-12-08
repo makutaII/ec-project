@@ -307,8 +307,9 @@ func _plan_speed() -> float:
 	var br := maxf(brake(), 0.1)
 	var best := _limit_at(state)
 	# XX claude-car CS4g: контроль дистанции (панель Sidedock, по умолчанию выключен): не наезжаем на машину впереди
-	var others: Array[C_RoadVehicle] = CSM.get_vehicles() if CSM.keep_distance else []
+	var others: Array = []   # тернарник с [] давал нетипизированный Array и падал при присваивании Array[C_RoadVehicle]
 	if CSM.keep_distance:
+		others = CSM.get_vehicles()
 		best = minf(best, _follow_limit(others, state, 0.0, br))
 	# Элемент управления на текущем куске (стоп-секция, парковка): тормозим до точки остановки
 	_hold_s = -1.0
