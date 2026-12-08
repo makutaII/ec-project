@@ -1,7 +1,7 @@
 [gd_resource type="Resource" script_class="EntitySetting" format=3 uid="uid://byomwrs7xmcje"]
 
 [ext_resource type="Script" uid="uid://m4g5jbfwmaa0" path="res://core/component_setting.gd" id="1_cs"]
-[ext_resource type="PackedScene" uid="uid://bux0uoqrw4l3u" path="res://data/models/cars/vehicle-truck.glb" id="2_2rsvs"]
+[ext_resource type="PackedScene" uid="uid://dtwv1u5kl1bfh" path="res://data/models/cars/car_red_01.tscn" id="2_2rsvs"]
 [ext_resource type="Script" uid="uid://dclx8ggot671d" path="res://setting/car_config.gd" id="2_cc"]
 [ext_resource type="Script" uid="uid://mpakwrr6lum8" path="res://core/components/comp_settings/identity_setting.gd" id="3_id"]
 [ext_resource type="Script" uid="uid://nl6k72huwysw" path="res://core/car/car_visual_setting.gd" id="4_cv"]

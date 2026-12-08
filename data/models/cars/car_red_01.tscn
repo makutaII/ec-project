@@ -1,0 +1,8 @@
+[gd_scene format=3 uid="uid://dtwv1u5kl1bfh"]
+
+[ext_resource type="PackedScene" uid="uid://0l2pjaihd1i0" path="res://data/models/cars/vehicle-racer-low.glb" id="1_1tvpe"]
+
+[node name="Car" type="Node3D" unique_id=305327543]
+
+[node name="vehicle-racer-low2" parent="." unique_id=437949484 instance=ExtResource("1_1tvpe")]
+transform = Transform3D(4, 0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0)
