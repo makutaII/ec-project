@@ -159,6 +159,42 @@ func _rebuild_indicators() -> void:
 
 
 # ==========================================
+# Выбор маршрута машиной (CS4g)
+# ==========================================
+
+## Развилка с приводом перевода: маршрут выбирает сама машина по флагам (C_Path.vehicle_routes), стрелка не решает за всех. Так машина без нужного
+## флага едет мимо кармана, даже когда автобус стоит в нём, а следом за автобусом в карман не заезжают чужие
+func _sync_routing() -> void:
+	var path := entity.get_comp(C_Path) as C_Path if entity != null else null
+	if path == null:
+		return
+	var want := path.routes.size() > 1 and not path.parallel_routes
+	if want:
+		want = false
+		for d in devices:
+			if d.kind == RoadDevice.KIND_DRIVE:
+				want = true
+	if path.vehicle_routes != want:
+		path.vehicle_routes = want
+
+
+## Маршрут для машины v, въезжающей на сегмент в точке probe (мир). Привод решает, только если въезд с общего начала маршрутов, иначе маршрут въезда
+func route_for(v: C_RoadVehicle, entry: int, probe: Vector3) -> int:
+	var path := entity.get_comp(C_Path) as C_Path
+	if path == null:
+		return entry
+	var near := path.routes_near(probe)
+	if near.size() < 2:
+		return entry
+	for d in devices:
+		if d.kind == RoadDevice.KIND_DRIVE:
+			var r := d.route_for_vehicle(v)
+			if near.has(r):
+				return r
+	return entry
+
+
+# ==========================================
 # Клемма связи с контроллером (CS4f)
 # ==========================================
 
@@ -211,6 +247,7 @@ func _point_in_entity(node: Node3D, p: Vector3) -> Vector3:
 
 ## vehicles: машины, сейчас стоящие или едущие по этому куску
 func tick(dt: float, vehicles: Array) -> void:
+	_sync_routing()
 	for d in devices:
 		d.tick(dt, vehicles)
 

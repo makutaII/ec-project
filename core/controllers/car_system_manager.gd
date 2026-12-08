@@ -37,6 +37,8 @@ var _vehicles: Array[C_RoadVehicle] = []
 var _devices: Dictionary = {}      # instance_id куска дороги -> C_RoadDevices
 var _groups_occupied: Dictionary = {}   # метка группы -> занят ли какой-либо датчик группы
 var _controllers: Dictionary = {}   # номер -> C_RoadController (CS4f)
+## XX claude-car CS4g: контроль дистанции между машинами (панель Sidedock). Выключен: машина не держит дистанцию и догнавшая врезается (Р7)
+var keep_distance := false
 var _next_controller_id := 1
 var _acc := 0.0
 var _step_usec := 0
@@ -149,6 +151,18 @@ func hosts_of_controller(id: int) -> Array[C_RoadDevices]:
 		if h != null and is_instance_valid(h) and h.effective_controller_id() == id:
 			res.append(h)
 	return res
+
+
+## Подходит ли машина v датчикам группы group (CS4g): хотя бы один сенсор группы без флага или с флагом, который есть у машины. Пустая группа: сенсоры самого хозяина host
+func group_accepts(group: StringName, v: C_RoadVehicle, host: C_RoadDevices) -> bool:
+	var hosts: Array = [host] if group.is_empty() else _devices.values()
+	for h in hosts:
+		if h == null or not is_instance_valid(h):
+			continue
+		for d in (h as C_RoadDevices).devices:
+			if d.kind == RoadDevice.KIND_SENSOR and (group.is_empty() or d.group == group) and (d.flag.is_empty() or v.has_flag(d.flag)):
+				return true
+	return false
 
 
 ## Занят ли какой-либо датчик группы (по состоянию последнего тика)

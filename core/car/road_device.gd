@@ -112,6 +112,16 @@ func applies(active_route: int) -> bool:
 	return route < 0 or route == active_route
 
 
+## Маршрут, по которому привод перевода (KIND_DRIVE) отправляет машину v: target_route, если у машины есть флаг-магнит датчиков группы привода и привод запитан,
+## иначе idle_route, то есть мимо. Остальные виды: -1 (не решает) (CS4g)
+func route_for_vehicle(v: C_RoadVehicle) -> int:
+	if kind != KIND_DRIVE:
+		return -1
+	if host == null or not bus_ok() or not CSM.group_accepts(group, v, host):
+		return idle_route
+	return target_route
+
+
 ## Держит ли навес эту машину сейчас
 func holds_for(v: C_RoadVehicle) -> bool:
 	if not can_hold() or _released.has(v):
@@ -196,9 +206,12 @@ func _tick_sensor(vehicles: Array) -> void:
 	var occ := false
 	var found := ""
 	if applies(active):
+		var by_vehicle := pc != null and pc.vehicle_routes
 		for v in vehicles:
 			if absf(float(v.state.dist) - s) > zone:
 				continue
+			if by_vehicle and route >= 0 and int(v.state.route) != route:
+				continue   # развилка с выбором маршрута машиной: сенсор маршрута видит только машины на нём
 			if not flag.is_empty() and not v.has_flag(flag):
 				continue
 			occ = true

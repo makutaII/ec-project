@@ -26,6 +26,9 @@ const RESUME_PROBE := 0.5
 const LOOK_STEP := 1.0
 const LOOK_MARGIN := 2.0
 const LOOK_MAX := 40.0
+## Контроль дистанции (CS4g, CSM.keep_distance): зазор между кузовами, ю, и выдержка по времени, с
+const FOLLOW_GAP := 0.8
+const FOLLOW_HEADWAY := 0.25
 ## Насколько дальше за край смотрит луч при переходе на следующий кусок, ю, минимум (коллизия куска короче его на collision_end_inset стиля
 ## с торца, по умолчанию 0.2, PathWalker.advance). Реально берётся максимум из этого и отступа стиля плюс запас CROSS_MARGIN
 const CROSS_PROBE := 0.3
@@ -54,6 +57,8 @@ var _saved_on_road := false
 var _held := false          # машина призрак или в драге: не едет
 var _hold_s := -1.0         # точка остановки по элементу управления на текущем маршруте (dist), -1 нет
 var _cfg: CarConfig
+var _flags: Array[StringName] = []     # флаги, назначенные в игре (CS4g)
+var _flags_custom := false
 # Кэш пути под колёсами: шаг в кадр не должен искать компоненты
 var _track: Entity
 var _pc: C_Path
@@ -64,11 +69,13 @@ var _head_h := 0.0
 var _cross := CROSS_PROBE    # проба за край для текущего куска
 var _dist := 0.0
 var _dir := 1.0
+var _picker := Callable()   # выбор маршрута на развилке по флагам машины (CS4g)
 var _note: TrackNote.Line
 
 
 func on_entity_ready() -> void:
 	_cfg = CarConfig.from_entity(entity)
+	_picker = Callable(self, "_pick_route")
 	_held = entity.has_comp(C_Drag) or entity.has_comp(C_Ghost)
 	CSM.register(self)
 
@@ -118,8 +125,11 @@ func _config() -> CarConfig:
 	return _cfg
 
 
-## Флаги-магниты машины (CarConfig.flags): по ним сенсор определяет тип авто, например &"bus"
+## Флаги-магниты машины: по ним сенсор определяет тип авто, например &"bus". Берутся из паспорта (CarConfig.flags), если игрок не назначил свои
+## в инфопанели машины (CS4g, bus1, bus2 и так далее): назначенные заменяют флаги паспорта целиком, пустой список значит «без флага»
 func flags() -> Array[StringName]:
+	if _flags_custom:
+		return _flags
 	var cf := _config()
 	if cf == null:
 		var none: Array[StringName] = []
@@ -129,6 +139,33 @@ func flags() -> Array[StringName]:
 
 func has_flag(f: StringName) -> bool:
 	return flags().has(f)
+
+
+## Назначены ли флаги в игре (иначе действуют флаги паспорта)
+func has_custom_flags() -> bool:
+	return _flags_custom
+
+
+## Назначить флаги машине в игре. Пустой список: машина без флага
+func set_custom_flags(list: Array[StringName]) -> void:
+	_flags = list.duplicate()
+	_flags_custom = true
+
+
+## Вернуть флаги паспорта
+func clear_custom_flags() -> void:
+	_flags = []
+	_flags_custom = false
+
+
+## Флаги из строки «bus1, bus2» (запятая, пробел или точка с запятой)
+static func parse_flags(text: String) -> Array[StringName]:
+	var res: Array[StringName] = []
+	for part in text.replace(";", ",").replace(" ", ",").split(",", false):
+		var f := StringName(part.strip_edges())
+		if not f.is_empty() and not res.has(f):
+			res.append(f)
+	return res
 
 
 ## Длина маршрута, по которому едет машина (кэш), ю; для замка развилки в CSM
@@ -221,7 +258,7 @@ func _physics_process(delta: float) -> void:
 	if not _road_valid():
 		_lose_road()
 		return
-	if _pc != null and _pc.curve != _crv and not _pc.parallel_routes:
+	if _pc != null and _pc.curve != _crv and not _pc.parallel_routes and not _pc.vehicle_routes:
 		_resync_curve()   # развилку переключили под машиной: другой активный маршрут
 	var a := accel() if target_speed > speed else brake()
 	speed = move_toward(speed, target_speed, a * delta)
@@ -234,7 +271,7 @@ func _physics_process(delta: float) -> void:
 			_hold_stop()   # дошли до точки остановки элемента управления
 	else:
 		_hold_s = -1.0
-		var nxt := PathWalker.advance(state, speed * delta, ROAD_LAYER, _cross)
+		var nxt := PathWalker.advance(state, speed * delta, ROAD_LAYER, _cross, _picker)
 		if nxt.is_empty():
 			_halt()
 		else:
@@ -269,6 +306,10 @@ func decide(_dt: float) -> void:
 func _plan_speed() -> float:
 	var br := maxf(brake(), 0.1)
 	var best := _limit_at(state)
+	# XX claude-car CS4g: контроль дистанции (панель Sidedock, по умолчанию выключен): не наезжаем на машину впереди
+	var others: Array[C_RoadVehicle] = CSM.get_vehicles() if CSM.keep_distance else []
+	if CSM.keep_distance:
+		best = minf(best, _follow_limit(others, state, 0.0, br))
 	# Элемент управления на текущем куске (стоп-секция, парковка): тормозим до точки остановки
 	_hold_s = -1.0
 	hold_device = null
@@ -288,19 +329,45 @@ func _plan_speed() -> float:
 			st.dist = float(st.dist) + float(st.dir) * LOOK_STEP
 			d += LOOK_STEP
 		else:
-			var nxt := PathWalker.advance(st, step + 0.01, ROAD_LAYER, _cross)
+			var nxt := PathWalker.advance(st, step + 0.01, ROAD_LAYER, _cross, _picker)
 			d += step
 			if nxt.is_empty():
 				best = minf(best, sqrt(2.0 * br * maxf(d, 0.0)))   # конец дороги: остановиться у самого края
 				break
 			st = nxt
 			d += 0.01
+			if CSM.keep_distance:
+				best = minf(best, _follow_limit(others, st, d, br))
 			# Элемент управления на следующем куске: остановка у его точки
 			var cd_next := _control_dist(st)
 			if cd_next >= 0.0:
 				return minf(best, sqrt(2.0 * br * (d + cd_next)))
 		best = minf(best, sqrt(_limit_at(st) * _limit_at(st) + 2.0 * br * d))
 	return best
+
+
+## Допустимая скорость, чтобы не наехать на ближайшую машину впереди на этом же куске и маршруте (CS4g). d0: сколько уже прошли по просмотру вперёд.
+## За машиной впереди едем не быстрее неё плюс тормозной запас до зазора FOLLOW_GAP (между кузовами) и с выдержкой по времени FOLLOW_HEADWAY
+func _follow_limit(others: Array, st: Dictionary, d0: float, br: float) -> float:
+	var best := INF
+	for w in others:
+		if w == self or w.mode == Mode.OFF_ROAD or not w.state.has("track"):
+			continue
+		if w.state.track != st.track or int(w.state.route) != int(st.route) or float(w.state.dir) != float(st.dir):
+			continue
+		var ahead := (float(w.state.dist) - float(st.dist)) * float(st.dir)
+		if ahead <= 0.0:
+			continue
+		var gap := d0 + ahead - (body_length() + w.body_length()) * 0.5 - FOLLOW_GAP - speed * FOLLOW_HEADWAY
+		var lead_v: float = w.speed if w.mode == Mode.DRIVING else 0.0
+		best = minf(best, lead_v + sqrt(2.0 * br * maxf(gap, 0.0)))
+	return best
+
+
+## Маршрут при въезде на кусок с развилкой, у которого выбор за машиной (C_Path.vehicle_routes): по флагам машины (C_RoadDevices.route_for)
+func _pick_route(track: Entity, entry: int, probe: Vector3) -> int:
+	var host := CSM.devices_of(track)
+	return host.route_for(self, entry, probe) if host != null else entry
 
 
 ## Ограничение скорости в точке состояния: предел паспорта и поворот
@@ -321,6 +388,8 @@ func _control_dist(st: Dictionary) -> float:
 		return -1.0
 	var pc := (st.track as Entity).get_comp(C_Path) as C_Path
 	var active := pc.active_route if pc != null else 0
+	if pc != null and pc.vehicle_routes:
+		active = int(st.route)   # развилка с выбором маршрута машиной: навес действует для тех, кто едет по его маршруту
 	var best := -1.0
 	for d in host.devices:
 		if not d.can_hold() or not d.applies(active) or not d.holds_for(self):
@@ -450,11 +519,15 @@ func save_data() -> Dictionary:
 		'comp_path': get_script().resource_path,
 		'comp_name': get_script().resource_path.get_file().get_basename(),
 		'on_road': mode != Mode.OFF_ROAD,
+		'flags_custom': _flags_custom,
+		'flags': ",".join(_flags),
 	}
 
 
 func load_data(data: Dictionary) -> void:
 	_saved_on_road = bool(data.get("on_road", false))
+	if bool(data.get("flags_custom", false)):
+		set_custom_flags(C_RoadVehicle.parse_flags(String(data.get("flags", ""))))
 
 
 ## Вызывается из SaveManager после того, как все объекты расставлены. Положение и поворот машина уже получила из сейва вместе с

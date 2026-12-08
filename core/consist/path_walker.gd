@@ -65,7 +65,8 @@ static func reversed(s: Dictionary) -> Dictionary:
 ## extra_probe (XX claude-car CS3): насколько дальше за край смотреть лучом сверх PROBE_AHEAD. Коллизия трака короче самого трака на
 ## COL_END_INSET (0.2) с каждого торца, поэтому при малом перелёте за край (шаг машины за кадр 0.1..0.2) луч в соседний кусок не попадал.
 ## Лишний вылет за край возвращается обратно: новое dist отсчитывается от стыка. 0 (рельсы): поведение прежнее
-static func advance(s: Dictionary, d: float, layer: StringName = &"tracks", extra_probe: float = 0.0) -> Dictionary:
+## picker (CS4g): Callable(next_track: Entity, entry_route: int, probe: Vector3) -> int, машина сама выбирает маршрут на куске с развилкой (route_for у навесов дороги)
+static func advance(s: Dictionary, d: float, layer: StringName = &"tracks", extra_probe: float = 0.0, picker: Callable = Callable()) -> Dictionary:
 	var r := s.duplicate()
 	var pc := _path(r.track)
 	if pc == null:
@@ -93,6 +94,8 @@ static func advance(s: Dictionary, d: float, layer: StringName = &"tracks", extr
 	var nroute := npc.entry_route(probe)
 	if nroute < 0:
 		return {}
+	if picker.is_valid() and npc.vehicle_routes:
+		nroute = clampi(int(picker.call(next_track, nroute, probe)), 0, maxi(npc.routes.size() - 1, 0))
 	var ncrv := npc.curve_of(nroute)
 	var nd := ncrv.get_closest_offset(npc.path_node.to_local(probe))
 	r.track = next_track
@@ -123,17 +126,29 @@ static func _point(pc: C_Path, route: int, dist: float) -> Vector3:
 	return pc.path_node.to_global(pc.curve_of(route).sample_baked_with_rotation(dist).origin)
 
 
-## Трак под точкой (кроме того, с которого уходим)
+## Трак под точкой (кроме того, с которого уходим).
+## XX claude-car CS4g: выбранный в игре кусок лежит на слое ghost (C_Path.on_select_layer), и луч только по слою дороги его не видел: машины не въезжали на выбранный
+## сегмент. Поэтому смотрим ещё и слой ghost, но пропускаем призраки стройки и кусок в драге (у них C_Ghost или C_Drag)
+const GHOST_BIT := 1 << 10
+
 static func _track_at(probe: Vector3, from_track: Entity, head_h: float, layer: StringName) -> Entity:
 	var q := PhysicsRayQueryParameters3D.create(probe + Vector3.UP * (head_h + RAY_UP),
-			probe + Vector3.DOWN * RAY_DOWN, Global.active_layers([layer]))
-	var hit := from_track.get_world_3d().direct_space_state.intersect_ray(q)
-	if hit.is_empty():
-		return null
-	var node: Node = hit.collider
-	while node != null and not node is Entity:
-		node = node.get_parent()
-	var e := node as Entity
+			probe + Vector3.DOWN * RAY_DOWN, Global.active_layers([layer]) | GHOST_BIT)
+	var space := from_track.get_world_3d().direct_space_state
+	var e: Entity = null
+	for _i in 4:
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			return null
+		var node: Node = hit.collider
+		while node != null and not node is Entity:
+			node = node.get_parent()
+		e = node as Entity
+		if e != null and (e.has_comp(C_Ghost) or e.has_comp(C_Drag)):
+			q.exclude = q.exclude + [hit.rid]   # призрак стройки или кусок в драге: дорогой не считается, смотрим глубже
+			e = null
+			continue
+		break
 	if e == null or e == from_track or _path(e) == null:
 		return null
 	return e

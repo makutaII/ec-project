@@ -689,6 +689,8 @@ var active_route := 0
 ## Кросс: все маршруты активны одновременно, вагон едет по своему (номер хранит тележка, BogieData.route).
 ## У стрелки false: маршрут один на всех, активный
 var parallel_routes := false
+## XX claude-car CS4g: маршрут на развилке выбирает сама машина при въезде (в её состоянии хранится номер), а не стрелка за всех. Включают навесы дороги с приводом перевода (C_RoadDevices)
+var vehicle_routes := false
 
 
 ## Задать маршруты стрелки. Маршрут 0 уже построен как базовая кривая (длина по прямой), его заменяем той же формой
@@ -744,7 +746,7 @@ func accepts_entry(gpos: Vector3, tol: float = 1.0) -> bool:
 ## Кривая для тележки с номером маршрута r. Кроссу (parallel_routes) отдает кривую этого маршрута,
 ## всем остальным активную (curve): номер игнорируется, поэтому обычные траки и стрелки работают как раньше
 func curve_of(r: int) -> Curve3D:
-	if parallel_routes and r >= 0 and r < routes.size():
+	if (parallel_routes or vehicle_routes) and r >= 0 and r < routes.size():
 		return routes[r]
 	return curve
 
@@ -754,7 +756,7 @@ func curve_of(r: int) -> Curve3D:
 func entry_route(gpos: Vector3, tol: float = 1.0) -> int:
 	if routes.size() <= 1 or curve == null or path_node == null:
 		return 0
-	if parallel_routes:
+	if parallel_routes or vehicle_routes:
 		for i in routes.size():
 			if _near_ends(routes[i], gpos, tol):
 				return i
@@ -764,7 +766,7 @@ func entry_route(gpos: Vector3, tol: float = 1.0) -> int:
 
 ## Маршрут, ближайший к точке (в системе path_node). Нужен при посадке вагона на кросс. Остальным 0
 func route_at(local_pos: Vector3) -> int:
-	if not parallel_routes or routes.size() < 2:
+	if not (parallel_routes or vehicle_routes) or routes.size() < 2:
 		return 0
 	var best := 0
 	var best_d := INF
@@ -774,6 +776,17 @@ func route_at(local_pos: Vector3) -> int:
 			best_d = d
 			best = i
 	return best
+
+
+## Номера маршрутов, у концов которых лежит точка gpos (мир). У развилки на входе их несколько: маршруты начинаются в одной точке
+func routes_near(gpos: Vector3, tol: float = 1.0) -> Array[int]:
+	var res: Array[int] = []
+	if path_node == null:
+		return res
+	for i in routes.size():
+		if _near_ends(routes[i], gpos, tol):
+			res.append(i)
+	return res
 
 
 func _near_ends(c: Curve3D, gpos: Vector3, tol: float) -> bool:

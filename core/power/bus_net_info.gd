@@ -19,7 +19,9 @@ static func of(e: Entity) -> Dictionary:
 	if ctl != null:
 		return _controller_bus(ctl, 0.0)
 	var host := e.get_comp(C_RoadDevices) as C_RoadDevices
-	if host != null and not host.devices.is_empty():
+	if host != null and host.devices.is_empty():
+		return {}   # голый сегмент: на шине не стоит (хозяин навесов в списке потребителей PGM.bus есть всегда)
+	if host != null:
 		var id := host.effective_controller_id()
 		if id > 0:
 			var c := host.controller()

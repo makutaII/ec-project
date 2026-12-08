@@ -21,6 +21,8 @@ var _ctrl_opt: OptionButton
 var _ctrl_state: Label
 var _ctrl_sig := ""
 var _syncing := false
+## XX claude-car CS4g: свёрнуты ли карточки навесов (по умолчанию свёрнуты, чтобы не занимать место); помним между перестроениями
+var _folded := {}
 var _version := -1
 var _status: Array = []   # пары [RoadDevice, Label] для живого статуса
 
@@ -173,10 +175,9 @@ func _build_device(h: C_RoadDevices, dev: RoadDevice) -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
 	var head := HBoxContainer.new()
-	var title := Label.new()
-	title.text = dev.display_name()
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(title)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(spacer)
 	var del := Button.new()
 	del.text = "Убрать"
 	del.pressed.connect(_on_remove_pressed.bind(dev))
@@ -273,9 +274,17 @@ func _build_device(h: C_RoadDevices, dev: RoadDevice) -> Control:
 	st.theme_type_variation = &"LabelDim"
 	box.add_child(st)
 	_status.append([dev, st])
-	var sep := HSeparator.new()
-	box.add_child(sep)
-	return box
+	# XX claude-car CS4g: настройка навеса сворачивается под заголовком (вид и положение), по умолчанию свёрнута
+	var fold := FoldableContainer.new()
+	fold.title = dev.display_name()
+	fold.folded = bool(_folded.get(dev, true))
+	fold.folding_changed.connect(_on_fold_changed.bind(dev))
+	fold.add_child(box)
+	return fold
+
+
+func _on_fold_changed(is_folded: bool, dev: RoadDevice) -> void:
+	_folded[dev] = is_folded
 
 
 func _spin_row(caption: String, value: float, lo: float, hi: float, step: float, cb: Callable) -> Control:
