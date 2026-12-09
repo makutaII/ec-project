@@ -41,7 +41,9 @@ static func load_style(path: String) -> TrackStyle:
 
 ## Рабочая копия: поверхностная, материалы и меш остаются теми же ресурсами (ссылки на файлы не превращаются во встроенные копии)
 static func working_copy(style: TrackStyle) -> TrackStyle:
-	return style.duplicate() as TrackStyle
+	var copy := style.duplicate() as TrackStyle
+	copy.road_zones = RoadPresets.deep_copy(style.road_zones)   # R2: зоны и их материалы свои, правка копии не трогает оригинал
+	return copy
 
 
 static func path_for_id(id: String, dir: String = STYLES_DIR) -> String:

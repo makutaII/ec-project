@@ -92,6 +92,7 @@ var _ctrls := {}                     # ключ поля -> Control или Array
 var _rows := {}                      # ключ поля -> строка HBoxContainer (для затемнения при выключенной части)
 var _syncing := false
 var _profiles: ProfilePanel
+var _road: RoadPanel   # XX claude-car R2: вкладка «Дорога»
 var _materials: MaterialPanel
 var _sleepers: SleeperPanel
 var _shape_opt: OptionButton
@@ -383,6 +384,12 @@ func _build_right_panel() -> void:
 	tabs.add_child(_profiles)
 	_profiles.setup(self)
 
+	# --- Дорога (R2): зоны профиля дороги ---
+	_road = RoadPanel.new()
+	_road.name = "Дорога"
+	tabs.add_child(_road)
+	_road.setup(self)
+
 	# --- Материалы (T2) и Шпала (T3) ---
 	_materials = MaterialPanel.new()
 	_materials.name = "Материалы"
@@ -615,6 +622,7 @@ func _open_style(style: TrackStyle, path: String, dirty: bool) -> void:
 	_sync_controls()
 	_materials.refresh_from_style()
 	_profiles.refresh_from_style()
+	_road.refresh_from_style()
 	_sleepers.refresh_from_style()
 	view.set_style(_style)
 	view.fit()

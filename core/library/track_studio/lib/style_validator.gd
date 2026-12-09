@@ -24,7 +24,7 @@ static func can_build(style: TrackStyle) -> bool:
 		return false
 	if style.rail_profile.size() < 2:
 		return false
-	if style.ballast_enabled and style.ballast_profile.size() < 2:
+	if style.ballast_enabled and not style.has_road_zones() and style.ballast_profile.size() < 2:
 		return false
 	return true
 
@@ -63,7 +63,9 @@ static func validate(style: TrackStyle) -> Array[Dictionary]:
 
 	# --- профили ---
 	_check_profile(r, "Профиль рельса", style.rail_profile, 3)
-	if style.ballast_enabled:
+	if style.has_road_zones():
+		_check_zones(r, style)
+	elif style.ballast_enabled:
 		_check_profile(r, "Профиль балласта", style.ballast_profile, 3)
 
 	# --- рельсы ---
@@ -93,10 +95,11 @@ static func validate(style: TrackStyle) -> Array[Dictionary]:
 
 	# --- балласт и коллизия ---
 	var need := dims.x
-	if style.ballast_enabled and style.ballast_profile.size() >= 2:
-		var bx := _x_range(style.ballast_profile)
-		var half := maxf(absf(bx.x), absf(bx.y))
+	if style.has_road_zones() or (style.ballast_enabled and style.ballast_profile.size() >= 2):
+		var half := style.ballast_half_width()
 		need = half * 2.0
+		if style.has_road_zones():   # R2: коллизия дороги по ширине полосы, бордюр и тротуар в неё не входят
+			need = style.road_zones[style.road_lane_index()].width
 		if half < style.rail_x + rail_hi:
 			_add(r, Level.WARN, "Балласт уже колеи: полуширина %s, внешний край рельса %s" % [_f(half), _f(style.rail_x + rail_hi)])
 	if absf(style.collision_width - need) > COLLISION_TOL:
@@ -111,7 +114,7 @@ static func validate(style: TrackStyle) -> Array[Dictionary]:
 	# --- материалы ---
 	if style.rail_enabled and style.rail_material == null:
 		_add(r, Level.INFO, "rail_material пуст: общий серый материал рельсов")
-	if style.ballast_enabled and style.ballast_material == null:
+	if style.ballast_enabled and style.ballast_material == null and not style.has_road_zones():
 		_add(r, Level.INFO, "ballast_material пуст: общий серый материал балласта")
 	if style.sleeper_enabled and style.sleeper_material == null and style.sleeper_mesh == null:
 		_add(r, Level.INFO, "sleeper_material пуст: общий коричневый материал шпал")
@@ -169,7 +172,33 @@ static func numbers(style: TrackStyle) -> Array:
 	if not b.is_empty():
 		out.append(["Треугольников на 10 ю: меш / шпалы / всего", "%d / %d (≈%d шп.) / %d" % [b["mesh"], b["sleepers"], b["sleeper_count"], b["total"]]])
 	out.append(["Точек профиля: рельс / балласт", "%d / %d" % [style.rail_profile.size(), style.ballast_profile.size() if style.ballast_enabled else 0]])
+	if style.has_road_zones():   # R2
+		out.append(["Зон дороги", "%d, ширина основания %s, полоса %d" % [style.road_zones.size(), _f(style.ballast_half_width() * 2.0), style.road_lane_index() + 1]])
 	return out
+
+
+## Проверка зон дороги (R2): ширины, высоты, наличие полосы, скос, материалы
+static func _check_zones(r: Array[Dictionary], style: TrackStyle) -> void:
+	var lanes := 0
+	for i in style.road_zones.size():
+		var z: RoadZone = style.road_zones[i]
+		var n := i + 1
+		if z.kind == RoadZone.Kind.LANE:
+			lanes += 1
+		if z.width < 0.02:
+			_add(r, Level.ERROR, "Зона %d: ширина меньше 0.02 ю" % n)
+		if z.height < 0.0:
+			_add(r, Level.ERROR, "Зона %d: высота отрицательная" % n)
+		if z.bevel > z.width * 0.5 + 0.0001:
+			_add(r, Level.WARN, "Зона %d: скос %s больше половины ширины %s, он будет обрезан" % [n, _f(z.bevel), _f(z.width)])
+		if z.uv_tile.x < 0.0 or z.uv_tile.y < 0.0:
+			_add(r, Level.ERROR, "Зона %d: тайл не может быть отрицательным" % n)
+		if z.material == null:
+			_add(r, Level.INFO, "Зона %d: материал пуст, общий серый материал балласта" % n)
+	if lanes == 0:
+		_add(r, Level.WARN, "Нет зоны-полосы: осью пути станет первая зона, высота машин от её верха")
+	elif lanes > 1:
+		_add(r, Level.INFO, "Полос %d: осью пути служит первая, остальные зоны считаются от неё" % lanes)
 
 
 ## Бюджет геометрии на 10 ю прямого трака: {mesh, sleepers, sleeper_count, per_sleeper, total}.
