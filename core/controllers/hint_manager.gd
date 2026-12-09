@@ -43,8 +43,8 @@ const HINTS := {
 	"select_group": [["@gesture_add_select", "добавить / убрать объект"], ["@gesture_marquee_add", "добавить рамкой"], ["@delete", "удалить выбранное"], ["Галки в панели", "какие категории в группе"]],
 	"select_sel": [["@gesture_add_select", "добавить к выбору"], ["@duplicate_last", "дубль выбранного"], ["@delete", "удалить"], ["@wagon_kick_fwd/@wagon_kick_back", "пинок вагона (зажать: сильнее)"], ["@tunnel_toggle", "тоннель (трак)"], ["@embankment_toggle", "насыпь (трак)"], ["@bed_fix", "зафиксировать ложе трака в рельефе"], ["@flex_zones_toggle", "зоны flex"]],
 	"select_switch": [["@gesture_add_select", "добавить к выбору"], ["@duplicate_last", "дубль выбранного"], ["@delete", "удалить"], ["@wagon_kick_fwd/@wagon_kick_back", "пинок вагона (зажать: сильнее)"], ["@tunnel_toggle", "тоннель (трак)"], ["@embankment_toggle", "насыпь (трак)"], ["@bed_fix", "зафиксировать ложе трака в рельефе"], ["@flex_zones_toggle", "зоны flex"], ["@switch_throw", "переложить стрелку (дистанционную)"]],
-	"operate/select_sel": [["@wagon_kick_fwd/@wagon_kick_back", "пинок вагона (зажать: сильнее)"], ["@delete", "удалить"]],
-	"operate/select_switch": [["@wagon_kick_fwd/@wagon_kick_back", "пинок вагона (зажать: сильнее)"], ["@delete", "удалить"], ["@switch_throw", "переложить стрелку (дистанционную)"]],
+	"operate/select_sel": [["@wagon_kick_fwd/@wagon_kick_back", "пинок вагона (зажать: сильнее)"], ["@delete", "удалить"], ["@plate_toggle", "столешница: показать / скрыть"]],
+	"operate/select_switch": [["@wagon_kick_fwd/@wagon_kick_back", "пинок вагона (зажать: сильнее)"], ["@delete", "удалить"], ["@switch_throw", "переложить стрелку (дистанционную)"], ["@plate_toggle", "столешница: показать / скрыть"]],
 	"build": [["@rotate_left/@rotate_right", "поворот {rot}° (Shift: 5°)"], ["@gesture_rotate", "вращать (Shift: точнее)"], ["@gesture_height", "высота"], ["@level_up/@level_down", "уровень"], ["Shift+@level_up/@level_down, @level_up_x5/@level_down_x5", "уровень ×5"], ["@duplicate_last", "дубль последнего"], ["@tunnel_toggle", "тоннель"], ["@flex_limits_toggle", "лимиты flex"], ["@flex_zones_toggle", "зоны flex"]],
 	"build_polygon": [["@shape_confirm", "замкнуть"], ["@shape_undo", "убрать вершину"], ["@level_up/@level_down", "уровень"], ["Shift+@level_up/@level_down, @level_up_x5/@level_down_x5", "уровень ×5"], ["@depth_up/@depth_down", "толщина (Shift ×5)"]],
 	"build_strip": [["@shape_confirm", "закончить"], ["@width_down и @width_up", "ширина (Shift ×5)"], ["@shape_undo", "убрать точку"], ["@level_up/@level_down", "уровень"], ["Shift+@level_up/@level_down, @level_up_x5/@level_down_x5", "уровень ×5"], ["@depth_up/@depth_down", "толщина (Shift ×5)"]],
@@ -56,10 +56,8 @@ const HINTS := {
 	"table_place": [["@rotate_left/@rotate_right", "повернуть на 90°"], ["@level_up/@level_down", "высота стола ±5 (Shift ×5)"], ["@tool_undo", "убрать последнюю"]],
 	"sections/select_sel": [["@delete", "убрать секцию (последнюю и с объектами на ней нельзя)"], ["@level_up/@level_down", "высота стола ±5 (Shift ×5)"], ["Кнопка секции внизу", "поставить новую"]],
 	"sections/select_switch": [["@delete", "убрать секцию"], ["@level_up/@level_down", "высота стола ±5 (Shift ×5)"]],
-	# XX claude-wire W3: режим «Монтаж» (ATTN_23 §23.9). Без выбранного объекта тоже: клавиша плиты нигде не видна
-	"wiring/select_none": [["@plate_toggle", "столешница: показать / скрыть"]],
-	"wiring/select_sel": [["@delete", "удалить"], ["@plate_toggle", "столешница: показать / скрыть"]],
-	"wiring/select_switch": [["@delete", "удалить"], ["@plate_toggle", "столешница: показать / скрыть"]],
+	# XX claude-wire W3, W9c: клавиша плиты в Operate (ATTN_23 §23.9). Без выбранного объекта тоже: клавиша плиты нигде не видна
+	"operate/select_none": [["@plate_toggle", "столешница: показать / скрыть"]],
 	# XX claude-coaster C1: подсказки режима «Coaster» (ATTN_27). Без V и Z: дубль и зоны flex работают только в Build
 	"coaster/select_sel": [["@duplicate_last", "дубль выбранного"], ["@delete", "удалить"], ["Flex: кольца на начале, ручках и конце (тянуть), конец: @flex_roll_down/@flex_roll_up или Shift+колесо", "крен"], ["@wagon_kick_fwd/@wagon_kick_back", "пинок вагона (зажать: сильнее)"]],
 	"coaster/build": [["@duplicate_last", "дубль последнего"], ["Flex, растягивая: @flex_roll_down/@flex_roll_up или Shift+колесо", "крен свободного конца"], ["@rotate_left/@rotate_right", "поворот {rot}° (Shift: 5°)"], ["@gesture_rotate", "вращать (Shift: точнее)"], ["@gesture_height", "высота"], ["@level_up/@level_down", "уровень"], ["Shift+@level_up/@level_down, @level_up_x5/@level_down_x5", "уровень ×5"]],

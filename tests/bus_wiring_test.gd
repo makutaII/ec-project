@@ -160,9 +160,9 @@ func _ready() -> void:
 	var wv := WiringView.new()
 	wv.entities_root = root
 	add_child(wv)
-	wv.set_active(true)
+	wv.set_scheme(true)
 	check("схема прячет здание без клеммы, дом с клеммой шины остаётся", not hidden.visible and shown.visible)
-	wv.set_active(false)
+	wv.set_scheme(false)
 	check("после выхода видны оба", hidden.visible and shown.visible)
 	print("ИТОГ: ", "OK" if _bad == 0 else "ОШИБОК %d" % _bad)
 

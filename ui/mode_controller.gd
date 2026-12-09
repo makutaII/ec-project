@@ -10,7 +10,7 @@ class_name ModeController extends Node
 ##   debug_open_category(index: int)  необязательно: открыть категорию по номеру (Global.active_ui_category)
 ## Build, Operate и Observe обслуживает ToolbarController (каталог режима регистрирует адаптер).
 ## У режима без обработчика показывается простая панель из _plain_panels.
-## «Монтаж» (ATTN_23 §23.9) не режим, а переключатель внутри Operate: его ведёт WiringView (кнопка в полосе действий ToolDock).
+## Вид стола в Operate (ATTN_23 §23.9: «Плита», «Траки», «Шина», «Дороги», «Схема») не режим: его ведёт WiringView, кнопки в полосе действий ToolDock.
 ## Режим «sections» (ящики подмакетника, ATTN_23): панель категории table (пресеты секций), ставит их TableTool.
 ## Library это экран поверх игры (ATTN_22 §22.5.2), режим HUD не меняется: см. _open_library.
 

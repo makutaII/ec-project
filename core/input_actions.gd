@@ -29,7 +29,7 @@ const G_BUILD := &"build"
 const G_SELECT := &"select"
 const G_OPERATE := &"operate"
 const G_SECTIONS := &"sections"
-const G_WIRING := &"wiring"   # XX claude-wire W3: режим «Монтаж» (SelectTool и WireTool)
+const G_WIRING := &"wiring"   # XX claude-wire W3: прежний режим «Монтаж», остался в списке hints_toggle
 const G_DRAG := &"drag"
 const G_TERRAIN := &"terrain_tools"
 const G_WIRE := &"wire"
@@ -96,8 +96,8 @@ func _register_defaults() -> void:
 	register(&"cut_through", "action.cut_through", &"terrain", [G_TERRAIN], _key(KEY_END))
 	# Ctrl+Z: терморезак, вода, гипс и «убрать последнюю секцию» (TableTool)
 	register(&"tool_undo", "action.tool_undo", &"terrain", [G_TERRAIN, G_SECTIONS, G_SELECT], _key(KEY_Z, false, true))
-	# XX claude-wire W3: «Монтаж»: показать или скрыть столешницу (читает WiringView)
-	register(&"plate_toggle", "action.plate_toggle", &"wiring", [G_WIRING], _key(KEY_P))
+	# XX claude-wire W3, W9c: показать или скрыть столешницу в Operate (читает WiringView)
+	register(&"plate_toggle", "action.plate_toggle", &"wiring", [G_OPERATE], _key(KEY_P))
 	# Провода: Esc отменяет провод, повторно выходит. Не переназначается: Esc займёт стек окон (U10), как observe_cancel
 	register(&"wire_cancel", "action.wire_cancel", &"wire", [G_WIRE], _key(KEY_ESCAPE), false)
 	# XX claude-wire W5: закончить провод здесь свободным концом (так же короткий ПКМ)

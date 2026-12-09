@@ -1,11 +1,11 @@
 extends Node
 
 # XX claude-wire W3 (новый файл)
-## ATTN_23 W3, W4: вид «Монтаж» внутри Operate. Запуск: открыть tests/wiring_view_test.tscn и нажать F6.
+## ATTN_23 W3, W4, W9c: вид Operate (плита, сети, схема). Запуск: открыть tests/wiring_view_test.tscn и нажать F6.
 ## Результат в Output: во всех строках OK, в конце ИТОГ: OK.
 ## Проверяет: плиту (LYM.set_plate_visible скрывает меш, коллизия ground остаётся, новая секция при скрытой плите скрыта,
-## LYM.reset возвращает плиту); WiringView (схема прячет поезда, здания, декор, рельеф; дороги и блоки остаются;
-## «как есть» и выход из режима возвращают всё; чужая невидимость не ломается).
+## LYM.reset возвращает плиту); WiringView (сети траки, шина, дороги прячут потребителей, провода и источники своей сети независимо;
+## «Схема» прячет всё неподключаемое и рельеф TGM; выход из Operate возвращает всё; чужая невидимость не ломается).
 
 var _bad := 0
 
@@ -67,7 +67,7 @@ func _ready() -> void:
 		LYM.reset()
 		check("LYM.reset возвращает плиту", LYM.plate_visible)
 
-	print("== 2. WiringView: вид «Монтаж» внутри Operate и схема путей")
+	print("== 2. WiringView: сети траки, шина, дороги и «Схема»")
 	var root := Node3D.new()
 	add_child(root)
 	var train := _dummy(root, &"train")
@@ -75,30 +75,76 @@ func _ready() -> void:
 	var decor := _dummy(root, &"decor")
 	var terrain := _dummy(root, &"terrain")
 	var track := _dummy(root, &"track")
+	var road := _dummy(root, &"road")
 	var block := _dummy(root, &"dc_controller")
+	var bus_house := _dummy(root, &"building")
+	PowerTerminal.create(bus_house, bus_house, PowerTerminal.Kind.ACCESSORY, PowerTerminal.Role.SINK, &"bus", Vector3.ZERO)
+	var bus_pult := _dummy(root, &"dc_controller")
+	PowerTerminal.create(bus_pult, bus_pult, PowerTerminal.Kind.ACCESSORY, PowerTerminal.Role.SRC, &"out_1", Vector3.ZERO)
+	var rail_pult := _dummy(root, &"dc_controller")
+	PowerTerminal.create(rail_pult, rail_pult, PowerTerminal.Kind.TRACK, PowerTerminal.Role.SRC, &"out_1", Vector3.ZERO)
+	var road_ctrl := _dummy(root, &"dc_controller")
+	PowerTerminal.create(road_ctrl, road_ctrl, PowerTerminal.Kind.ROAD, PowerTerminal.Role.SRC, &"road", Vector3.ZERO)
+	var mixed := _dummy(root, &"dc_controller")
+	PowerTerminal.create(mixed, mixed, PowerTerminal.Kind.TRACK, PowerTerminal.Role.SRC, &"a", Vector3.ZERO)
+	PowerTerminal.create(mixed, mixed, PowerTerminal.Kind.ACCESSORY, PowerTerminal.Role.SRC, &"b", Vector3.ZERO)
 	var other_hidden := _dummy(root, &"building")
-	other_hidden.visible = false   # скрыт кем-то другим: режим его не трогает
+	other_hidden.visible = false   # скрыт кем-то другим: вид его не трогает
 	var wv := WiringView.new()
 	wv.entities_root = root
 	add_child(wv)
-	check("по умолчанию схема", wv.paths == WiringView.Paths.SCHEME)
+	var everyone := [train, house, decor, terrain, track, road, block, bus_house, bus_pult, rail_pult, road_ctrl, mixed]
+	check("по умолчанию всё показано, схема выключена", not wv.scheme and wv.is_all_shown() and not LYM.wiring_active)
 	wv.on_mode_changed(&"operate")
-	check("смена режима на Operate вид не включает", not wv.active and train.visible)
-	wv.set_active(true)
-	check("вид включён: LYM.wiring_active", wv.active and LYM.wiring_active)
-	check("схема: поезд, здание, декор, рельеф скрыты", not train.visible and not house.visible and not decor.visible and not terrain.visible)
-	check("схема: дорога и блок остаются", track.visible and block.visible)
-	wv.set_paths(WiringView.Paths.ALL)
-	check("«как есть»: всё видно, кроме скрытого другими", train.visible and house.visible and decor.visible and terrain.visible and not other_hidden.visible)
-	wv.set_paths(WiringView.Paths.SCHEME)
-	check("снова схема", not train.visible and not house.visible)
-	wv.on_mode_changed(&"build")
-	check("выход из Operate выключает вид", not wv.active and not LYM.wiring_active and LYM.plate_visible)
-	check("выход из режима: всё как было", train.visible and house.visible and decor.visible and terrain.visible and track.visible and block.visible)
+	check("смена режима на Operate ничего не меняет", everyone.all(func(e: Entity) -> bool: return e.visible))
+
+	wv.set_net_shown(WiringView.Net.BUS, false)
+	check("шина выключена: потребитель, пульт шины скрыты, LYM.wiring_active", not bus_house.visible and not bus_pult.visible and LYM.wiring_active)
+	check("шина выключена: рельсы, дорога, поезд, здание без клеммы остаются", track.visible and road.visible and train.visible and house.visible and rail_pult.visible and road_ctrl.visible)
+	check("сущность с клеммами двух сетей остаётся, пока включена одна", mixed.visible)
+	wv.set_net_shown(WiringView.Net.TRACK, false)
+	check("траки выключены: рельсы, поезд, пульт рельсов скрыты", not track.visible and not train.visible and not rail_pult.visible)
+	check("траки выключены: сущность с двумя выключенными сетями скрыта", not mixed.visible)
+	check("траки выключены: дорога и контроллер дорог остаются", road.visible and road_ctrl.visible and block.visible)
+	wv.set_net_shown(WiringView.Net.ROAD, false)
+	check("дороги выключены: дорога и контроллер дорог скрыты", not road.visible and not road_ctrl.visible)
+	check("блок без клемм сетями не прячется", block.visible)
+	wv.set_net_shown(WiringView.Net.TRACK, true)
+	check("траки включены снова: рельсы, поезд, пульт и смешанный видны", track.visible and train.visible and rail_pult.visible and mixed.visible)
+	check("шина и дороги остаются выключенными", not bus_house.visible and not road.visible)
+	wv.set_net_shown(WiringView.Net.BUS, true)
+	wv.set_net_shown(WiringView.Net.ROAD, true)
+	check("все сети включены: всё видно, кроме скрытого другими", everyone.all(func(e: Entity) -> bool: return e.visible) and not other_hidden.visible)
+	check("вид по умолчанию: LYM.wiring_active снят", not LYM.wiring_active)
+
+	wv.set_scheme(true)
+	check("схема: поезд, здание без клеммы, декор, рельеф скрыты", not train.visible and not house.visible and not decor.visible and not terrain.visible)
+	check("схема: рельсы, дорога, блоки и дом с клеммой шины остаются", track.visible and road.visible and block.visible and bus_house.visible and bus_pult.visible and road_ctrl.visible)
+	check("схема: чужая невидимость осталась", not other_hidden.visible)
+	check("схема: узлы рельефа TGM скрыты", not TGM.field_view.visible and not TGM.skin.visible)
+	wv.set_net_shown(WiringView.Net.BUS, false)
+	check("схема и шина выключена: дом с клеммой шины скрыт", not bus_house.visible and not house.visible)
+	wv.set_net_shown(WiringView.Net.BUS, true)
+	check("шина включена: дом с клеммой снова виден, схема держит остальное", bus_house.visible and not house.visible and not train.visible)
+	var late := _dummy(root, &"decor")   # новая сущность при включённой схеме прячется
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check("новая сущность при схеме спрятана", not late.visible)
+	wv.set_scheme(false)
+	check("схема выключена: всё видно, рельеф возвращён", everyone.all(func(e: Entity) -> bool: return e.visible) and late.visible and TGM.field_view.visible and TGM.skin.visible)
 	check("чужая невидимость осталась", not other_hidden.visible)
 	check("метки убраны", not train.has_meta(WiringView.META_PREV))
-	wv.set_paths(WiringView.Paths.ALL)
-	wv.set_active(true)
-	check("при «как есть» вход в вид ничего не прячет", train.visible and house.visible)
-	wv.set_active(false)
+
+	LYM.set_plate_visible(false)
+	check("плита скрыта: вид не по умолчанию", LYM.wiring_active)
+	LYM.set_plate_visible(true)
+	check("плита показана: вид по умолчанию", not LYM.wiring_active)
+
+	wv.set_scheme(true)
+	wv.set_net_shown(WiringView.Net.ROAD, false)
+	LYM.set_plate_visible(false)
+	wv.on_mode_changed(&"build")
+	check("выход из Operate сбрасывает вид", not wv.scheme and wv.is_all_shown() and LYM.plate_visible and not LYM.wiring_active)
+	check("выход из Operate: всё как было", everyone.all(func(e: Entity) -> bool: return e.visible) and TGM.field_view.visible)
+	check("выход из Operate: чужая невидимость осталась", not other_hidden.visible)
 	print("ИТОГ: ", "OK" if _bad == 0 else "ОШИБОК %d" % _bad)

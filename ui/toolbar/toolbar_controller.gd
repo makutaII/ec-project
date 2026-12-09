@@ -41,9 +41,9 @@ var _mode: StringName = &""
 var _providers := {}   # режим -> CatalogProvider
 var _receivers := {}   # режим -> Callable(setting)
 var _dup_btn: Button
-# XX claude-wire W3, W4: «Монтаж» внутри Operate: переключатель вида и кнопки «Плита» (столешница) и «Схема» (пути)
-var _wiring_btn: Button
+# XX claude-wire W3, W4, W9c: вид Operate: кнопки «Плита» (столешница), «Траки», «Шина», «Дороги» (сети, WiringView.Net) и «Схема»
 var _plate_btn: Button
+var _net_btns := {}   # WiringView.Net -> Button
 var _scheme_btn: Button
 var _del_dc_btn: Button       # Operate: вместо «Дубль» кнопка «Удалить 2D-контроллер» (U15)
 var _dup_has_last := false     # есть последний поставленный объект
@@ -96,14 +96,21 @@ func _ready() -> void:
 		_del_dc_btn.disabled = not dc_host.has_panel()
 	_view.actions_strip().add_child(_del_dc_btn)
 
-	# XX claude-wire W3, W4: «Монтаж» внутри Operate (ATTN_23 §23.9)
-	_wiring_btn = _make_wiring_toggle("Монтаж", "Монтаж: блоки и провода под столом. Столешницу можно скрыть, выбор только пульты, блоки и провода")
-	_wiring_btn.toggled.connect(_on_wiring_toggled)
-	_plate_btn = _make_wiring_toggle("Плита", "Показать или скрыть столешницу. Блоки и провода под ней видны, когда плиты нет")
+	# XX claude-wire W9c: вид Operate (ATTN_23 §23.9). Нажата = показано. «Схема» нажата = включена
+	_plate_btn = _make_wiring_toggle("Плита", "Показать или скрыть столешницу (клавиша P). Блоки и провода под ней видны, когда плиты нет")
 	_plate_btn.button_pressed = LYM.plate_visible
 	_plate_btn.toggled.connect(func(on: bool) -> void: LYM.set_plate_visible(on))
-	LYM.plate_visible_changed.connect(func(on: bool) -> void: _plate_btn.set_pressed_no_signal(on))
-	_scheme_btn = _make_wiring_toggle("Схема", "Показывать только пути и проводку: поезда, здания, декор, рельеф и вода скрыты")
+	var net_tips := {
+		WiringView.Net.TRACK: "Рельсовая проводка: пути, поезда, пульты и блоки рельсов, их провода. Выключено: всё это скрыто",
+		WiringView.Net.BUS: "Шина аксессуаров: потребители (дома, фонари), пульт и блоки шины, синие провода. Выключено: всё это скрыто",
+		WiringView.Net.ROAD: "Дороги: дороги, машины, контроллер дорог, фиолетовые провода. Выключено: всё это скрыто",
+	}
+	for net in WiringView.NET_TITLES:
+		var nb := _make_wiring_toggle(WiringView.NET_TITLES[net], net_tips[net])
+		nb.button_pressed = true
+		nb.toggled.connect(_on_net_toggled.bind(net))
+		_net_btns[net] = nb
+	_scheme_btn = _make_wiring_toggle("Схема", "Скрыть всё, что нельзя подключить к питанию: поезда, здания без клеммы, декор, вода, машины, рельеф. Остаются пути, блоки, провода и клеммы")
 	_scheme_btn.toggled.connect(_on_scheme_toggled)
 
 	# Ряд фильтров над объектами (первым в теле ToolDock)
@@ -117,7 +124,7 @@ func _ready() -> void:
 	_connect_game.call_deferred()
 
 
-## Кнопка-переключатель в полосе действий ToolDock, видна только в режиме «Монтаж»
+## Кнопка-переключатель в полосе действий ToolDock, видна только в Operate
 func _make_wiring_toggle(label: String, tip: String) -> Button:
 	var b := Button.new()
 	b.text = label
@@ -138,34 +145,32 @@ func _wiring_view() -> WiringView:
 	return tc.wiring_view if tc != null else null
 
 
-func _on_wiring_toggled(on: bool) -> void:
-	var wv := _wiring_view()
-	if wv != null:
-		wv.set_active(on)
-
-
-## Вид «Монтаж» включился или выключился (кнопкой или выходом из Operate): кнопки «Плита» и «Схема» только при включённом виде
-func _on_wiring_active_changed(on: bool) -> void:
-	_wiring_btn.set_pressed_no_signal(on)
-	_refresh_wiring_buttons()
-
-
+## Вид сменился (кнопкой, клавишей плиты или выходом из Operate): кнопки показывают его состояние
 func _refresh_wiring_buttons() -> void:
 	var in_operate := _mode == &"operate"
-	_wiring_btn.visible = in_operate and not Global.fast_debug   # без стола монтировать нечего
+	_plate_btn.visible = in_operate and not Global.fast_debug   # без стола плиты нет
+	_plate_btn.set_pressed_no_signal(LYM.plate_visible)
 	var wv := _wiring_view()
-	var on := wv != null and wv.active
-	_plate_btn.visible = in_operate and on
-	_scheme_btn.visible = in_operate and on
-	if on:
-		_plate_btn.set_pressed_no_signal(LYM.plate_visible)
-		_scheme_btn.set_pressed_no_signal(wv.paths == WiringView.Paths.SCHEME)
+	for net in _net_btns:
+		var nb: Button = _net_btns[net]
+		nb.visible = in_operate
+		if wv != null:
+			nb.set_pressed_no_signal(wv.is_net_shown(net))
+	_scheme_btn.visible = in_operate
+	if wv != null:
+		_scheme_btn.set_pressed_no_signal(wv.scheme)
+
+
+func _on_net_toggled(on: bool, net: int) -> void:
+	var wv := _wiring_view()
+	if wv != null:
+		wv.set_net_shown(net, on)
 
 
 func _on_scheme_toggled(on: bool) -> void:
 	var wv := _wiring_view()
 	if wv != null:
-		wv.set_paths(WiringView.Paths.SCHEME if on else WiringView.Paths.ALL)
+		wv.set_scheme(on)
 
 
 func _emit_build_selected(setting: Resource) -> void:
@@ -186,7 +191,7 @@ func _connect_game() -> void:
 		return
 	object_selected.connect(tc.select_build_object)
 	if tc.wiring_view != null:
-		tc.wiring_view.active_changed.connect(_on_wiring_active_changed)   # XX claude-wire W4
+		tc.wiring_view.view_changed.connect(_refresh_wiring_buttons)   # XX claude-wire W9c
 	duplicate_requested.connect(tc.duplicate_last_object)
 	tc.build_tool.last_changed.connect(on_last_changed)
 	tc.selection_changed.connect(_on_selection_for_duplicate)

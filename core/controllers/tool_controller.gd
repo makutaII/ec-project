@@ -28,7 +28,7 @@ var paint_tool: PaintTool   # XX claude-terra 13.13 K2
 var field_tool: FieldTool   # XX claude-terra 13.14 H1b
 var brush_tool: BrushTool   # XX claude-terra 13.14 H2
 var wire_tool: WireTool   # D4 (ATTN_10): провода между клеммами
-var wiring_view: WiringView   # XX claude-wire W3: вид «Монтаж» внутри Operate (плита, пути)
+var wiring_view: WiringView   # XX claude-wire W3, W9c: вид Operate (плита, сети траки, шина, дороги, схема)
 var table_tool: TableTool   # XX claude-table T2: постановка секций подмакетника (режим «Секции»)
 #@onready var save_controller: SaveManager = %SaveManager
 
@@ -102,12 +102,12 @@ func _ready() -> void:
 	for tool in %Tools.get_children():
 		tool.controller = self
 
-	# XX claude-wire W3: вид режима «Монтаж» (узел не инструмент, лежит рядом с ними)
+	# XX claude-wire W3, W9c: вид Operate (узел не инструмент, лежит рядом с ними)
 	wiring_view = WiringView.new()
 	wiring_view.name = &"WiringView"
 	wiring_view.entities_root = entities_root
 	add_child(wiring_view)
-	wiring_view.active_changed.connect(func(_on: bool) -> void: select_tool.on_mode_changed())   # выбор, которого в новом виде быть не может, снимается
+	wiring_view.view_changed.connect(select_tool.on_mode_changed)   # выбор, которого в новом виде быть не может, снимается
 		
 	# При старте инструмент - select_tool
 	switch_tool(select_tool) 
@@ -376,7 +376,15 @@ func get_mouse_ray(mask: int = -1, keep_ground_sides := false) -> Dictionary:
 	#TODO Нужен не только 3 леер
 	query.collision_mask = (1) if mask == -1 else mask # Земля (1) и Траки (3-й слой -> маска 4)
 	
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	var space := get_world_3d().direct_space_state
+	var hit := space.intersect_ray(query)
+	# XX claude-wire W9c: пока вид Operate не по умолчанию, невидимое (сеть выключена, «Схема») мыши не ловится: луч идёт сквозь него
+	if LYM.wiring_active:
+		var skipped: Array[RID] = []
+		while not hit.is_empty() and skipped.size() < 64 and hit.collider is Node3D and not (hit.collider as Node3D).is_visible_in_tree():
+			skipped.append(hit.rid)
+			query.exclude = skipped
+			hit = space.intersect_ray(query)
 	# Боковая грань и кромка стола (слой ground) не поверхность: иначе трак или вагон встанет ниже столешницы
 	if not hit.is_empty() and hit.collider is CollisionObject3D \
 			and (hit.collider.collision_layer & Global.active_layers(['ground', 'water', 'plaster'])) != 0 \
@@ -426,7 +434,7 @@ func on_current_mode_changed(_new_mode):
 		switch_tool(select_tool)   # TableTool живёт только в режиме «Секции»
 	elif _new_mode == &'sections' and active_tool != select_tool:
 		switch_tool(select_tool)
-	# XX claude-wire W3: вне Operate вид «Монтаж» выключается (плита и пути возвращаются)
+	# XX claude-wire W3, W9c: вне Operate вид сбрасывается (плита, сети и скрытые объекты возвращаются)
 	if wiring_view:
 		wiring_view.on_mode_changed(_new_mode)
 	select_tool.on_mode_changed()
