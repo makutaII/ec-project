@@ -44,6 +44,11 @@ var zone := 2.0
 var enabled := true
 ## Стоп: время остановки, с. 0: держит, пока катушка включена. Больше нуля: после остановки держит столько и отпускает (кратковременно)
 var hold_time := 0.0
+## XX claude-car CS4f-5: значения, которые накладывает программа контроллера (RoadProgram). program_owner это номер контроллера, 0 нет наложения;
+## наложение действует, только пока сегмент подключён к этому контроллеру и контроллер запитан
+var program_owner := 0
+var program_hold := -1.0      # время остановки стопа вместо hold_time
+var program_route := -1       # маршрут, на который привод ведёт все машины вместо выбора по флагам
 ## Перевод: маршрут при срабатывании сенсора и маршрут по умолчанию
 var target_route := 1
 var idle_route := 0
@@ -112,12 +117,36 @@ func applies(active_route: int) -> bool:
 	return route < 0 or route == active_route
 
 
+## Действует ли наложение программы контроллера: сегмент подключён к её контроллеру и тот запитан
+func program_active() -> bool:
+	if program_owner <= 0 or host == null:
+		return false
+	var c := host.controller()
+	return c != null and c.ctrl_id == program_owner and c.powered()
+
+
+## Снять наложение программы
+func clear_program() -> void:
+	program_owner = 0
+	program_hold = -1.0
+	program_route = -1
+
+
+## Время остановки стопа: от программы контроллера или своё
+func hold_time_eff() -> float:
+	return program_hold if program_hold >= 0.0 and program_active() else hold_time
+
+
 ## Маршрут, по которому привод перевода (KIND_DRIVE) отправляет машину v: target_route, если у машины есть флаг-магнит датчиков группы привода и привод запитан,
 ## иначе idle_route, то есть мимо. Остальные виды: -1 (не решает) (CS4g)
 func route_for_vehicle(v: C_RoadVehicle) -> int:
 	if kind != KIND_DRIVE:
 		return -1
-	if host == null or not bus_ok() or not CSM.group_accepts(group, v, host):
+	if host == null or not bus_ok():
+		return idle_route
+	if program_route >= 0 and program_active():
+		return program_route   # программа контроллера ведёт всех по кругу, флаги и датчики не смотрим
+	if not CSM.group_accepts(group, v, host):
 		return idle_route
 	return target_route
 
@@ -226,12 +255,13 @@ func _tick_sensor(vehicles: Array) -> void:
 
 
 func _tick_stop(dt: float, vehicles: Array) -> void:
-	if hold_time <= 0.0:
+	var hold := hold_time_eff()
+	if hold <= 0.0:
 		return
 	for v in vehicles:
 		if v.hold_device == self and v.mode == C_RoadVehicle.Mode.HALTED and v.halt_reason == &"control":
 			_waited[v] = float(_waited.get(v, 0.0)) + dt
-			if float(_waited[v]) >= hold_time:
+			if float(_waited[v]) >= hold:
 				_released[v] = true
 
 
@@ -255,6 +285,8 @@ func _tick_drive() -> void:
 	else:
 		trig = CSM.group_occupied(group)
 	var want := target_route if trig else idle_route
+	if program_route >= 0 and program_active():
+		want = program_route   # программа контроллера (CS4f-5)
 	if sw.route != want and sw.state != C_Switch.State.MOVING:
 		var ok := sw.request(want, &"force")
 		last_action = "-> %d" % want if ok else "-> %d отказ (занято или нет маршрута)" % want

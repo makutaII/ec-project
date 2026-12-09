@@ -8,6 +8,10 @@
 [ext_resource type="Script" uid="uid://cxwsqujj5stdu" path="res://core/components/comp_settings/road_controller_setting.gd" id="7_ps"]
 [ext_resource type="Texture2D" uid="uid://dxyvsg40h3ct4" path="res://ui/icons/choice.svg" id="7_q3cn0"]
 [ext_resource type="Script" uid="uid://bxsb5eug8tksc" path="res://core/components/comp_settings/mountdraggable_setting.gd" id="8_dr"]
+[ext_resource type="Script" path="res://core/car/programs/road_program.gd" id="21_rp"]
+[ext_resource type="Script" path="res://core/car/programs/road_stop_time_program.gd" id="22_rp"]
+[ext_resource type="Script" path="res://core/car/programs/road_switch_cycle_program.gd" id="23_rp"]
+[ext_resource type="Script" path="res://core/car/programs/road_parking_timer_program.gd" id="24_rp"]
 
 [sub_resource type="Resource" id="Resource_id"]
 script = ExtResource("3_id")
@@ -18,8 +22,24 @@ script = ExtResource("4_sel")
 [sub_resource type="Resource" id="Resource_hov"]
 script = ExtResource("5_hov")
 
+[sub_resource type="Resource" id="Resource_p0"]
+script = ExtResource("21_rp")
+
+[sub_resource type="Resource" id="Resource_p1"]
+script = ExtResource("22_rp")
+
+[sub_resource type="Resource" id="Resource_p2"]
+script = ExtResource("23_rp")
+time_a = 10.0
+time_b = 10.0
+
+[sub_resource type="Resource" id="Resource_p3"]
+script = ExtResource("24_rp")
+time_a = 20.0
+
 [sub_resource type="Resource" id="Resource_fu"]
 script = ExtResource("7_ps")
+programs = Array[ExtResource("21_rp")]([SubResource("Resource_p0"), SubResource("Resource_p1"), SubResource("Resource_p2"), SubResource("Resource_p3")])
 
 [sub_resource type="Resource" id="Resource_dr"]
 script = ExtResource("8_dr")
