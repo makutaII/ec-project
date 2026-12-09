@@ -14,6 +14,7 @@ extends "res://core/library/workspace/workspace.gd"
 
 const MODE_ZONES := 0
 const MODE_BRUSH := 1
+const MODE_INSCRIPTIONS := 2   # надписи (I7a): свой режим, не зависит от движка кисти и UV2
 const STROKE_MAX_STEPS := 24    # штампов за одно движение мыши (шаг задаёт инструмент: spacing)
 
 const PALETTE := [
@@ -38,6 +39,11 @@ var _silent := false   # идёт программное заполнение э
 var _mode := MODE_ZONES
 var _mode_zones_btn: Button
 var _mode_brush_btn: Button
+var _mode_ins_btn: Button
+var _ins_box: VBoxContainer            # панель режима «Надписи»
+var _row_host: VBoxContainer           # куда _option_row кладёт строки (панель кисти или панель надписей)
+var _pick: ModelPick                   # луч в точку модели и опорный меш для надписей (без движка кисти)
+var _pick_meshes: Array = []           # меши, по которым построен _pick
 var _zone_cap: Label
 var _zone_row: HBoxContainer
 var _brush_box: VBoxContainer
@@ -53,7 +59,7 @@ var _redo_btn: Button
 var _scatter_slider: HSlider
 var _spacing_slider: HSlider
 var _cursor: PaintCursor          # контур кисти на модели (в World3D студии)
-var _preview_engine: PaintEngine  # движок, для которого запомнена точка предпросмотра
+var _preview_engine: Object       # движок кисти или ModelPick, для которого запомнена точка предпросмотра
 var _preview_pos := Vector3.ZERO  # последняя точка под курсором на модели (пространство опорного меша)
 var _preview_normal := Vector3.UP
 var _preview_ok := false
@@ -79,7 +85,6 @@ var _mask_note: Label
 var _mask_clear_btn: Button
 var _decal_info: Label
 var _decal_rows: Array = []            # строки декали (у остальных скрыты)
-var _ins_btn: CheckButton              # режим надписи: клик работает с надписями (данные в screen.variant.decals, ATTN_22 D3)
 var _ins_mode_opt: OptionButton        # поставить, выбрать, переставить выбранную
 var _ins_text: TextEdit
 var _ins_font_opt: OptionButton
@@ -166,6 +171,12 @@ func _ready() -> void:
 	_mode_brush_btn.button_group = mode_group
 	_mode_brush_btn.pressed.connect(_set_mode.bind(MODE_BRUSH))
 	mode_row.add_child(_mode_brush_btn)
+	_mode_ins_btn = Button.new()
+	_mode_ins_btn.text = "Надписи"
+	_mode_ins_btn.toggle_mode = true
+	_mode_ins_btn.button_group = mode_group
+	_mode_ins_btn.pressed.connect(_set_mode.bind(MODE_INSCRIPTIONS))
+	mode_row.add_child(_mode_ins_btn)
 
 	_zone_cap = _caption("Зона")
 	_controls.add_child(_zone_cap)
@@ -309,6 +320,13 @@ func _refresh() -> void:
 		_mode_brush_btn.tooltip_text = "У модели нет мешей с UV2 (tests/uv2_audit.gd, tools/glb_preflight.py --brush): кисть недоступна, остаётся заливка зон"
 	else:
 		_mode_brush_btn.tooltip_text = "Рисовать кистью, аэрографом и ластиком по UV2 модели"
+	# Надписи (I7a): узлы Decal по точке на модели, UV2 и карта кисти не нужны; доступны с того же уровня правил, что кисть
+	_pick = null
+	_mode_ins_btn.disabled = level < 2
+	_mode_ins_btn.tooltip_text = "Надписи и картинки узлом Decal: клик по модели ставит, выбирает или переставляет. UV2 не нужна" if level >= 2 else "Надписи доступны с уровня 2 (правила)"
+	if _mode == MODE_INSCRIPTIONS and level < 2:
+		_mode = MODE_ZONES
+		_mode_zones_btn.button_pressed = true
 	_update_tool_levels(level)
 	_apply_mode_visibility()
 	_build_zone_list()
@@ -523,6 +541,7 @@ func _build_brush_box() -> void:
 	_brush_box.add_theme_constant_override("separation", 6)
 	_brush_box.visible = false
 	_controls.add_child(_brush_box)
+	_row_host = _brush_box
 
 	_brush_note = Label.new()
 	_brush_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -632,7 +651,7 @@ func _build_relief_kind_row() -> void:
 ## Строка с выпадающим списком: подпись слева, список справа. Возвращает список (строка это его родитель)
 func _option_row(caption: String, items: Array, tooltip: String) -> OptionButton:
 	var row := HBoxContainer.new()
-	_brush_box.add_child(row)
+	_row_host.add_child(row)
 	var l := Label.new()
 	l.text = caption
 	l.custom_minimum_size = Vector2(100, 0)
@@ -707,7 +726,7 @@ func _build_decal_rows() -> void:
 	_brush_box.add_child(_decal_mirror_cb)
 	_decal_tint_cb = CheckBox.new()
 	_decal_tint_cb.text = "Цвет из палитры"
-	_decal_tint_cb.tooltip_text = "Включено: картинка красится выбранным цветом (для белых форм). Выключено: цвета самой картинки"
+	_decal_tint_cb.tooltip_text = "Включено: цвет картинки умножается на выбранный цвет, поэтому нужна белая (или светло-серая) форма на прозрачном фоне (PNG или WebP с альфой); цветная картинка исказится. Выключено: цвета самой картинки"
 	_decal_tint_cb.toggled.connect(func(on: bool) -> void:
 		if not _silent:
 			_tool_params[_tool]["decal_tint"] = on)
@@ -743,12 +762,15 @@ func _fill_decal_options() -> void:
 ## исполнения (screen.variant.decals, InscriptionData), узлы строит InscriptionApplier при каждом screen.apply_variant(), поэтому
 ## надписи сохраняются вместе с исполнением и работают в игре так же, как здесь. Резкость не зависит от слоя и UV2
 func _build_inscription_rows() -> void:
-	_brush_box.add_child(HSeparator.new())
-	_brush_box.add_child(_caption("Надписи (узел Decal, не слой краски)"))
-	_ins_btn = CheckButton.new()
-	_ins_btn.text = "Режим надписи"
-	_ins_btn.tooltip_text = "Включено: клик по модели работает с надписями (кисть не рисует). Надписи сохраняются в исполнении (до %d). Ctrl+Z убирает последнюю, Delete выбранную" % InscriptionData.MAX_PER_VARIANT
-	_brush_box.add_child(_ins_btn)
+	_ins_box = VBoxContainer.new()
+	_ins_box.add_theme_constant_override("separation", 6)
+	_ins_box.visible = false
+	_controls.add_child(_ins_box)
+	_row_host = _ins_box
+	var ins_note := Label.new()
+	ins_note.text = "Надписи и картинки узлом Decal (не слой краски, UV2 не нужна). Клик по модели работает с надписями. Сохраняются в исполнении (до %d). Ctrl+Z убирает последнюю, Delete выбранную" % InscriptionData.MAX_PER_VARIANT
+	ins_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_ins_box.add_child(ins_note)
 	_ins_mode_opt = _option_row("Действие", ["Поставить", "Выбрать", "Переставить выбранную"],
 		"Поставить: клик ставит надпись. Выбрать: клик по надписи выбирает её (рамка), поля показывают её параметры. Переставить выбранную: клик переносит её в новое место")
 	_ins_mode_opt.item_selected.connect(func(_i: int) -> void:
@@ -766,7 +788,7 @@ func _build_inscription_rows() -> void:
 	_ins_text.focus_exited.connect(func() -> void:
 		if not _ins_silent:
 			_ins_rebuild())
-	_brush_box.add_child(_ins_text)
+	_ins_box.add_child(_ins_text)
 	_ins_font_opt = _option_row("Шрифт", ["Стандартный"], "Встроенные и файлы ttf, otf, woff2 из папки data/library/paint_fonts (или user://library/paint_fonts)")
 	_ins_font_opt.item_selected.connect(func(_i: int) -> void:
 		if not _ins_silent:
@@ -790,7 +812,7 @@ func _build_inscription_rows() -> void:
 			if not _ins_silent:
 				_ins_rebuild())
 	var row := HBoxContainer.new()
-	_brush_box.add_child(row)
+	_ins_box.add_child(row)
 	var apply_btn := Button.new()
 	apply_btn.text = "Применить к выбранной"
 	apply_btn.tooltip_text = "Текст, шрифт, высота, чёткость, поворот из полей и цвет из палитры записываются в выбранную надпись"
@@ -801,7 +823,7 @@ func _build_inscription_rows() -> void:
 	del_btn.pressed.connect(_ins_remove_selected)
 	row.add_child(del_btn)
 	row = HBoxContainer.new()
-	_brush_box.add_child(row)
+	_ins_box.add_child(row)
 	var last_btn := Button.new()
 	last_btn.text = "Убрать последнюю"
 	last_btn.pressed.connect(_ins_remove_last)
@@ -811,7 +833,7 @@ func _build_inscription_rows() -> void:
 	all_btn.pressed.connect(_ins_clear)
 	row.add_child(all_btn)
 	row = HBoxContainer.new()
-	_brush_box.add_child(row)
+	_ins_box.add_child(row)
 	_ins_stress_n = SpinBox.new()
 	_ins_stress_n.min_value = 1.0
 	_ins_stress_n.max_value = 500.0
@@ -831,7 +853,8 @@ func _build_inscription_rows() -> void:
 	_ins_info = Label.new()
 	_ins_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_ins_info.add_theme_color_override("font_color", Color(0.7, 0.8, 0.9))
-	_brush_box.add_child(_ins_info)
+	_ins_box.add_child(_ins_info)
+	_row_host = _brush_box        # дальше строки кисти
 
 
 func _ins_spin_row(caption: String, lo: float, hi: float, step: float, value: float, suffix: String, tip: String) -> SpinBox:
@@ -849,7 +872,7 @@ func _ins_spin_row(caption: String, lo: float, hi: float, step: float, value: fl
 	sb.tooltip_text = tip
 	sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(sb)
-	_brush_box.add_child(row)
+	_ins_box.add_child(row)
 	return sb
 
 
@@ -910,7 +933,19 @@ func _ins_apply_type_rows() -> void:
 
 
 func _ins_active() -> bool:
-	return _ins_btn != null and _ins_btn.button_pressed and _mode == MODE_BRUSH
+	return _mode == MODE_INSCRIPTIONS
+
+
+## Луч и опорный меш для надписей: ModelPick по мешам показанной модели (без движка кисти и без UV2). Пересоздаётся, когда меши
+## модели сменились. null, если у модели нет мешей с треугольниками
+func _ins_pick() -> ModelPick:
+	if screen == null:
+		return null
+	var meshes: Array = screen.body_meshes()
+	if _pick == null or meshes != _pick_meshes:
+		_pick = ModelPick.make(meshes)
+		_pick_meshes = meshes.duplicate()
+	return _pick if _pick.is_built else null
 
 
 ## Действие по клику: 0 поставить, 1 выбрать, 2 переставить выбранную
@@ -1042,7 +1077,7 @@ func _ins_update_info() -> void:
 
 ## Клик по модели в режиме надписи
 func _ins_click(pos: Vector2) -> void:
-	var eng: PaintEngine = screen.paint_engine
+	var eng: ModelPick = _ins_pick()
 	if eng == null or not eng.is_built:
 		return
 	match _ins_action():
@@ -1081,7 +1116,7 @@ func _ins_resolve_picture(id: String) -> String:
 
 ## Новая запись надписи в точке экрана по текущим полям. Возвращает, добавлена ли
 func _ins_place_at(pos: Vector2) -> bool:
-	var eng: PaintEngine = screen.paint_engine
+	var eng: ModelPick = _ins_pick()
 	if eng == null or not eng.is_built or _ins_data.is_empty():
 		return false
 	if _ins_records().size() >= InscriptionData.MAX_PER_VARIANT:
@@ -1137,7 +1172,7 @@ func _ins_load_fields(i: int) -> void:
 
 ## Перенос выбранной надписи в точку экрана (параметры и поворот прежние)
 func _ins_move_selected(pos: Vector2) -> void:
-	var eng: PaintEngine = screen.paint_engine
+	var eng: ModelPick = _ins_pick()
 	if _ins_sel < 0 or _ins_sel >= _ins_records().size() or eng == null or not eng.is_built:
 		return
 	var hit := eng.raycast(screen.world.camera, pos)
@@ -1219,7 +1254,7 @@ func _ins_clear_stress() -> void:
 
 ## Рамка выбранной надписи следует за её узлом (каждый кадр: узлы строятся заново при каждом применении исполнения)
 func _ins_update_frame() -> void:
-	var eng: PaintEngine = screen.paint_engine if screen != null else null
+	var eng: ModelPick = _ins_pick() if _ins_active() else null
 	var d: Decal = null
 	if _ins_active() and _ins_sel >= 0 and eng != null and eng.is_built and eng.target != null:
 		d = InscriptionApplier.decal_of(eng.target, _ins_sel)
@@ -1242,7 +1277,7 @@ func _ins_mem_mb(w: int, h: int) -> float:
 
 
 ## Прямоугольник на экране, который занимает опорный меш модели (для сетки замера); весь вид, если меш не виден
-func _ins_screen_rect(eng: PaintEngine) -> Rect2:
+func _ins_screen_rect(eng: ModelPick) -> Rect2:
 	var view: Vector2 = screen._view_area.size
 	var cam: Camera3D = screen.world.camera
 	var xf := eng.target.global_transform
@@ -1279,7 +1314,7 @@ func _ins_stat(list: Array, key: String) -> Vector3:
 ## Замер нагрузки: n временных копий текущей надписи по сетке на мешу (в исполнение не попадают). Чередование «с надписями»
 ## и «без» (скрытие копий) три раза подряд: частоты GPU дрейфуют на несколько десятых миллисекунды, и однократное «до и после» этого не отличает
 func _ins_stress() -> void:
-	var eng: PaintEngine = screen.paint_engine
+	var eng: ModelPick = _ins_pick()
 	if eng == null or not eng.is_built:
 		return
 	await _ins_rebuild()
@@ -1547,6 +1582,15 @@ func _set_mode(m: int) -> void:
 	_apply_mode_visibility()
 	if m == MODE_BRUSH:
 		_enter_brush()
+	elif m == MODE_INSCRIPTIONS:
+		_enter_inscriptions()
+
+
+## Вход в режим «Надписи»: списки шрифтов и картинок (файлы в папках могли появиться), картинка под курсор. Карта кисти не строится
+func _enter_inscriptions() -> void:
+	_fill_ins_fonts()
+	_ins_update_info()
+	_ins_rebuild()
 
 
 func _apply_mode_visibility() -> void:
@@ -1555,14 +1599,14 @@ func _apply_mode_visibility() -> void:
 	_zone_opt.visible = zones
 	_zone_row.visible = zones
 	_finish_row.visible = zones and _paint_level() >= 2
-	_brush_box.visible = not zones
+	_brush_box.visible = _mode == MODE_BRUSH
+	_ins_box.visible = _mode == MODE_INSCRIPTIONS
 
 
 ## Строит карту кисти (в потоке) и включает рисование. Если нельзя, возвращает «Заливку зон»
 func _enter_brush() -> void:
 	_fill_sample_options()                     # свои образцы и декали могли появиться в папке
 	_fill_decal_options()
-	_fill_ins_fonts()
 	_update_tool_levels(_paint_level())
 	var need_build: bool = screen.paint_engine == null or not screen.paint_engine.is_built
 	if need_build:
@@ -1629,6 +1673,8 @@ func exit() -> void:
 
 
 func view_input(event: InputEvent) -> bool:
+	if _ins_active():
+		return _ins_view_input(event)
 	if _mode != MODE_BRUSH or screen.paint_engine == null or not screen.paint_engine.is_built:
 		return false
 	if event is InputEventMouseButton:
@@ -1650,17 +1696,37 @@ func view_input(event: InputEvent) -> bool:
 	return false
 
 
-func handle_key(event: InputEventKey) -> bool:
-	if _ins_active() and event.keycode == KEY_DELETE and not event.ctrl_pressed:
-		_ins_remove_selected()
+## Ввод в режиме «Надписи»: ЛКМ работает с надписями (поставить, выбрать, переставить), ПКМ вращает вид, мазков нет
+func _ins_view_input(event: InputEvent) -> bool:
+	if not (event is InputEventMouseButton):
+		return false
+	var mb := event as InputEventMouseButton
+	if mb.button_index == MOUSE_BUTTON_LEFT:
+		if mb.pressed:
+			_ins_click(mb.position)
 		return true
+	if mb.button_index == MOUSE_BUTTON_RIGHT:
+		# вид вращается левой кнопкой: правую отдаём ему как левую
+		var e := mb.duplicate() as InputEventMouseButton
+		e.button_index = MOUSE_BUTTON_LEFT
+		screen.world.handle_gui_input(e)
+		return true
+	return false
+
+
+func handle_key(event: InputEventKey) -> bool:
+	if _ins_active():
+		if event.keycode == KEY_DELETE and not event.ctrl_pressed:
+			_ins_remove_selected()
+			return true
+		if event.ctrl_pressed and event.keycode == KEY_Z and not event.shift_pressed:
+			_ins_remove_last()
+			return true
+		return false
 	if _mode != MODE_BRUSH or not event.ctrl_pressed:
 		return false
 	if event.keycode == KEY_Z and not event.shift_pressed:
-		if _ins_active():
-			_ins_remove_last()
-		else:
-			_on_undo()
+		_on_undo()
 		return true
 	if event.keycode == KEY_Y or (event.keycode == KEY_Z and event.shift_pressed):
 		_on_redo()
@@ -1668,26 +1734,29 @@ func handle_key(event: InputEventKey) -> bool:
 	return false
 
 
-## Контур кисти под курсором: показывается в режиме «Кисть», когда мышь над видом (не над панелями и не при вращении
+## Контур кисти (и рамка надписи) под курсором: показывается в режимах «Кисть» и «Надписи», когда мышь над видом (не над панелями и не при вращении
 ## вида), и попадает в модель. Обновляется каждый кадр: вид может двигаться при неподвижной мыши (колесо, вращение)
 func _update_cursor() -> void:
 	var eng: PaintEngine = screen.paint_engine if screen != null else null
+	var ins := _ins_active()
+	var ray: Variant = _ins_pick() if ins else eng     # у обоих есть raycast(camera, mouse) и target
+	var ray_ok: bool = (ins and ray != null) or (_mode == MODE_BRUSH and eng != null and eng.is_built)
 	var hovered: Control = get_viewport().gui_get_hovered_control() if is_inside_tree() else null
 	var over_view: bool = hovered != null and hovered == screen._view_area
 	var over_panel: bool = hovered != null and not over_view and (hovered == self or is_ancestor_of(hovered))
-	var active: bool = _mode == MODE_BRUSH and eng != null and eng.is_built and is_visible_in_tree() \
+	var active: bool = ray_ok and is_visible_in_tree() \
 		and (over_view or over_panel) \
 		and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)
 	if not active:
 		if _cursor != null:
 			_cursor.hide_cursor()
 		return
-	if eng != _preview_engine:
-		_preview_engine = eng
+	if ray != _preview_engine:
+		_preview_engine = ray
 		_preview_ok = false
-	var xf := eng.target.global_transform
+	var xf: Transform3D = ray.target.global_transform
 	if over_view:
-		var hit := eng.raycast(screen.world.camera, screen._view_area.get_local_mouse_position())
+		var hit: Dictionary = ray.raycast(screen.world.camera, screen._view_area.get_local_mouse_position())
 		if hit.is_empty():
 			if _cursor != null:
 				_cursor.hide_cursor()
@@ -1699,7 +1768,7 @@ func _update_cursor() -> void:
 		# Мышь над панелью (ползунки размера, жёсткости): кольцо остаётся там, где мышь была над моделью,
 		# а если оно ушло за кадр или такой точки ещё нет, берётся точка в центре вида
 		if not _preview_ok or not _on_screen(xf * _preview_pos):
-			var center := eng.raycast(screen.world.camera, screen._view_area.size * 0.5)
+			var center: Dictionary = ray.raycast(screen.world.camera, screen._view_area.size * 0.5)
 			if center.is_empty():
 				if _cursor != null:
 					_cursor.hide_cursor()
@@ -1730,8 +1799,10 @@ func _update_cursor() -> void:
 		p["decal_color"] = Color(1.0, 0.35, 0.35) if stencil_preview else (_color_btn.color if bool(p["decal_tint"]) else Color.WHITE)
 		t_root = PaintBrushes.decal_right(_preview_normal, float(p["decal_angle"]))
 	var sc := xf.basis.get_scale()
-	var radius := eng.radius_for(float(p["size"])) * (sc.x + sc.y + sc.z) / 3.0
-	if _ins_active():
+	var radius := 0.0
+	if not ins:
+		radius = eng.radius_for(float(p["size"])) * (sc.x + sc.y + sc.z) / 3.0
+	if ins:
 		# надпись: рамка по размеру картинки текста и сама картинка полупрозрачно, как ляжет с текущим поворотом
 		var ws := _ins_size(_ins_data) * ((sc.x + sc.y + sc.z) / 3.0)      # курсор в мире: размер в единицах модели на масштаб модели
 		p = p.duplicate()
@@ -1772,9 +1843,6 @@ func _process(_delta: float) -> void:
 
 
 func _stroke_begin(pos: Vector2) -> void:
-	if _ins_active():
-		_ins_click(pos)         # режим надписи: клик работает с надписями, мазка нет
-		return
 	_stroke_active = true
 	_last_pos = pos
 	_carry_px = 0.0
