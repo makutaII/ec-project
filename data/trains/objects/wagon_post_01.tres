@@ -2,8 +2,7 @@
 
 [ext_resource type="Script" uid="uid://m4g5jbfwmaa0" path="res://core/component_setting.gd" id="1_k1g1l"]
 [ext_resource type="Script" uid="uid://7vuxuiiysiji" path="res://setting/bogie_config.gd" id="2_wovlr"]
-[ext_resource type="PackedScene" uid="uid://dpl2u278hhocd" path="res://data/trains/bogie_03.tscn" id="3_yomcw"]
-[ext_resource type="PackedScene" uid="uid://gwsdt87qd0o8" path="res://data/trains/wheel_pair_03.tscn" id="4_u86dr"]
+[ext_resource type="Script" uid="uid://cteud8ws67l53" path="res://setting/glow_rect.gd" id="5_idww4"]
 [ext_resource type="Script" uid="uid://cr05knmrehg62" path="res://setting/emitter_config.gd" id="5_rf5u0"]
 [ext_resource type="Script" uid="uid://daeylhso0elsx" path="res://setting/light_config.gd" id="6_3pu0v"]
 [ext_resource type="Script" uid="uid://gv2lrhu17dtf" path="res://setting/mechanism_config.gd" id="7_mrefc"]
@@ -26,37 +25,40 @@
 [ext_resource type="Texture2D" uid="uid://c7opn7g5dyq4d" path="res://ui/icons/transport/coal-wagon.svg" id="24_cusam"]
 [ext_resource type="Script" uid="uid://do5hjkm3r2pdg" path="res://core/entity_setting.gd" id="25_u2fai"]
 
-[sub_resource type="Resource" id="Resource_u60jt"]
-script = ExtResource("2_wovlr")
-b_offset_z = -5.4
-scene = ExtResource("3_yomcw")
-wheel_pair_scene = ExtResource("4_u86dr")
-wheel_pair_position = Vector3(0, 0.526, 0.8)
-axle_offsets = null
-metadata/_custom_type_script = "uid://7vuxuiiysiji"
+[sub_resource type="Resource" id="Resource_hmiqr"]
+script = ExtResource("6_3pu0v")
+id = &"cab_light_f"
+title = "свет внутри перед"
+kind = 1
+anchor_role = &"cab_light_f"
+rotation_deg = Vector3(-90, 0, 0)
+light_range = 5.0
+metadata/_custom_type_script = "uid://daeylhso0elsx"
 
-[sub_resource type="Resource" id="Resource_6ly6f"]
-script = ExtResource("2_wovlr")
-b_offset_z = 5.4
-scene = ExtResource("3_yomcw")
-wheel_pair_scene = ExtResource("4_u86dr")
-wheel_pair_position = Vector3(0, 0.526, 0.8)
-axle_offsets = null
-metadata/_custom_type_script = "uid://7vuxuiiysiji"
+[sub_resource type="Resource" id="Resource_idww4"]
+script = ExtResource("6_3pu0v")
+id = &"cab_light_r"
+title = "свет внутри зад"
+kind = 1
+anchor_role = &"cab_light_r"
+rotation_deg = Vector3(-90, 0, 0)
+light_range = 5.0
+metadata/_custom_type_script = "uid://daeylhso0elsx"
 
 [sub_resource type="Resource" id="Resource_c2b1p"]
 script = ExtResource("7_mrefc")
+id = &"door_l"
 title = "Дверь L"
+actuator = 6
 part_role = &"door_l"
-axis = Vector3(0, 0, 1)
 metadata/_custom_type_script = "uid://gv2lrhu17dtf"
 
 [sub_resource type="Resource" id="Resource_m4bxq"]
 script = ExtResource("7_mrefc")
-id = &"door_right"
+id = &"door_r"
 title = "Дверь R"
+actuator = 6
 part_role = &"door_r"
-axis = Vector3(0, 0, -1)
 metadata/_custom_type_script = "uid://gv2lrhu17dtf"
 
 [sub_resource type="Resource" id="Resource_yrtcf"]
@@ -69,10 +71,9 @@ min_curve_radius = 10.0
 suspension = SubResource("Resource_yrtcf")
 scene = ExtResource("8_i2upw")
 offset_mesh_y = 1.15
-bogie_configs = Array[ExtResource("2_wovlr")]([SubResource("Resource_u60jt"), SubResource("Resource_6ly6f")])
-use_model_rig = false
-coupler_offset = 8.0
+coupler_offset = 8.07
 mechanisms = Array[ExtResource("7_mrefc")]([SubResource("Resource_c2b1p"), SubResource("Resource_m4bxq")])
+lights = Array[ExtResource("6_3pu0v")]([SubResource("Resource_hmiqr"), SubResource("Resource_idww4")])
 metadata/_custom_type_script = "uid://bicjny5dv1h3s"
 
 [sub_resource type="Resource" id="Resource_lvfb0"]

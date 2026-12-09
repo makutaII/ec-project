@@ -2,14 +2,14 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b7gmsyiqftg88"
+uid="uid://b011fnu0n6of8"
 path.s3tc="res://.godot/imported/wagon_post_01_wagon_post_01_inscriptions.png-f0955e83cbe9b6320ebe7f6ee9c04c7e.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "126f73489fb40d19ca33d23d3f4958bc"
+"md5": "9e16a57fa07c1e627f7fc4fa2eac3a89"
 }
 
 [deps]
