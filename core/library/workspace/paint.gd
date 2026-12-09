@@ -41,6 +41,10 @@ var _mode_zones_btn: Button
 var _mode_brush_btn: Button
 var _mode_ins_btn: Button
 var _ins_box: VBoxContainer            # панель режима «Надписи»
+var _ins_plate_opt: OptionButton       # табличка (I8): пресет цветов
+var _ins_frame: SpinBox                # табличка: толщина рамки, мм
+var _ins_pad: SpinBox                  # табличка: поля, см
+var _ins_radius: SpinBox               # табличка: радиус углов, см
 var _row_host: VBoxContainer           # куда _option_row кладёт строки (панель кисти или панель надписей)
 var _pick: ModelPick                   # луч в точку модели и опорный меш для надписей (без движка кисти)
 var _pick_meshes: Array = []           # меши, по которым построен _pick
@@ -796,6 +800,14 @@ func _build_inscription_rows() -> void:
 	_fill_ins_fonts()
 	_ins_cap = _ins_spin_row("Высота букв", InscriptionData.CAP_MIN_CM, InscriptionData.CAP_MAX_CM, 1.0, InscriptionData.DEFAULT_CAP_CM, " см", "Высота заглавной буквы на модели")
 	_ins_mm = _ins_spin_row("Чёткость", InscriptionData.MM_MIN, InscriptionData.MM_MAX, 0.1, InscriptionData.DEFAULT_MM, " мм/px", "Сколько миллиметров на модели приходится на пиксель картинки надписи. Меньше: чётче и тяжелее по памяти (картинка не больше 2048 px в ширину). Кегль не ниже 16 px, поэтому у мелких надписей при чёткости 8–10 мм картинка и так крошечная")
+	_ins_plate_opt = _option_row("Табличка", InscriptionData.PLATE_PRESET_TITLES, "Текст на плашке с рамкой и скруглением: всё рисуется в одну картинку (один узел Decal, 0 треугольников). Готовые цвета: белая с чёрным текстом и чёрная с белым; цвет палитры тогда не используется. «Нет»: просто текст цветом палитры. Ставить на плоский участок борта")
+	_ins_plate_opt.item_selected.connect(func(_i: int) -> void:
+		_ins_apply_type_rows()
+		if not _ins_silent:
+			_ins_rebuild())
+	_ins_frame = _ins_spin_row("Рамка", 0.0, InscriptionData.FRAME_MM_MAX, 0.5, InscriptionData.DEFAULT_FRAME_MM, " мм", "Толщина рамки таблички; 0: без рамки")
+	_ins_pad = _ins_spin_row("Поля", 0.0, InscriptionData.PAD_CM_MAX, 0.5, InscriptionData.DEFAULT_PAD_CM, " см", "Расстояние от текста до рамки таблички")
+	_ins_radius = _ins_spin_row("Скругление", 0.0, InscriptionData.RADIUS_CM_MAX, 0.5, InscriptionData.DEFAULT_RADIUS_CM, " см", "Радиус углов таблички")
 	_ins_pic_opt = _option_row("Картинка", [""], "Встроенные формы, картинки из папки игры data/library/paint_decals и из папки пользователя user://library/paint_decals. Файл пользователя при постановке вкладывается в исполнение (до %d КБ и %d px, не больше %d картинок на исполнение): он доедет до игры и другого ПК" % [int(PictureStore.MAX_BYTES / 1024.0), PictureStore.MAX_PX, PictureStore.MAX_PICTURES])
 	_ins_pic_opt.item_selected.connect(func(_i: int) -> void:
 		if not _ins_silent:
@@ -807,7 +819,7 @@ func _build_inscription_rows() -> void:
 	_fill_ins_pictures()
 	_ins_angle = _ins_spin_row("Поворот", 0.0, 359.0, 1.0, 0.0, " °", "")
 	_ins_apply_type_rows()
-	for sb in [_ins_cap, _ins_mm]:
+	for sb in [_ins_cap, _ins_mm, _ins_frame, _ins_pad, _ins_radius]:
 		(sb as SpinBox).value_changed.connect(func(_v: float) -> void:
 			if not _ins_silent:
 				_ins_rebuild())
@@ -815,7 +827,7 @@ func _build_inscription_rows() -> void:
 	_ins_box.add_child(row)
 	var apply_btn := Button.new()
 	apply_btn.text = "Применить к выбранной"
-	apply_btn.tooltip_text = "Текст, шрифт, высота, чёткость, поворот из полей и цвет из палитры записываются в выбранную надпись"
+	apply_btn.tooltip_text = "Текст, шрифт, высота, чёткость, табличка, поворот из полей и цвет из палитры (без таблички) записываются в выбранную надпись"
 	apply_btn.pressed.connect(_ins_apply_selected)
 	row.add_child(apply_btn)
 	var del_btn := Button.new()
@@ -923,11 +935,14 @@ func _ins_type() -> int:
 
 ## Показывает поля выбранного типа: у текста текст, шрифт, высота букв, чёткость; у картинки картинка и ширина
 func _ins_apply_type_rows() -> void:
-	if _ins_type_opt == null or _ins_width == null or _ins_cap == null:
+	if _ins_type_opt == null or _ins_width == null or _ins_cap == null or _ins_plate_opt == null:
 		return
 	var image := _ins_type() == 1
-	for c in [_ins_text, _ins_font_opt.get_parent(), _ins_cap.get_parent(), _ins_mm.get_parent()]:
+	for c in [_ins_text, _ins_font_opt.get_parent(), _ins_cap.get_parent(), _ins_mm.get_parent(), _ins_plate_opt.get_parent()]:
 		(c as Control).visible = not image
+	var plated := not image and _ins_plate_opt.selected > 0
+	for c in [_ins_frame.get_parent(), _ins_pad.get_parent(), _ins_radius.get_parent()]:
+		(c as Control).visible = plated
 	for c in [_ins_pic_opt.get_parent(), _ins_width.get_parent()]:
 		(c as Control).visible = image
 
@@ -970,15 +985,23 @@ func _ins_commit() -> void:
 func _ins_params() -> Dictionary:
 	var font_id := _ins_font_ids[_ins_font_opt.selected] if _ins_font_opt.selected >= 0 and _ins_font_opt.selected < _ins_font_ids.size() else ""
 	var pic_id := _ins_pic_ids[_ins_pic_opt.selected] if _ins_pic_opt.selected >= 0 and _ins_pic_opt.selected < _ins_pic_ids.size() else ""
+	var preset := ""
+	if _ins_plate_opt != null and _ins_plate_opt.selected >= 0 and _ins_plate_opt.selected < InscriptionData.PLATE_PRESET_IDS.size():
+		preset = str(InscriptionData.PLATE_PRESET_IDS[_ins_plate_opt.selected])
+	var plate := {}
+	if _ins_type() == 0 and _ins_frame != null:
+		plate = InscriptionData.plate_from_preset(preset, _ins_frame.value, _ins_pad.value, _ins_radius.value)
+	# табличка: цвет текста даёт пресет (цвета внутри картинки), без таблички цвет палитры
+	var text_color: Color = InscriptionData.preset_text_color(preset) if not plate.is_empty() else _color_btn.color
 	return {"type": _ins_type(), "text": _ins_text.text.strip_edges(), "font": font_id, "cap_m": _ins_cap.value / 100.0, "mm": _ins_mm.value, "angle": _ins_angle.value,
-		"decal": pic_id, "width_cm": _ins_width.value}
+		"decal": pic_id, "width_cm": _ins_width.value, "plate": plate, "text_color": text_color}
 
 
 ## Ключ картинки: что меняет её пиксели (поворот в него не входит)
 func _ins_key(p: Dictionary) -> String:
 	if int(p["type"]) == 1:
 		return "%s|%.2f" % [InscriptionData.picture_key(str(p["decal"])), float(p["width_cm"])]
-	return InscriptionData.key_of(str(p["text"]), str(p["font"]), snappedf(float(p["cap_m"]), 0.0001), snappedf(float(p["mm"]), 0.01))
+	return InscriptionData.key_of(str(p["text"]), str(p["font"]), snappedf(float(p["cap_m"]), 0.0001), snappedf(float(p["mm"]), 0.01), p["plate"], p["text_color"])
 
 
 ## Картинка надписи для курсора под текущие поля (через общий кэш: та же текстура потом идёт в узел надписи). Параллельные вызовы сводятся к одному циклу
@@ -998,7 +1021,7 @@ func _ins_rebuild() -> void:
 		var key := _ins_key(p)
 		if not _ins_data.is_empty() and str(_ins_data["key"]) == key:
 			break
-		var d: Dictionary = await InscriptionApplier.image_for(self, str(p["text"]), str(p["font"]), snappedf(float(p["cap_m"]), 0.0001), snappedf(float(p["mm"]), 0.01))
+		var d: Dictionary = await InscriptionApplier.image_for(self, str(p["text"]), str(p["font"]), snappedf(float(p["cap_m"]), 0.0001), snappedf(float(p["mm"]), 0.01), p["plate"], p["text_color"])
 		if d.is_empty():
 			_ins_info.text = "Не удалось построить картинку надписи."
 			break
@@ -1133,8 +1156,8 @@ func _ins_place_at(pos: Vector2) -> bool:
 			return false
 		rec = InscriptionData.make_image(pid, float(p["width_cm"]), float(p["angle"]), _color_btn.color, str(eng.target.name), hit["position"], hit["normal"])
 	else:
-		rec = InscriptionData.make(str(p["text"]), str(p["font"]), float(p["cap_m"]) * 100.0, float(p["mm"]), float(p["angle"]), _color_btn.color,
-			str(eng.target.name), hit["position"], hit["normal"])
+		rec = InscriptionData.make(str(p["text"]), str(p["font"]), float(p["cap_m"]) * 100.0, float(p["mm"]), float(p["angle"]), p["text_color"],
+			str(eng.target.name), hit["position"], hit["normal"], p["plate"])
 	if rec.is_empty():
 		PictureStore.prune(screen.variant.pictures, screen.variant.decals)
 		return false
@@ -1164,6 +1187,11 @@ func _ins_load_fields(i: int) -> void:
 		_ins_font_opt.select(maxi(_ins_font_ids.find(str(rec["font"])), 0))
 		_ins_cap.value = float(rec["cap_cm"])
 		_ins_mm.value = float(rec["mm"])
+		var plate := InscriptionData.plate_of(rec)
+		_ins_plate_opt.select(maxi(InscriptionData.PLATE_PRESET_IDS.find(InscriptionData.preset_of(rec)), 0))
+		_ins_frame.value = float(plate.get("frame_mm", InscriptionData.DEFAULT_FRAME_MM))
+		_ins_pad.value = float(plate.get("pad_cm", InscriptionData.DEFAULT_PAD_CM))
+		_ins_radius.value = float(plate.get("radius_cm", InscriptionData.DEFAULT_RADIUS_CM))
 	_ins_angle.value = float(rec["angle"])
 	_ins_apply_type_rows()
 	_ins_silent = false
@@ -1212,8 +1240,8 @@ func _ins_apply_selected() -> void:
 		rec = InscriptionData.make_image(pid, float(p["width_cm"]), float(p["angle"]), _color_btn.color,
 			str(old["mesh"]), InscriptionData.pos_of(old), InscriptionData.normal_of(old))
 	else:
-		rec = InscriptionData.make(str(p["text"]), str(p["font"]), float(p["cap_m"]) * 100.0, float(p["mm"]), float(p["angle"]), _color_btn.color,
-			str(old["mesh"]), InscriptionData.pos_of(old), InscriptionData.normal_of(old))
+		rec = InscriptionData.make(str(p["text"]), str(p["font"]), float(p["cap_m"]) * 100.0, float(p["mm"]), float(p["angle"]), p["text_color"],
+			str(old["mesh"]), InscriptionData.pos_of(old), InscriptionData.normal_of(old), p["plate"])
 	if rec.is_empty():
 		return
 	_ins_records()[_ins_sel] = rec
@@ -1343,12 +1371,12 @@ func _ins_stress() -> void:
 				continue
 			var img := _ins_data
 			if _ins_stress_unique.button_pressed and int(p["type"]) == 0:
-				img = await InscriptionApplier.image_for(self, "%s %d" % [str(p["text"]), placed + 1], str(p["font"]), snappedf(float(p["cap_m"]), 0.0001), snappedf(float(p["mm"]), 0.01))
+				img = await InscriptionApplier.image_for(self, "%s %d" % [str(p["text"]), placed + 1], str(p["font"]), snappedf(float(p["cap_m"]), 0.0001), snappedf(float(p["mm"]), 0.01), p["plate"], p["text_color"])
 				if img.is_empty() or _ins_stress_root == null or not is_instance_valid(_ins_stress_root):
 					return
 				if placed > 0:
 					mem += _ins_mem_mb(int(img["w"]), int(img["h"]))
-			var dec := PaintInscriptions.build_decal(img["tex"], _ins_size(img), _color_btn.color)
+			var dec := PaintInscriptions.build_decal(img["tex"], _ins_size(img), Color.WHITE if not (p["plate"] as Dictionary).is_empty() else _color_btn.color)
 			_ins_stress_root.add_child(dec)
 			var nl: Vector3 = hit["normal"]
 			dec.transform = Transform3D(PaintInscriptions.decal_basis(nl, PaintBrushes.decal_right(nl, float(p["angle"]))), hit["position"])
@@ -1811,7 +1839,7 @@ func _update_cursor() -> void:
 		p["hardness"] = 0.0
 		p["scatter"] = 0.0
 		p["decal_tex"] = _ins_data["tex"]
-		p["decal_color"] = _color_btn.color
+		p["decal_color"] = Color.WHITE if not (_ins_params()["plate"] as Dictionary).is_empty() else _color_btn.color     # у таблички цвета в картинке
 		t_root = PaintBrushes.decal_right(_preview_normal, _ins_angle.value)
 		radius = ws.y * 0.5
 	_cursor.show_at(xf * _preview_pos, (xf.basis.inverse().transposed() * _preview_normal).normalized(),

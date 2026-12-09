@@ -21,6 +21,7 @@ const VRAM_BYTES_PER_PX := 21.0      ## видеопамять на пиксел
 const MAX_FONT_PX := 256
 const MIN_FONT_PX := 16
 const DEFAULT_MM_PER_PX := 1.5
+const PLATE_MARGIN_MAX := 600        ## наибольшее поле таблички от текста до края картинки, px (рамка и поля вместе)
 const DEPTH_MIN := 0.1               ## глубина проекции Decal вдоль нормали, м
 const DEPTH_MAX := 0.6
 const FADE_BEGIN := 80.0             ## с какого расстояния надпись начинает гаснуть, м
@@ -34,6 +35,9 @@ const BUILTIN_PATHS := {"play": "res://ui/font/Play-Regular.ttf", "play_bold": "
 ## Шейдеры картинки текста. Фон: белый с нулевой альфой (без каймы в мипах). Буквы: белые, альфа от глифа, blend_premul_alpha
 ## кладёт белый цвет как есть (а не умноженный на альфу)
 const SHADER_BG := "shader_type canvas_item;\nrender_mode blend_disabled;\nvoid fragment() {\n\tCOLOR = vec4(1.0, 1.0, 1.0, 0.0);\n}\n"
+## Плашка таблички (I8): скруглённый прямоугольник с рамкой по расстоянию до края (сглаживание по пикселю). Вне плашки альфа 0, но цвет
+## рамки (в мипах нет тёмной каймы). Цвета как есть (без source_color): 2D-вьюпорт хранит значения sRGB. blend_disabled пишет COLOR точно
+const SHADER_PLATE := "shader_type canvas_item;\nrender_mode blend_disabled;\nuniform vec4 bg_color;\nuniform vec4 frame_color;\nuniform vec2 size_px;\nuniform float radius_px;\nuniform float frame_px;\nvoid fragment() {\n\tvec2 p = FRAGCOORD.xy - size_px * 0.5;\n\tvec2 q = abs(p) - (size_px * 0.5 - vec2(radius_px));\n\tfloat d = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - radius_px;\n\tfloat a_out = clamp(0.5 - d, 0.0, 1.0);\n\tfloat a_in = clamp(0.5 - (d + frame_px), 0.0, 1.0);\n\tCOLOR = vec4(mix(frame_color.rgb, bg_color.rgb, a_in), a_out);\n}\n"
 const SHADER_TEXT := "shader_type canvas_item;\nrender_mode blend_premul_alpha;\nvoid fragment() {\n\tCOLOR = vec4(1.0, 1.0, 1.0, COLOR.a);\n}\n"
 
 static var _fonts := {}
@@ -98,9 +102,9 @@ static func font_for(id: String) -> Font:
 
 ## Кегль картинки в пикселях: по чёткости (мм на пиксель) при высоте заглавной буквы cap_m, но не шире MAX_TEX_W и в пределах
 ## MIN_FONT_PX..MAX_FONT_PX. text_w100: ширина самой длинной строки при кегле 100 px
-static func plan_font_px(cap_m: float, mm_per_px: float, text_w100: float) -> int:
+static func plan_font_px(cap_m: float, mm_per_px: float, text_w100: float, reserve_px := 16) -> int:
 	var want := int(ceil(cap_m * EM_PER_CAP / maxf(mm_per_px * 0.001, 0.00005)))
-	var fit := int(floor(100.0 * float(MAX_TEX_W - 16) / maxf(text_w100, 1.0)))
+	var fit := int(floor(100.0 * float(maxi(MAX_TEX_W - reserve_px, MIN_FONT_PX)) / maxf(text_w100, 1.0)))
 	return clampi(mini(want, fit), MIN_FONT_PX, MAX_FONT_PX)
 
 
@@ -196,6 +200,100 @@ static func render_text(host: Node, text: String, font_id := "", cap_m := 0.3, m
 	var out := Image.create_from_data(iw, ih, false, Image.FORMAT_RGBA8, data)
 	out.generate_mipmaps()
 	return {"tex": ImageTexture.create_from_image(out), "w": iw, "h": ih, "font_px": fpx, "cap_m": cap_m, "mm": mm_per_px, "font": font_id, "text": text}
+
+
+## Картинка таблички (I8): текст цветом text_color на плашке с рамкой и скруглением, всё в одной картинке (цвета внутри, modulate декали
+## белый). plate: InscriptionData.sanitize_plate. Размер плашки = текст плюс поля (pad_cm) плюс рамка (frame_mm); радиус угла radius_cm.
+## Миллиметры плашки переводятся в пиксели по фактическому масштабу картинки (метров на пиксель при выбранном кегле), поэтому на модели
+## поля, рамка и радиус получаются в заданных размерах. Словарь как у render_text плюс plate: true. host: узел в дереве; вызывать через await
+static func render_plate(host: Node, text: String, font_id: String, cap_m: float, mm_per_px: float, text_color: Color, plate: Dictionary) -> Dictionary:
+	if host == null or not host.is_inside_tree() or text.strip_edges().is_empty() or plate.is_empty():
+		return {}
+	var font := font_for(font_id)
+	var w100 := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 100).x
+	var frame_m := float(plate["frame_mm"]) / 1000.0
+	var pad_m := float(plate["pad_cm"]) / 100.0
+	var fpx := plan_font_px(cap_m, mm_per_px, w100)
+	for _i in 3:                          # поля съедают ширину картинки: кегль уточняется под них
+		var margin_est := mini(ceili((frame_m + pad_m) / meters_per_px(cap_m, fpx)) + 2, PLATE_MARGIN_MAX)
+		var again := plan_font_px(cap_m, mm_per_px, w100, 16 + 2 * margin_est)
+		if again == fpx:
+			break
+		fpx = again
+	var mpp := meters_per_px(cap_m, fpx)
+	var frame_px := roundi(frame_m / mpp)
+	if frame_m > 0.0:
+		frame_px = maxi(frame_px, 1)
+	var margin := mini(frame_px + roundi(pad_m / mpp) + 2, PLATE_MARGIN_MAX)
+	var sz := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fpx)
+	var iw := int(ceil(sz.x)) + 2 * margin
+	var ih := int(ceil(sz.y)) + 2 * margin
+	var radius_px := mini(roundi(float(plate["radius_cm"]) / 100.0 / mpp), mini(iw, ih) / 2)
+	var vp := SubViewport.new()
+	vp.size = Vector2i(iw, ih)
+	vp.transparent_bg = true
+	vp.disable_3d = true
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var rect := ColorRect.new()
+	rect.size = Vector2(iw, ih)
+	var rect_mat := ShaderMaterial.new()
+	rect_mat.shader = _shader(SHADER_PLATE)
+	rect_mat.set_shader_parameter("bg_color", Color.from_string(str(plate["bg"]), Color.WHITE))
+	rect_mat.set_shader_parameter("frame_color", Color.from_string(str(plate["frame"]), Color.BLACK))
+	rect_mat.set_shader_parameter("size_px", Vector2(iw, ih))
+	rect_mat.set_shader_parameter("radius_px", float(radius_px))
+	rect_mat.set_shader_parameter("frame_px", float(frame_px))
+	rect.material = rect_mat
+	vp.add_child(rect)
+	var label := Label.new()
+	label.text = text
+	label.position = Vector2(margin, margin)
+	label.custom_minimum_size = sz
+	label.size = sz
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_override("font", font)
+	label.add_theme_font_size_override("font_size", fpx)
+	label.add_theme_color_override("font_color", Color(text_color.r, text_color.g, text_color.b, 1.0))
+	label.add_theme_constant_override("line_spacing", 0)
+	vp.add_child(label)
+	host.add_child(vp)
+	await host.get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	if not is_instance_valid(vp):
+		return {}
+	var img := vp.get_texture().get_image()
+	vp.queue_free()
+	if img == null or img.is_empty():
+		return {}
+	img.convert(Image.FORMAT_RGBA8)
+	var data := img.get_data()
+	var solid := false
+	for i in range(3, data.size(), 4):
+		if data[i] > 200:
+			solid = true
+			break
+	if not solid:
+		return {}
+	var frame_c := Color.from_string(str(plate["frame"]), Color.BLACK)
+	var fr := roundi(frame_c.r * 255.0)
+	var fg := roundi(frame_c.g * 255.0)
+	var fb := roundi(frame_c.b * 255.0)
+	if radius_px > 0 and data[3] < 10 and (absi(data[0] - fr) > 8 or absi(data[1] - fg) > 8 or absi(data[2] - fb) > 8):
+		# запасной путь: рендер хранит цвет, умноженный на альфу (угол прозрачный, но не цвета рамки): возвращаем цвет рамки у прозрачных
+		# пикселей и делим на альфу у краевых, иначе в мипах по скруглению тёмная кайма
+		for i in range(0, data.size(), 4):
+			var a := data[i + 3]
+			if a == 0:
+				data[i] = fr
+				data[i + 1] = fg
+				data[i + 2] = fb
+			elif a < 255:
+				data[i] = mini(roundi(float(data[i]) * 255.0 / a), 255)
+				data[i + 1] = mini(roundi(float(data[i + 1]) * 255.0 / a), 255)
+				data[i + 2] = mini(roundi(float(data[i + 2]) * 255.0 / a), 255)
+	var out := Image.create_from_data(iw, ih, false, Image.FORMAT_RGBA8, data)
+	out.generate_mipmaps()
+	return {"tex": ImageTexture.create_from_image(out), "w": iw, "h": ih, "font_px": fpx, "cap_m": cap_m, "mm": mm_per_px, "font": font_id, "text": text, "plate": true}
 
 
 # ==========================================

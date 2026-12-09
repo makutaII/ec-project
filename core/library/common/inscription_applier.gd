@@ -105,8 +105,8 @@ static func pick(mesh: Node, world_pos: Vector3) -> int:
 
 ## Картинка надписи с кэшем: тот же словарь, что у PaintInscriptions.render_text, плюс "key". {} если не построилась. Вызывать через await.
 ## Параллельные вызовы с одним ключом строят картинку один раз
-static func image_for(host: Node, text: String, font: String, cap_m: float, mm: float) -> Dictionary:
-	var key := InscriptionData.key_of(text, font, cap_m, mm)
+static func image_for(host: Node, text: String, font: String, cap_m: float, mm: float, plate := {}, text_color := Color.WHITE) -> Dictionary:
+	var key := InscriptionData.key_of(text, font, cap_m, mm, plate, text_color)
 	if _cache.has(key):
 		return _cache[key]
 	while _inflight.has(key):
@@ -116,7 +116,11 @@ static func image_for(host: Node, text: String, font: String, cap_m: float, mm: 
 		if _cache.has(key):
 			return _cache[key]
 	_inflight[key] = true
-	var d := await PaintInscriptions.render_text(host, text, font, cap_m, mm)
+	var d: Dictionary
+	if plate.is_empty():
+		d = await PaintInscriptions.render_text(host, text, font, cap_m, mm)
+	else:
+		d = await PaintInscriptions.render_plate(host, text, font, cap_m, mm, text_color, plate)
 	_inflight.erase(key)
 	if d.is_empty():
 		return {}
@@ -264,7 +268,7 @@ static func _build(meshes: Array[MeshInstance3D], items: Array, token: int, pict
 				push_warning("InscriptionApplier: картинка %s недоступна (нет в папке игры res://data/library/paint_decals или внутри исполнения), запись пропущена" % str(rec["decal"]))
 			images[key] = pic
 			continue
-		var d := await image_for(host, str(rec["text"]), str(rec["font"]), InscriptionData.cap_m(rec), float(rec["mm"]))
+		var d := await image_for(host, str(rec["text"]), str(rec["font"]), InscriptionData.cap_m(rec), float(rec["mm"]), InscriptionData.plate_of(rec), InscriptionData.color_of(rec))
 		if _superseded(meshes, token):
 			return
 		images[key] = d
@@ -289,7 +293,8 @@ static func _build(meshes: Array[MeshInstance3D], items: Array, token: int, pict
 			size = Vector2(wm, wm * float(img["h"]) / maxf(float(img["w"]), 1.0))
 		else:
 			size = PaintInscriptions.world_size(int(img["w"]), int(img["h"]), int(img["font_px"]), InscriptionData.cap_m(rec), 1.0)
-		var dec := PaintInscriptions.build_decal(img["tex"], size, InscriptionData.color_of(rec))
+		# у таблички цвета внутри картинки: modulate белый (иначе цвет умножился бы второй раз)
+		var dec := PaintInscriptions.build_decal(img["tex"], size, Color.WHITE if InscriptionData.has_plate(rec) else InscriptionData.color_of(rec))
 		dec.set_meta(META, int(it["i"]))
 		mi.add_child(dec)
 		var n := InscriptionData.normal_of(rec)

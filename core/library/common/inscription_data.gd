@@ -8,6 +8,9 @@ class_name InscriptionData extends RefCounted
 ##   type "text", text (до 200 символов, до 6 строк, строки через \n), font ("" стандартный, "play", "play_bold" или "f:<имя файла>"),
 ##   cap_cm (высота заглавной буквы, см), mm (чёткость, мм на пиксель картинки), angle (градусы), color "#rrggbb",
 ##   mesh (имя меша, в локальных координатах которого заданы pos и n), pos [x, y, z] и n [x, y, z] (нормаль поверхности, единичная).
+## Табличка (ATTN_22 I8): у записи типа text может быть plate = {bg, frame, frame_mm, pad_cm, radius_cm}: текст на плашке с рамкой и
+##   скруглением, всё рисуется в одну картинку узла Decal (цвета внутри картинки, modulate белый, треугольников нет). color записи при
+##   табличке это цвет текста; bg цвет фона, frame цвет рамки, frame_mm толщина рамки (0 без рамки), pad_cm поля между текстом и рамкой.
 ## Запись-картинка (ATTN_22 I3, I4): type "image", decal (идентификатор: встроенная форма из PaintDecals, например "star"; файл
 ##   "f:<имя>" из папки игры res://data/library/paint_decals; или "h:<хэш>" картинка игрока, вложенная в исполнение (ModelVariant.pictures,
 ##   PictureStore: PNG не больше 64 КБ и 512 px, до 4 на исполнение). В записи только идентификатор),
@@ -34,12 +37,29 @@ const WIDTH_MAX_CM := 600.0
 const DEFAULT_WIDTH_CM := 50.0
 const MAX_PICTURE_ID := 80
 const COORD_LIMIT := 100000.0
+const FRAME_MM_MAX := 50.0
+const PAD_CM_MAX := 50.0
+const RADIUS_CM_MAX := 30.0
+const DEFAULT_FRAME_MM := 3.0
+const DEFAULT_PAD_CM := 1.5
+const DEFAULT_RADIUS_CM := 1.0
+## Готовые таблички: id, название, цвета (text это цвет текста). Запись хранит конкретные цвета, а не id: пресеты можно менять и
+## добавлять, старые записи не изменятся
+const PLATE_PRESET_IDS := ["", "light", "dark"]
+const PLATE_PRESET_TITLES := ["Нет", "Белая, чёрный текст", "Чёрная, белый текст"]
+const PLATE_PRESETS := {
+	"light": {"bg": "#ffffff", "frame": "#000000", "text": "#000000"},
+	"dark": {"bg": "#000000", "frame": "#ffffff", "text": "#ffffff"},
+}
 
 
 ## Новая запись текстовой надписи (уже проверенная); {} если не годится (пустой текст, плохие координаты)
-static func make(text: String, font: String, cap_cm: float, mm: float, angle: float, color: Color, mesh: String, pos: Vector3, normal: Vector3) -> Dictionary:
-	return sanitize_one({"type": TYPE_TEXT, "text": text, "font": font, "cap_cm": cap_cm, "mm": mm, "angle": angle, "color": "#" + color.to_html(false),
-		"mesh": mesh, "pos": [pos.x, pos.y, pos.z], "n": [normal.x, normal.y, normal.z]})
+static func make(text: String, font: String, cap_cm: float, mm: float, angle: float, color: Color, mesh: String, pos: Vector3, normal: Vector3, plate := {}) -> Dictionary:
+	var raw := {"type": TYPE_TEXT, "text": text, "font": font, "cap_cm": cap_cm, "mm": mm, "angle": angle, "color": "#" + color.to_html(false),
+		"mesh": mesh, "pos": [pos.x, pos.y, pos.z], "n": [normal.x, normal.y, normal.z]}
+	if not plate.is_empty():
+		raw["plate"] = plate
+	return sanitize_one(raw)
 
 
 ## Новая запись картинки (уже проверенная); {} если не годится (плохой идентификатор, плохие координаты)
@@ -88,7 +108,62 @@ static func sanitize_one(raw: Variant) -> Dictionary:
 	common["font"] = font_id(str(d.get("font", "")))
 	common["cap_cm"] = snappedf(clampf(_num(d.get("cap_cm"), DEFAULT_CAP_CM), CAP_MIN_CM, CAP_MAX_CM), 0.01)
 	common["mm"] = snappedf(clampf(_num(d.get("mm"), DEFAULT_MM), MM_MIN, MM_MAX), 0.01)
+	var plate := sanitize_plate(d.get("plate"))
+	if not plate.is_empty():
+		common["plate"] = plate
 	return common
+
+
+## Проверенная табличка или {} (нет таблички, не словарь). Любой словарь это табличка: цвета по умолчанию белый фон и чёрная рамка,
+## числа зажимаются в границы
+static func sanitize_plate(raw: Variant) -> Dictionary:
+	if not (raw is Dictionary):
+		return {}
+	var d: Dictionary = raw
+	return {
+		"bg": "#" + Color.from_string(str(d.get("bg", "#ffffff")), Color.WHITE).to_html(false),
+		"frame": "#" + Color.from_string(str(d.get("frame", "#000000")), Color.BLACK).to_html(false),
+		"frame_mm": snappedf(clampf(_num(d.get("frame_mm"), DEFAULT_FRAME_MM), 0.0, FRAME_MM_MAX), 0.01),
+		"pad_cm": snappedf(clampf(_num(d.get("pad_cm"), DEFAULT_PAD_CM), 0.0, PAD_CM_MAX), 0.01),
+		"radius_cm": snappedf(clampf(_num(d.get("radius_cm"), DEFAULT_RADIUS_CM), 0.0, RADIUS_CM_MAX), 0.01),
+	}
+
+
+## Табличка по готовому пресету ("light", "dark") и числам; {} если id не пресет (нет таблички)
+static func plate_from_preset(id: String, frame_mm: float, pad_cm: float, radius_cm: float) -> Dictionary:
+	if not PLATE_PRESETS.has(id):
+		return {}
+	var pr: Dictionary = PLATE_PRESETS[id]
+	return sanitize_plate({"bg": pr["bg"], "frame": pr["frame"], "frame_mm": frame_mm, "pad_cm": pad_cm, "radius_cm": radius_cm})
+
+
+## Цвет текста готового пресета (для записи это поле color); белый, если id не пресет
+static func preset_text_color(id: String) -> Color:
+	if not PLATE_PRESETS.has(id):
+		return Color.WHITE
+	return Color.from_string(str((PLATE_PRESETS[id] as Dictionary)["text"]), Color.WHITE)
+
+
+## id пресета, которому соответствуют цвета таблички записи ("" если нет таблички или цвета свои)
+static func preset_of(rec: Dictionary) -> String:
+	var pl := plate_of(rec)
+	if pl.is_empty():
+		return ""
+	for id in PLATE_PRESETS:
+		var pr: Dictionary = PLATE_PRESETS[id]
+		if str(pl["bg"]) == str(pr["bg"]) and str(pl["frame"]) == str(pr["frame"]):
+			return str(id)
+	return ""
+
+
+## Табличка записи ({} если нет): уже проверенный словарь
+static func plate_of(rec: Dictionary) -> Dictionary:
+	var pl: Variant = rec.get("plate")
+	return pl if pl is Dictionary and not (pl as Dictionary).is_empty() else {}
+
+
+static func has_plate(rec: Dictionary) -> bool:
+	return not is_image(rec) and not plate_of(rec).is_empty()
 
 
 ## Годные записи с их номерами в исходном массиве: [{i: int, rec: Dictionary}], не больше MAX_PER_VARIANT.
@@ -145,14 +220,18 @@ static func picture_id(id: String) -> String:
 
 
 ## Ключ картинки надписи: что меняет её пиксели (место, поворот и цвет в него не входят). Одинаковые надписи делят одну текстуру
-static func key_of(text: String, font: String, cap_m: float, mm: float) -> String:
-	return "%s|%s|%.4f|%.2f" % [text, font, cap_m, mm]
+## У таблички картинка цветная (цвета внутри), поэтому в ключ входят цвет текста и все параметры таблички
+static func key_of(text: String, font: String, cap_m: float, mm: float, plate := {}, text_color := Color.WHITE) -> String:
+	var k := "%s|%s|%.4f|%.2f" % [text, font, cap_m, mm]
+	if not plate.is_empty():
+		k += "|plate|%s|%s|%s|%.2f|%.2f|%.2f" % [str(plate["bg"]), str(plate["frame"]), text_color.to_html(false), float(plate["frame_mm"]), float(plate["pad_cm"]), float(plate["radius_cm"])]
+	return k
 
 
 static func key(rec: Dictionary) -> String:
 	if is_image(rec):
 		return picture_key(str(rec["decal"]))
-	return key_of(str(rec["text"]), str(rec["font"]), cap_m(rec), float(rec["mm"]))
+	return key_of(str(rec["text"]), str(rec["font"]), cap_m(rec), float(rec["mm"]), plate_of(rec), color_of(rec))
 
 
 ## Ключ картинки-декали: зависит только от самой картинки (размер и тинт на ней не меняют)
