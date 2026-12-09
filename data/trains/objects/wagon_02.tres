@@ -5,6 +5,7 @@
 [ext_resource type="PackedScene" uid="uid://dpl2u278hhocd" path="res://data/trains/bogie_03.tscn" id="3_hp0cg"]
 [ext_resource type="PackedScene" uid="uid://gwsdt87qd0o8" path="res://data/trains/wheel_pair_03.tscn" id="4_ek6gf"]
 [ext_resource type="Script" uid="uid://daeylhso0elsx" path="res://setting/light_config.gd" id="5_40tj6"]
+[ext_resource type="Script" uid="uid://cr05knmrehg62" path="res://setting/emitter_config.gd" id="5_dmkgj"]
 [ext_resource type="Script" uid="uid://gv2lrhu17dtf" path="res://setting/mechanism_config.gd" id="5_ek6gf"]
 [ext_resource type="PackedScene" uid="uid://drd21qffg53gs" path="res://data/trains/wagon_02.tscn" id="5_h3v5j"]
 [ext_resource type="Script" uid="uid://bicjny5dv1h3s" path="res://setting/wagon_config.gd" id="6_dmkgj"]
@@ -13,6 +14,7 @@
 [ext_resource type="Script" uid="uid://b830vi2lx3hl5" path="res://core/components/comp_settings/trainvisual_setting.gd" id="8_a1n1p"]
 [ext_resource type="Script" uid="uid://bkdny7eq5jthn" path="res://core/components/comp_settings/traindraggable_setting.gd" id="10_uycbt"]
 [ext_resource type="Script" uid="uid://cuumo0qj7r7gb" path="res://core/components/comp_settings/hoverable_setting.gd" id="11_hjlnm"]
+[ext_resource type="Script" uid="uid://dssggpx8q8unl" path="res://setting/unit_tuning.gd" id="11_yn17b"]
 [ext_resource type="Script" uid="uid://deljgsmo4bpow" path="res://core/components/comp_settings/selectable_setting.gd" id="12_vlxgf"]
 [ext_resource type="Script" uid="uid://chprgtlxn3aub" path="res://core/components/comp_settings/blockable_setting.gd" id="13_te08j"]
 [ext_resource type="Script" uid="uid://bhvk4o3qrvslv" path="res://core/components/comp_settings/chassis_setting.gd" id="14_iktg5"]
@@ -21,7 +23,7 @@
 [ext_resource type="Script" uid="uid://mqrnwkjfweqr" path="res://core/components/comp_settings/coupler_setting.gd" id="17_h3v5j"]
 [ext_resource type="Texture2D" uid="uid://c7opn7g5dyq4d" path="res://ui/icons/transport/coal-wagon.svg" id="18_b5x2k"]
 [ext_resource type="Script" uid="uid://do5hjkm3r2pdg" path="res://core/entity_setting.gd" id="19_v5rfl"]
-[ext_resource type="Script" path="res://core/components/comp_settings/sound_setting.gd" id="99_sndst"]
+[ext_resource type="Script" uid="uid://0kotdjt5iv43" path="res://core/components/comp_settings/sound_setting.gd" id="99_sndst"]
 
 [sub_resource type="Resource" id="Resource_u60jt"]
 script = ExtResource("2_hp0cg")
@@ -29,6 +31,7 @@ b_offset_z = -4.0
 scene = ExtResource("3_hp0cg")
 wheel_pair_scene = ExtResource("4_ek6gf")
 wheel_pair_position = Vector3(0, 0.535, 0.8)
+axle_offsets = null
 metadata/_custom_type_script = "uid://7vuxuiiysiji"
 
 [sub_resource type="Resource" id="Resource_6ly6f"]
@@ -37,6 +40,7 @@ b_offset_z = 4.0
 scene = ExtResource("3_hp0cg")
 wheel_pair_scene = ExtResource("4_ek6gf")
 wheel_pair_position = Vector3(0, 0.535, 0.8)
+axle_offsets = null
 metadata/_custom_type_script = "uid://7vuxuiiysiji"
 
 [sub_resource type="Resource" id="Resource_yrtcf"]

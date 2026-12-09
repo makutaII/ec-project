@@ -70,8 +70,8 @@ suspension = SubResource("Resource_yrtcf")
 scene = ExtResource("8_i2upw")
 offset_mesh_y = 1.15
 bogie_configs = Array[ExtResource("2_wovlr")]([SubResource("Resource_u60jt"), SubResource("Resource_6ly6f")])
+use_model_rig = false
 coupler_offset = 8.0
-coupler_rear = &"fixed"
 mechanisms = Array[ExtResource("7_mrefc")]([SubResource("Resource_c2b1p"), SubResource("Resource_m4bxq")])
 metadata/_custom_type_script = "uid://bicjny5dv1h3s"
 
