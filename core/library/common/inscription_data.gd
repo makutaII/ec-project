@@ -45,8 +45,10 @@ const DEFAULT_PAD_CM := 1.5
 const DEFAULT_RADIUS_CM := 1.0
 ## Готовые таблички: id, название, цвета (text это цвет текста). Запись хранит конкретные цвета, а не id: пресеты можно менять и
 ## добавлять, старые записи не изменятся
-const PLATE_PRESET_IDS := ["", "light", "dark"]
-const PLATE_PRESET_TITLES := ["Нет", "Белая, чёрный текст", "Чёрная, белый текст"]
+## "custom" это не готовый набор, а «свои цвета»: фон, рамка и текст берутся из полей выбора цвета
+const PLATE_PRESET_IDS := ["", "light", "dark", "custom"]
+const PLATE_PRESET_TITLES := ["Нет", "Белая, чёрный текст", "Чёрная, белый текст", "Свои цвета"]
+const LEGIBLE_MIN := 0.3         ## меньшая разница яркости текста и фона: предупреждение «почти не читается"
 const PLATE_PRESETS := {
 	"light": {"bg": "#ffffff", "frame": "#000000", "text": "#000000"},
 	"dark": {"bg": "#000000", "frame": "#ffffff", "text": "#ffffff"},
@@ -154,6 +156,26 @@ static func preset_of(rec: Dictionary) -> String:
 		if str(pl["bg"]) == str(pr["bg"]) and str(pl["frame"]) == str(pr["frame"]):
 			return str(id)
 	return ""
+
+
+## id готового набора по цветам фона, рамки и текста; "custom", если ни один не подходит
+static func preset_for_colors(bg: Color, frame: Color, text: Color) -> String:
+	for id in PLATE_PRESETS:
+		var pr: Dictionary = PLATE_PRESETS[id]
+		if bg.to_html(false) == str(pr["bg"]).trim_prefix("#") and frame.to_html(false) == str(pr["frame"]).trim_prefix("#") \
+				and text.to_html(false) == str(pr["text"]).trim_prefix("#"):
+			return str(id)
+	return "custom"
+
+
+## Яркость цвета 0..1 (по значениям sRGB, грубо: для предупреждения о нечитаемом тексте)
+static func luminance(c: Color) -> float:
+	return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+
+
+## Читается ли текст на фоне: разница яркости не меньше LEGIBLE_MIN
+static func legible(bg: Color, text: Color) -> bool:
+	return absf(luminance(bg) - luminance(text)) >= LEGIBLE_MIN
 
 
 ## Табличка записи ({} если нет): уже проверенный словарь

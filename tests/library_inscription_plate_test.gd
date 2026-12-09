@@ -37,6 +37,20 @@ func _test_data() -> void:
 		and InscriptionData.plate_from_preset("", 3.0, 1.5, 1.0).is_empty() and InscriptionData.plate_from_preset("нет", 3.0, 1.5, 1.0).is_empty())
 	_check("список пресетов для интерфейса: id и названия совпадают по числу, первый это «Нет»",
 		InscriptionData.PLATE_PRESET_IDS.size() == InscriptionData.PLATE_PRESET_TITLES.size() and InscriptionData.PLATE_PRESET_IDS[0] == "")
+	_check("«Свои цвета»: последний пункт списка с id custom; это не готовый набор (plate_from_preset даёт {})",
+		InscriptionData.PLATE_PRESET_IDS[InscriptionData.PLATE_PRESET_IDS.size() - 1] == "custom" and InscriptionData.plate_from_preset("custom", 3.0, 1.5, 1.0).is_empty())
+	_check("preset_for_colors: цвета набора дают его id (белая, чёрная), любые другие custom",
+		InscriptionData.preset_for_colors(Color.WHITE, Color.BLACK, Color.BLACK) == "light" and InscriptionData.preset_for_colors(Color.BLACK, Color.WHITE, Color.WHITE) == "dark"
+		and InscriptionData.preset_for_colors(Color.WHITE, Color.BLACK, Color.RED) == "custom" and InscriptionData.preset_for_colors(Color.BLUE, Color.WHITE, Color.WHITE) == "custom")
+	_check("читаемость: чёрное на белом и белое на синем читается, светло-серое на белом и красное на красном нет",
+		InscriptionData.legible(Color.WHITE, Color.BLACK) and InscriptionData.legible(Color(0.1, 0.2, 0.7), Color.WHITE)
+		and not InscriptionData.legible(Color.WHITE, Color(0.85, 0.85, 0.85)) and not InscriptionData.legible(Color.RED, Color.RED))
+	var custom := InscriptionData.sanitize_plate({"bg": "#2255aa", "frame": "#ffd400", "frame_mm": 4.0, "pad_cm": 2.0, "radius_cm": 1.5})
+	var crec := _mk(custom, Color.WHITE)
+	_check("свои цвета: запись хранит выбранные фон и рамку, цвет текста в color; набор не определяется (preset_of пусто), ключ картинки зависит от каждого цвета",
+		crec["plate"]["bg"] == "#2255aa" and crec["plate"]["frame"] == "#ffd400" and crec["color"] == "#ffffff" and InscriptionData.preset_of(crec) == ""
+		and InscriptionData.key(crec) != InscriptionData.key(_mk(InscriptionData.sanitize_plate({"bg": "#2255ab", "frame": "#ffd400", "frame_mm": 4.0, "pad_cm": 2.0, "radius_cm": 1.5}), Color.WHITE))
+		and InscriptionData.sanitize_one(JSON.parse_string(JSON.stringify(crec))) == crec)
 	var rec := _mk(light, InscriptionData.preset_text_color("light"))
 	_check("make с табличкой: запись хранит plate и цвет текста; без таблички ключа plate нет",
 		InscriptionData.has_plate(rec) and rec["plate"] == light and rec["color"] == "#000000" and not _mk().has("plate") and not InscriptionData.has_plate(_mk()))
@@ -103,6 +117,12 @@ func _test_render() -> void:
 		dtop.a > 0.95 and dtop.r > 0.95 and dfield.a > 0.95 and dfield.r < 0.1 and _count_near(dk, margin, Color.WHITE) >= 100)
 	var dcorner := _pixel(dk, 0, 0)
 	_check("чёрная табличка: прозрачный угол хранит белый цвет рамки (без тёмной каймы в мипах): альфа 0, цвет белый", dcorner.a < 0.05 and dcorner.r > 0.9 and dcorner.g > 0.9 and dcorner.b > 0.9)
+	var blue: Dictionary = await PaintInscriptions.render_plate(self, "ЕСТ 12345", "", 0.1, 1.5, Color.WHITE, InscriptionData.sanitize_plate({"bg": "#2255aa", "frame": "#ffd400"}))
+	var bfield := _pixel(blue, int(blue["w"]) / 2, frame_px + 2)
+	var btop := _pixel(blue, int(blue["w"]) / 2, 0)
+	_check("свои цвета: синяя плашка с жёлтой рамкой (верх жёлтый, поле синее), белые буквы внутри",
+		not blue.is_empty() and btop.a > 0.95 and absf(btop.r - 1.0) < 0.05 and absf(btop.g - 0.83) < 0.06 and btop.b < 0.1
+		and absf(bfield.r - 0.133) < 0.05 and absf(bfield.g - 0.333) < 0.05 and absf(bfield.b - 0.667) < 0.05 and _count_near(blue, margin, Color.WHITE) >= 100)
 	var flat: Dictionary = await PaintInscriptions.render_plate(self, "ЕСТ 12345", "", 0.1, 1.5, Color.BLACK, InscriptionData.plate_from_preset("light", 0.0, 0.0, 0.0))
 	var fc := _pixel(flat, 0, 0)
 	_check("без рамки, полей и скругления: угол непрозрачный белый (плашка во весь кадр), картинка меньше, чем с рамкой и полями",

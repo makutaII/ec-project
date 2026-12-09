@@ -44,6 +44,9 @@ var _ins_box: VBoxContainer            # панель режима «Надпи�
 var _ins_plate_opt: OptionButton       # табличка (I8): пресет цветов
 var _ins_frame: SpinBox                # табличка: толщина рамки, мм
 var _ins_pad: SpinBox                  # табличка: поля, см
+var _ins_bg_btn: ColorPickerButton     # табличка: цвет фона
+var _ins_frame_btn: ColorPickerButton  # табличка: цвет рамки
+var _ins_text_btn: ColorPickerButton   # табличка: цвет текста
 var _ins_radius: SpinBox               # табличка: радиус углов, см
 var _row_host: VBoxContainer           # куда _option_row кладёт строки (панель кисти или панель надписей)
 var _pick: ModelPick                   # луч в точку модели и опорный меш для надписей (без движка кисти)
@@ -800,11 +803,21 @@ func _build_inscription_rows() -> void:
 	_fill_ins_fonts()
 	_ins_cap = _ins_spin_row("Высота букв", InscriptionData.CAP_MIN_CM, InscriptionData.CAP_MAX_CM, 1.0, InscriptionData.DEFAULT_CAP_CM, " см", "Высота заглавной буквы на модели")
 	_ins_mm = _ins_spin_row("Чёткость", InscriptionData.MM_MIN, InscriptionData.MM_MAX, 0.1, InscriptionData.DEFAULT_MM, " мм/px", "Сколько миллиметров на модели приходится на пиксель картинки надписи. Меньше: чётче и тяжелее по памяти (картинка не больше 2048 px в ширину). Кегль не ниже 16 px, поэтому у мелких надписей при чёткости 8–10 мм картинка и так крошечная")
-	_ins_plate_opt = _option_row("Табличка", InscriptionData.PLATE_PRESET_TITLES, "Текст на плашке с рамкой и скруглением: всё рисуется в одну картинку (один узел Decal, 0 треугольников). Готовые цвета: белая с чёрным текстом и чёрная с белым; цвет палитры тогда не используется. «Нет»: просто текст цветом палитры. Ставить на плоский участок борта")
-	_ins_plate_opt.item_selected.connect(func(_i: int) -> void:
+	_ins_plate_opt = _option_row("Табличка", InscriptionData.PLATE_PRESET_TITLES, "Текст на плашке с рамкой и скруглением: всё рисуется в одну картинку (один узел Decal, 0 треугольников). Готовые наборы: белая с чёрным текстом и чёрная с белым; «Свои цвета»: фон, рамка и текст выбираются ниже (любой выбор цвета сам переключает на «Свои цвета»). Цвет палитры при табличке не используется. «Нет»: просто текст цветом палитры. Ставить на плоский участок борта")
+	_ins_plate_opt.item_selected.connect(func(i: int) -> void:
+		_ins_plate_preset_colors(i)
 		_ins_apply_type_rows()
 		if not _ins_silent:
 			_ins_rebuild())
+	_ins_bg_btn = _ins_color_row("Цвет фона", Color.WHITE, "Цвет плашки таблички")
+	_ins_frame_btn = _ins_color_row("Цвет рамки", Color.BLACK, "Цвет рамки таблички (если рамка 0 мм, не виден)")
+	_ins_text_btn = _ins_color_row("Цвет текста", Color.BLACK, "Цвет текста на табличке (не цвет палитры)")
+	for cb in [_ins_bg_btn, _ins_frame_btn, _ins_text_btn]:
+		(cb as ColorPickerButton).color_changed.connect(func(_c: Color) -> void:
+			_ins_plate_sync_option())
+		(cb as ColorPickerButton).popup_closed.connect(func() -> void:
+			if not _ins_silent:
+				_ins_rebuild())
 	_ins_frame = _ins_spin_row("Рамка", 0.0, InscriptionData.FRAME_MM_MAX, 0.5, InscriptionData.DEFAULT_FRAME_MM, " мм", "Толщина рамки таблички; 0: без рамки")
 	_ins_pad = _ins_spin_row("Поля", 0.0, InscriptionData.PAD_CM_MAX, 0.5, InscriptionData.DEFAULT_PAD_CM, " см", "Расстояние от текста до рамки таблички")
 	_ins_radius = _ins_spin_row("Скругление", 0.0, InscriptionData.RADIUS_CM_MAX, 0.5, InscriptionData.DEFAULT_RADIUS_CM, " см", "Радиус углов таблички")
@@ -827,7 +840,7 @@ func _build_inscription_rows() -> void:
 	_ins_box.add_child(row)
 	var apply_btn := Button.new()
 	apply_btn.text = "Применить к выбранной"
-	apply_btn.tooltip_text = "Текст, шрифт, высота, чёткость, табличка, поворот из полей и цвет из палитры (без таблички) записываются в выбранную надпись"
+	apply_btn.tooltip_text = "Текст, шрифт, высота, чёткость, табличка (цвета, рамка, поля, скругление), поворот из полей и цвет из палитры (без таблички) записываются в выбранную надпись"
 	apply_btn.pressed.connect(_ins_apply_selected)
 	row.add_child(apply_btn)
 	var del_btn := Button.new()
@@ -867,6 +880,48 @@ func _build_inscription_rows() -> void:
 	_ins_info.add_theme_color_override("font_color", Color(0.7, 0.8, 0.9))
 	_ins_box.add_child(_ins_info)
 	_row_host = _brush_box        # дальше строки кисти
+
+
+## Строка выбора цвета (без прозрачности: плашка непрозрачная)
+func _ins_color_row(caption: String, value: Color, tip: String) -> ColorPickerButton:
+	var row := HBoxContainer.new()
+	var l := Label.new()
+	l.text = caption
+	l.custom_minimum_size = Vector2(100, 0)
+	row.add_child(l)
+	var cb := ColorPickerButton.new()
+	cb.color = value
+	cb.edit_alpha = false
+	cb.custom_minimum_size = Vector2(0, 26)
+	cb.tooltip_text = tip
+	cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(cb)
+	_ins_box.add_child(row)
+	return cb
+
+
+## Готовый набор подставляет три цвета в поля (тихо, без перерисовки: её делает вызывающий); «Свои цвета» и «Нет» поля не трогают
+func _ins_plate_preset_colors(index: int) -> void:
+	if index < 0 or index >= InscriptionData.PLATE_PRESET_IDS.size():
+		return
+	var id := str(InscriptionData.PLATE_PRESET_IDS[index])
+	if not InscriptionData.PLATE_PRESETS.has(id):
+		return
+	var pr: Dictionary = InscriptionData.PLATE_PRESETS[id]
+	var was_silent := _ins_silent
+	_ins_silent = true            # программная смена цвета не должна переключать список на «Свои цвета»
+	_ins_bg_btn.color = Color.from_string(str(pr["bg"]), Color.WHITE)
+	_ins_frame_btn.color = Color.from_string(str(pr["frame"]), Color.BLACK)
+	_ins_text_btn.color = Color.from_string(str(pr["text"]), Color.BLACK)
+	_ins_silent = was_silent
+
+
+## Цвета в полях изменены вручную: список показывает готовый набор, если цвета ему равны, иначе «Свои цвета»
+func _ins_plate_sync_option() -> void:
+	if _ins_plate_opt == null or _ins_plate_opt.selected <= 0 or _ins_silent:
+		return
+	var id := InscriptionData.preset_for_colors(_ins_bg_btn.color, _ins_frame_btn.color, _ins_text_btn.color)
+	_ins_plate_opt.select(maxi(InscriptionData.PLATE_PRESET_IDS.find(id), 1))
 
 
 func _ins_spin_row(caption: String, lo: float, hi: float, step: float, value: float, suffix: String, tip: String) -> SpinBox:
@@ -935,13 +990,13 @@ func _ins_type() -> int:
 
 ## Показывает поля выбранного типа: у текста текст, шрифт, высота букв, чёткость; у картинки картинка и ширина
 func _ins_apply_type_rows() -> void:
-	if _ins_type_opt == null or _ins_width == null or _ins_cap == null or _ins_plate_opt == null:
+	if _ins_type_opt == null or _ins_width == null or _ins_cap == null or _ins_plate_opt == null or _ins_text_btn == null:
 		return
 	var image := _ins_type() == 1
 	for c in [_ins_text, _ins_font_opt.get_parent(), _ins_cap.get_parent(), _ins_mm.get_parent(), _ins_plate_opt.get_parent()]:
 		(c as Control).visible = not image
 	var plated := not image and _ins_plate_opt.selected > 0
-	for c in [_ins_frame.get_parent(), _ins_pad.get_parent(), _ins_radius.get_parent()]:
+	for c in [_ins_frame.get_parent(), _ins_pad.get_parent(), _ins_radius.get_parent(), _ins_bg_btn.get_parent(), _ins_frame_btn.get_parent(), _ins_text_btn.get_parent()]:
 		(c as Control).visible = plated
 	for c in [_ins_pic_opt.get_parent(), _ins_width.get_parent()]:
 		(c as Control).visible = image
@@ -985,14 +1040,12 @@ func _ins_commit() -> void:
 func _ins_params() -> Dictionary:
 	var font_id := _ins_font_ids[_ins_font_opt.selected] if _ins_font_opt.selected >= 0 and _ins_font_opt.selected < _ins_font_ids.size() else ""
 	var pic_id := _ins_pic_ids[_ins_pic_opt.selected] if _ins_pic_opt.selected >= 0 and _ins_pic_opt.selected < _ins_pic_ids.size() else ""
-	var preset := ""
-	if _ins_plate_opt != null and _ins_plate_opt.selected >= 0 and _ins_plate_opt.selected < InscriptionData.PLATE_PRESET_IDS.size():
-		preset = str(InscriptionData.PLATE_PRESET_IDS[_ins_plate_opt.selected])
 	var plate := {}
-	if _ins_type() == 0 and _ins_frame != null:
-		plate = InscriptionData.plate_from_preset(preset, _ins_frame.value, _ins_pad.value, _ins_radius.value)
-	# табличка: цвет текста даёт пресет (цвета внутри картинки), без таблички цвет палитры
-	var text_color: Color = InscriptionData.preset_text_color(preset) if not plate.is_empty() else _color_btn.color
+	if _ins_type() == 0 and _ins_text_btn != null and _ins_plate_opt != null and _ins_plate_opt.selected > 0:
+		plate = InscriptionData.sanitize_plate({"bg": "#" + _ins_bg_btn.color.to_html(false), "frame": "#" + _ins_frame_btn.color.to_html(false),
+			"frame_mm": _ins_frame.value, "pad_cm": _ins_pad.value, "radius_cm": _ins_radius.value})
+	# табличка: цвет текста из поля (цвета внутри картинки), без таблички цвет палитры
+	var text_color: Color = _ins_text_btn.color if not plate.is_empty() else _color_btn.color
 	return {"type": _ins_type(), "text": _ins_text.text.strip_edges(), "font": font_id, "cap_m": _ins_cap.value / 100.0, "mm": _ins_mm.value, "angle": _ins_angle.value,
 		"decal": pic_id, "width_cm": _ins_width.value, "plate": plate, "text_color": text_color}
 
@@ -1089,6 +1142,8 @@ func _ins_update_info() -> void:
 			mem += _ins_mem_mb(int(pic["w"]), int(pic["h"]))
 	if not keys.is_empty():
 		lines.append("Разных картинок в исполнении: %d, память около %.1f МБ (с копией в атласе декалей)." % [keys.size(), mem])
+	if _ins_type() == 0 and _ins_plate_opt != null and _ins_plate_opt.selected > 0 and not InscriptionData.legible(_ins_bg_btn.color, _ins_text_btn.color):
+		lines.append("Цвет текста почти совпадает с цветом фона: надпись на табличке будет плохо читаться.")
 	if not _ins_pictures().is_empty():
 		lines.append(PictureStore.summary(_ins_pictures()))
 	if _ins_type() == 1 and InscriptionApplier.picture_is_user_file(str(_ins_params()["decal"])):
@@ -1188,7 +1243,13 @@ func _ins_load_fields(i: int) -> void:
 		_ins_cap.value = float(rec["cap_cm"])
 		_ins_mm.value = float(rec["mm"])
 		var plate := InscriptionData.plate_of(rec)
-		_ins_plate_opt.select(maxi(InscriptionData.PLATE_PRESET_IDS.find(InscriptionData.preset_of(rec)), 0))
+		if plate.is_empty():
+			_ins_plate_opt.select(0)
+		else:
+			_ins_bg_btn.color = Color.from_string(str(plate["bg"]), Color.WHITE)
+			_ins_frame_btn.color = Color.from_string(str(plate["frame"]), Color.BLACK)
+			_ins_text_btn.color = InscriptionData.color_of(rec)
+			_ins_plate_opt.select(maxi(InscriptionData.PLATE_PRESET_IDS.find(InscriptionData.preset_for_colors(_ins_bg_btn.color, _ins_frame_btn.color, _ins_text_btn.color)), 1))
 		_ins_frame.value = float(plate.get("frame_mm", InscriptionData.DEFAULT_FRAME_MM))
 		_ins_pad.value = float(plate.get("pad_cm", InscriptionData.DEFAULT_PAD_CM))
 		_ins_radius.value = float(plate.get("radius_cm", InscriptionData.DEFAULT_RADIUS_CM))
