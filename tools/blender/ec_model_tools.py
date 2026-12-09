@@ -2999,8 +2999,24 @@ class EC_PT_panel(bpy.types.Panel):
         col.prop(s, "brush")
         lay.operator("ec.check", icon="CHECKMARK")
 
-        box = lay.box()
-        box.label(text="1. Роли")
+
+class _ECSub(bpy.types.Panel):
+    """База блоков панели EC: сворачиваются щелчком по заголовку. Подпанели рисуются после главной, поэтому экспорт и отчёт тоже блоки (порядок как раньше)"""
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "EC"
+    bl_parent_id = "EC_PT_panel"
+
+
+class EC_PT_roles(_ECSub):
+    bl_label = "1. Роли и трансформы"
+    bl_idname = "EC_PT_roles"
+
+    def draw(self, context):
+        box = self.layout
+        s = settings(context.scene)
+        box.operator("ec.prepare", icon="OBJECT_ORIGIN")
+        box.separator()
         box.prop(s, "role_preset", text="")
         op = box.operator("ec.set_role", text="Назначить из шаблона")
         op.use_preset = True
@@ -3010,9 +3026,14 @@ class EC_PT_panel(bpy.types.Panel):
         box.operator("ec.clear_role", icon="X")
         box.operator("ec.add_buffers", icon="EMPTY_AXIS")
 
-        box = lay.box()
-        box.label(text="2. Подготовка")
-        box.operator("ec.prepare", icon="OBJECT_ORIGIN")
+
+class EC_PT_prep(_ECSub):
+    bl_label = "2. Подготовка"
+    bl_idname = "EC_PT_prep"
+
+    def draw(self, context):
+        box = self.layout
+        s = settings(context.scene)
         row = box.row(align=True)
         row.operator("ec.make_uvs", icon="UV")
         row.operator("ec.trim_uvs", icon="TRASH")
@@ -3033,8 +3054,14 @@ class EC_PT_panel(bpy.types.Panel):
         col.prop(s, "wheel_ys")
         box.operator("ec.refs", icon="MESH_CYLINDER")
 
-        box = lay.box()
-        box.label(text="2б. Надписи (Text в атлас)")
+
+class EC_PT_text(_ECSub):
+    bl_label = "2б. Надписи (Text в атлас)"
+    bl_idname = "EC_PT_text"
+
+    def draw(self, context):
+        box = self.layout
+        s = settings(context.scene)
         col = box.column(align=True)
         col.prop(s, "ins_mm_px")
         col.prop(s, "ins_offset_mm")
@@ -3049,8 +3076,14 @@ class EC_PT_panel(bpy.types.Panel):
         col.prop(s, "txm_prefix")
         box.operator("ec.text_to_mesh", icon="MESH_DATA")
 
-        box = lay.box()
-        box.label(text="3. Механизм (анимация)")
+
+class EC_PT_mech(_ECSub):
+    bl_label = "3. Механизм (анимация)"
+    bl_idname = "EC_PT_mech"
+
+    def draw(self, context):
+        box = self.layout
+        s = settings(context.scene)
         ao = context.active_object
         if ao is None:
             box.label(text="Активный объект: нет", icon="OBJECT_DATA")
@@ -3087,30 +3120,50 @@ class EC_PT_panel(bpy.types.Panel):
         box.operator("ec.bake_cycle", icon="ACTION")
         box.operator("ec.linear_keys", icon="IPO_LINEAR")
 
-        box = lay.box()
-        box.label(text="4. Экспорт")
+
+class EC_PT_export(_ECSub):
+    bl_label = "4. Экспорт"
+    bl_idname = "EC_PT_export"
+
+    def draw(self, context):
+        box = self.layout
+        s = settings(context.scene)
         box.prop(s, "models_dir")
         box.operator("ec.export", icon="EXPORT")
 
-        if LAST["text"]:
-            box = lay.box()
-            box.label(text=LAST["title"] or "Последний отчёт")
-            row = box.row(align=True)
-            row.operator("ec.show_report", text="Показать", icon="TEXT")
-            row.operator("ec.copy_report", text="Копировать", icon="COPYDOWN")
-            row.operator("ec.open_report", text="В Text", icon="WINDOW")
-            col = box.column(align=True)
-            col.prop(s, "wrap")
-            col.prop(s, "show_info")
-            order = {"ERROR": 0, "WARN": 1, "INFO": 2, "SUMMARY": 3}
-            for lv, tx in sorted(LAST["lines"], key=lambda x: order[x[0]]):
-                if lv == "INFO" and not s.show_info:
-                    continue
-                draw_wrapped(box, lv, tx, s.wrap)
+
+class EC_PT_report(_ECSub):
+    bl_label = "Последний отчёт"
+    bl_idname = "EC_PT_report"
+
+    @classmethod
+    def poll(cls, context):
+        return bool(LAST["text"])
+
+    def draw_header(self, context):
+        self.layout.label(text="", icon="TEXT")
+
+    def draw(self, context):
+        box = self.layout
+        s = settings(context.scene)
+        box.label(text=LAST["title"] or "Последний отчёт")
+        row = box.row(align=True)
+        row.operator("ec.show_report", text="Показать", icon="TEXT")
+        row.operator("ec.copy_report", text="Копировать", icon="COPYDOWN")
+        row.operator("ec.open_report", text="В Text", icon="WINDOW")
+        col = box.column(align=True)
+        col.prop(s, "wrap")
+        col.prop(s, "show_info")
+        order = {"ERROR": 0, "WARN": 1, "INFO": 2, "SUMMARY": 3}
+        for lv, tx in sorted(LAST["lines"], key=lambda x: order[x[0]]):
+            if lv == "INFO" and not s.show_info:
+                continue
+            draw_wrapped(box, lv, tx, s.wrap)
 
 
 CLASSES = (ECSettings, EC_OT_check, EC_OT_show_report, EC_OT_copy_report, EC_OT_open_report, EC_OT_set_role, EC_OT_clear_role, EC_OT_add_buffers,
-           EC_OT_prepare, EC_OT_static_body, EC_OT_clean_copy, EC_OT_parent_body, EC_OT_make_unit, EC_OT_linear_keys, EC_OT_bake_cycle, EC_OT_make_uvs, EC_OT_remove_uv2, EC_OT_add_uv2_weight, EC_OT_pack_uv2, EC_OT_uv2_report, EC_OT_trim_uvs, EC_OT_refs, EC_OT_text_to_tex, EC_OT_text_to_mesh, EC_OT_mech_key, EC_OT_mech_id_from_action, EC_OT_export, EC_PT_panel)
+           EC_OT_prepare, EC_OT_static_body, EC_OT_clean_copy, EC_OT_parent_body, EC_OT_make_unit, EC_OT_linear_keys, EC_OT_bake_cycle, EC_OT_make_uvs, EC_OT_remove_uv2, EC_OT_add_uv2_weight, EC_OT_pack_uv2, EC_OT_uv2_report, EC_OT_trim_uvs, EC_OT_refs, EC_OT_text_to_tex, EC_OT_text_to_mesh, EC_OT_mech_key, EC_OT_mech_id_from_action, EC_OT_export,
+           EC_PT_panel, EC_PT_roles, EC_PT_prep, EC_PT_text, EC_PT_mech, EC_PT_export, EC_PT_report)
 
 
 def register():
