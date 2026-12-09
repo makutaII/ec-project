@@ -1,0 +1,76 @@
+[gd_resource type="Resource" script_class="TrackStyle" format=3]
+
+[ext_resource type="Script" path="res://core/components/tracks/track_style.gd" id="1_ts"]
+[ext_resource type="Script" path="res://core/components/tracks/road_zone.gd" id="2_rz"]
+[ext_resource type="Shader" path="res://data/roads/shaders/road_surface.gdshader" id="3_sh"]
+
+[sub_resource type="ShaderMaterial" id="Material_lane"]
+render_priority = 0
+shader = ExtResource("3_sh")
+shader_parameter/asphalt_color = Color(0.17, 0.17, 0.18, 1)
+shader_parameter/asphalt_roughness = 0.95
+shader_parameter/use_asphalt_texture = false
+shader_parameter/asphalt_tiling = Vector2(0.1, 4)
+shader_parameter/line_color = Color(0.9, 0.9, 0.84, 1)
+shader_parameter/line_pos = 0.5
+shader_parameter/line_width = 0.04
+shader_parameter/dash_length = 2.5
+shader_parameter/gap_length = 2.5
+shader_parameter/line_enabled = false
+shader_parameter/edge_line_enabled = true
+shader_parameter/edge_line_color = Color(0.9, 0.9, 0.84, 1)
+shader_parameter/edge_line_width = 0.03
+shader_parameter/edge_line_inset = 0.04
+shader_parameter/edge_line_left = true
+shader_parameter/edge_line_right = true
+
+[sub_resource type="StandardMaterial3D" id="Material_curb"]
+albedo_color = Color(0.62, 0.62, 0.6, 1)
+roughness = 0.9
+
+[sub_resource type="StandardMaterial3D" id="Material_sidewalk"]
+albedo_color = Color(0.72, 0.7, 0.66, 1)
+roughness = 0.95
+
+[sub_resource type="Resource" id="Zone_curb_l"]
+script = ExtResource("2_rz")
+kind = 1
+width = 0.3
+height = 0.45
+bevel = 0.05
+material = SubResource("Material_curb")
+uv_tile = Vector2(1, 0)
+
+[sub_resource type="Resource" id="Zone_lane"]
+script = ExtResource("2_rz")
+width = 5.0
+height = 0.3
+material = SubResource("Material_lane")
+uv_tile = Vector2(1, 0)
+
+[sub_resource type="Resource" id="Zone_curb_r"]
+script = ExtResource("2_rz")
+kind = 1
+width = 0.3
+height = 0.45
+bevel = 0.05
+material = SubResource("Material_curb")
+uv_tile = Vector2(1, 0)
+
+[sub_resource type="Resource" id="Zone_sidewalk"]
+script = ExtResource("2_rz")
+kind = 2
+width = 2.0
+height = 0.45
+material = SubResource("Material_sidewalk")
+uv_tile = Vector2(1, 0)
+
+[resource]
+script = ExtResource("1_ts")
+id = &"asphalt_zones"
+rail_enabled = false
+rail_profile = null
+sleeper_enabled = false
+road_zones = Array[ExtResource("2_rz")]([SubResource("Zone_curb_l"), SubResource("Zone_lane"), SubResource("Zone_curb_r"), SubResource("Zone_sidewalk")])
+collision_width = 4.0
+collision_end_inset = 0.4

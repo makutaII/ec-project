@@ -6,10 +6,18 @@ class_name TrackStyleIO extends RefCounted
 ## Список, загрузка, рабочая копия и запись `TrackStyle` в `.tres`. Только ресурсы и пути, без интерфейса.
 
 const STYLES_DIR := "res://data/tracks/styles/"
+## XX claude-car R1: стили дорог лежат рядом с дорогами, Studio показывает обе папки
+const ROAD_STYLES_DIR := "res://data/roads/styles/"
 
 
 ## Пути всех `.tres` папки, которые являются TrackStyle, по алфавиту
-static func list_paths(dir: String = STYLES_DIR) -> PackedStringArray:
+static func list_paths(dir: String = "") -> PackedStringArray:
+	if dir.is_empty():   # без папки: стили траков и стили дорог
+		var all := PackedStringArray()
+		for d in [STYLES_DIR, ROAD_STYLES_DIR]:
+			all.append_array(list_paths(d))
+		all.sort()
+		return all
 	var out := PackedStringArray()
 	var da := DirAccess.open(dir)
 	if da == null:

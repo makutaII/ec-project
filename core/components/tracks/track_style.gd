@@ -57,6 +57,11 @@ const LEGACY_TILE_ALONG := 10.0
 ## null = общий материал шпал (для своего sleeper_mesh null оставляет материалы самого меша)
 @export var sleeper_material: Material
 
+@export_category("Road")
+## XX claude-car R1: зоны профиля дороги слева направо (полоса, бордюр, тротуар). Не пусто: вместо ballast_profile из зон строятся поверхности меша
+## (по одной на зону), высота машин и ламп берётся от верха первой зоны-полосы (surface_height не нужен). Пусто: дорога или трак как раньше
+@export var road_zones: Array[RoadZone] = []
+
 @export_category("Ballast")
 @export var ballast_enabled := true
 @export var ballast_profile := PackedVector2Array([
@@ -109,13 +114,62 @@ func sleeper_step() -> float:
 
 
 func ballast_height() -> float:
+	if has_road_zones():
+		var h := 0.0
+		for z in road_zones:
+			h = maxf(h, z.height)
+		return h
 	return _max_y(ballast_profile) if ballast_enabled else 0.0
+
+
+# ==========================================
+# Зоны дороги (R1)
+# ==========================================
+
+func has_road_zones() -> bool:
+	return not road_zones.is_empty()
+
+
+## Индекс зоны, по которой едут машины: первая зона-полоса, нет её: первая зона. -1: зон нет
+func road_lane_index() -> int:
+	for i in road_zones.size():
+		if road_zones[i].kind == RoadZone.Kind.LANE:
+			return i
+	return 0 if not road_zones.is_empty() else -1
+
+
+## Границы зон поперёк пути слева направо: Vector2(от x, до x). Ось x = 0 по центру зоны-полосы, соседи слева идут влево, справа вправо
+func road_zone_spans() -> Array[Vector2]:
+	var spans: Array[Vector2] = []
+	var n := road_zones.size()
+	if n == 0:
+		return spans
+	spans.resize(n)
+	var lane := road_lane_index()
+	var half: float = road_zones[lane].width * 0.5
+	spans[lane] = Vector2(-half, half)
+	for i in range(lane - 1, -1, -1):
+		var x1: float = spans[i + 1].x
+		spans[i] = Vector2(x1 - road_zones[i].width, x1)
+	for i in range(lane + 1, n):
+		var x0: float = spans[i - 1].y
+		spans[i] = Vector2(x0, x0 + road_zones[i].width)
+	return spans
+
+
+## Число поверхностей балласта в меше: по одной на зону, без зон одна (если балласт есть)
+func ballast_surface_count() -> int:
+	if has_road_zones():
+		return road_zones.size()
+	return 1 if ballast_enabled else 0
 
 
 ## XX claude-car CS3. Половина видимой ширины основания по профилю балласта (наибольший |x|). Нет профиля: половина ширины коллизии.
 ## От неё считается ложе рельефа дороги; ширина коллизии (collision_width) её не меняет
 func ballast_half_width() -> float:
 	var hw := 0.0
+	for sp in road_zone_spans():   # R1: по краям зон
+		hw = maxf(hw, maxf(absf(sp.x), absf(sp.y)))
 	for p in ballast_profile:
 		hw = maxf(hw, absf(p.x))
 	return hw if hw > 0.0 else collision_width * 0.5
@@ -123,7 +177,7 @@ func ballast_half_width() -> float:
 
 ## Хотя бы одна часть (балласт, шпалы, рельсы) включена. Стиль, у которого нет ни одной, считается ошибкой
 func has_any_part() -> bool:
-	return ballast_enabled or sleeper_enabled or rail_enabled
+	return ballast_enabled or sleeper_enabled or rail_enabled or has_road_zones()
 
 
 ## Индекс поверхности рельсов в меше TrackMeshBuilder.build_mesh: 1 с балластом, 0 без. -1, если рельсы выключены
@@ -131,7 +185,7 @@ func has_any_part() -> bool:
 func rail_surface_index() -> int:
 	if not rail_enabled:
 		return -1
-	return 1 if ballast_enabled else 0
+	return ballast_surface_count()
 
 
 ## Низ шпалы над origin пути
@@ -160,6 +214,8 @@ func rail_width() -> float:
 
 ## Поверхность катания над origin пути. Единственный источник высоты для C_Path.head_height()
 func head_height() -> float:
+	if has_road_zones():   # R1: поверхность катания это верх зоны-полосы
+		return road_zones[road_lane_index()].height
 	if surface_height > 0.0:   # XX claude-coaster C4
 		return surface_height
 	return base_height() + rail_height()

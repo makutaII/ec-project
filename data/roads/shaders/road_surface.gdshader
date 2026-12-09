@@ -23,6 +23,14 @@ uniform float gap_length = 2.5;
 // Включить линию. false: чистый асфальт
 uniform bool line_enabled = true;
 
+// Кромочные линии (R1): сплошные по краям полосы. Ширина и отступ от края в долях ширины полосы (зоны), цвет свой
+uniform bool edge_line_enabled = false;
+uniform vec4 edge_line_color : source_color = vec4(0.9, 0.9, 0.84, 1.0);
+uniform float edge_line_width : hint_range(0.0, 0.3) = 0.03;
+uniform float edge_line_inset : hint_range(0.0, 0.4) = 0.04;
+uniform bool edge_line_left = true;
+uniform bool edge_line_right = true;
+
 void fragment() {
 	float along = -UV.x;
 	float across = UV.y;
@@ -44,6 +52,20 @@ void fragment() {
 		}
 		mask = across_mask * dash_mask;
 	}
-	ALBEDO = mix(base, line_color.rgb, mask);
+	vec3 col = mix(base, line_color.rgb, mask);
+	if (edge_line_enabled) {
+		float aw2 = max(fwidth(across), 0.0001);
+		float em = 0.0;
+		if (edge_line_left) {
+			float dl = abs(across - (edge_line_inset + edge_line_width * 0.5));
+			em = max(em, 1.0 - smoothstep(edge_line_width * 0.5 - aw2, edge_line_width * 0.5 + aw2, dl));
+		}
+		if (edge_line_right) {
+			float dr = abs(across - (1.0 - edge_line_inset - edge_line_width * 0.5));
+			em = max(em, 1.0 - smoothstep(edge_line_width * 0.5 - aw2, edge_line_width * 0.5 + aw2, dr));
+		}
+		col = mix(col, edge_line_color.rgb, em);
+	}
+	ALBEDO = col;
 	ROUGHNESS = asphalt_roughness;
 }

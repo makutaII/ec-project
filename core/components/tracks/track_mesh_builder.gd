@@ -194,8 +194,11 @@ static func build_mesh(style: TrackStyle, curve: Curve3D, L: float, preview: boo
 
 	var am := ArrayMesh.new()
 
+	# XX claude-car R1: зоны дороги: по поверхности на зону слева направо (ballast_profile тогда не нужен)
+	if style.has_road_zones():
+		_build_road_zones(am, style, fr, L)
 	# Балласт (необязательный): поверхность 0
-	if style.ballast_enabled and style.ballast_profile.size() >= 2:
+	elif style.ballast_enabled and style.ballast_profile.size() >= 2:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var bmat: Material = style.ballast_material if style.ballast_material else _mat_ballast
@@ -230,6 +233,42 @@ static func build_mesh(style: TrackStyle, curve: Curve3D, L: float, preview: boo
 	return am
 
 
+## Поверхности зон дороги (R1): ломаная зоны это левая ступенька, верх, правая ступенька. Ступенька строится у более высокой из двух соседних зон
+## (у ступеньки зоны ниже соседа нулевая высота и она пропускается), у крайних зон опускается до основания (0). Скос режет угол ступеньки на bevel
+static func _build_road_zones(am: ArrayMesh, style: TrackStyle, fr: Array, L: float) -> void:
+	var spans := style.road_zone_spans()
+	var n := style.road_zones.size()
+	for i in n:
+		var z: RoadZone = style.road_zones[i]
+		var sp: Vector2 = spans[i]
+		var low_l := 0.0 if i == 0 else minf(style.road_zones[i - 1].height, z.height)
+		var low_r := 0.0 if i == n - 1 else minf(style.road_zones[i + 1].height, z.height)
+		var chain: Array = [Vector2(sp.x, low_l)]
+		var rise_l := z.height - low_l
+		var rise_r := z.height - low_r
+		var bl := minf(z.bevel, minf(rise_l, z.width * 0.5))
+		var br := minf(z.bevel, minf(rise_r, z.width * 0.5))
+		if bl > 0.0001:
+			chain.append(Vector2(sp.x, z.height - bl))
+			chain.append(Vector2(sp.x + bl, z.height))
+		else:
+			chain.append(Vector2(sp.x, z.height))
+		if br > 0.0001:
+			chain.append(Vector2(sp.y - br, z.height))
+			chain.append(Vector2(sp.y, z.height - br))
+		else:
+			chain.append(Vector2(sp.y, z.height))
+		chain.append(Vector2(sp.y, low_r))
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var mat: Material = z.material if z.material else _mat_ballast
+		st.set_material(mat)
+		sweep(st, fr, chain, L, z.width * 0.5, z.uv_tile, false, (sp.x + sp.y) * 0.5)
+		if _has_normal_map(mat):
+			st.generate_tangents()
+		st.commit(am)
+
+
 ## Нормальной карте нужны тангенты, SurfaceTool сам их не строит
 static func _has_normal_map(mat: Material) -> bool:
 	var bm := mat as BaseMaterial3D
@@ -240,7 +279,8 @@ static func _has_normal_map(mat: Material) -> bool:
 ## UV: x вдоль трака, y поперек. tile (ю на тайл): по оси > 0 включает мировой масштаб (вдоль: расстояние / tile.x,
 ## поперёк: длина ломаной от начала / tile.y), по оси 0 остаётся прежнее (вдоль 0.1 на ю, поперёк 0..1 по hw - полуширине).
 ## rotate: оси UV меняются местами (текстура повёрнута на 90°)
-static func sweep(st: SurfaceTool, fr: Array, chain: Array, L: float, hw: float, tile := Vector2.ZERO, rotate := false) -> void:
+## cx: центр зоны по x; поперёк UV считается от 0 на левом краю до 1 на правом по hw вокруг cx (зона дороги), без cx вокруг оси (профиль)
+static func sweep(st: SurfaceTool, fr: Array, chain: Array, L: float, hw: float, tile := Vector2.ZERO, rotate := false, cx := 0.0) -> void:
 	var n := fr.size()
 	var u_scale := 1.0 / tile.x if tile.x > 0.0 else UV_V_SCALE
 	var acc := 0.0   # длина ломаной от начала до точки a
@@ -257,8 +297,8 @@ static func sweep(st: SurfaceTool, fr: Array, chain: Array, L: float, hw: float,
 			ua = acc / tile.y
 			ub = (acc + d.length()) / tile.y
 		else:
-			ua = (a.x + hw) / (2.0 * hw)
-			ub = (b.x + hw) / (2.0 * hw)
+			ua = (a.x - cx + hw) / (2.0 * hw)   # cx: центр зоны дороги (R1), у профиля 0
+			ub = (b.x - cx + hw) / (2.0 * hw)
 		acc += d.length()
 		for i in n - 1:
 			var f0: Fr = fr[i]
