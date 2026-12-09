@@ -47,7 +47,7 @@ def stub_bpy():
     bpy = types.ModuleType("bpy")
     bpy.types = types.SimpleNamespace(PropertyGroup=object, Operator=object, Panel=object, UIList=object, Scene=Anything())
     bpy.props = types.ModuleType("bpy.props")
-    for n in ("BoolProperty", "EnumProperty", "FloatProperty", "IntProperty", "PointerProperty", "StringProperty"):
+    for n in ("BoolProperty", "EnumProperty", "FloatProperty", "FloatVectorProperty", "IntProperty", "PointerProperty", "StringProperty"):
         setattr(bpy.props, n, lambda *a, **k: None)
     bpy.app = Anything()
     bpy.context = Anything()

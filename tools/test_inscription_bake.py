@@ -6,7 +6,8 @@
 2. tools/glb_preflight.py на .glb, собранном из data/models/wagon_coal_01 с добавленным мешем надписей: материал, альфа-режим, атлас,
    квадраты, и что меш надписей не считается «мешем без UV2».
 3. I6: удаление задних граней и сдвиг, счёт треугольников, отчёт об ошибках; preflight на меше объёмных надписей (порог треугольников, без UV).
-Рендер Workbench, преобразование Text в меш, материалы и экспорт проверяются в Blender (см. ATTN_22 I5 и I6, проверка в Blender).
+4. I8c: табличка в атласе: разбор цветов и свойств, границы, плашка с рамкой и скруглением, текст поверх, сборка атласа с цветом по пикселям.
+Рендер Workbench, преобразование Text в меш, материалы и экспорт проверяются в Blender (см. ATTN_22 I5, I6 и I8, проверка в Blender).
 """
 import importlib.util
 import json
@@ -47,7 +48,7 @@ def stub_bpy():
     bpy = types.ModuleType("bpy")
     bpy.types = types.SimpleNamespace(PropertyGroup=object, Operator=object, Panel=object, UIList=object, Scene=Anything())
     bpy.props = types.ModuleType("bpy.props")
-    for n in ("BoolProperty", "EnumProperty", "FloatProperty", "IntProperty", "PointerProperty", "StringProperty"):
+    for n in ("BoolProperty", "EnumProperty", "FloatProperty", "FloatVectorProperty", "IntProperty", "PointerProperty", "StringProperty"):
         setattr(bpy.props, n, lambda *a, **k: None)
     bpy.app = Anything()
     bpy.context = Anything()
@@ -388,6 +389,60 @@ if loaded:
     check("объёмные надписи: 2200 треугольников это WARN с советом про «Текст в текстуру»",
           len([ln for ln in lines(many, "[WARN]") if "Объёмные надписи занимают 2200" in ln and "Текст в текстуру" in ln]) == 1, lines(many, "Объёмные"))
     check("объёмные надписи: у обычного меша с UV и не trim_lettering замечание про UV0 остаётся", len(lines(build(quads=2, uv=False), "UV0")) >= 1)
+
+# ---------------------------------------------------------------- 4. I8c: табличка в атласе
+
+if loaded:
+    import numpy as np
+    check("rgb_hex: '#rrggbb' по трём числам, зажим 0..1", mod.rgb_hex((1.0, 0.0, 0.5)) == "#ff0080" and mod.rgb_hex((2.0, -1.0, 0.0)) == "#ff0000")
+    d0 = (0.1, 0.2, 0.3)
+    check("parse_color: '#rrggbb', '#rrggbbaa', последовательность 3 и 4 чисел; мусор, короткая запись, пустое дают значение по умолчанию",
+          mod.parse_color("#ff8000", d0) == (1.0, 128 / 255.0, 0.0) and mod.parse_color("#ff800080", d0)[0] == 1.0 and mod.parse_color((0.5, 0.25, 1.0, 1.0), d0) == (0.5, 0.25, 1.0)
+          and mod.parse_color("мусор", d0) == d0 and mod.parse_color("#abc", d0) == d0 and mod.parse_color(None, d0) == d0 and mod.parse_color((1, 2), d0) == d0 and mod.parse_color("#gg0000", d0) == d0)
+    check("sanitize_plate: не словарь это None; пустой словарь даёт значения по умолчанию (как в игре: белый фон, чёрная рамка 3 мм, поля 1.5, радиус 1)",
+          mod.sanitize_plate(None) is None and mod.sanitize_plate("x") is None
+          and mod.sanitize_plate({}) == {"bg": (1.0, 1.0, 1.0), "frame": (0.0, 0.0, 0.0), "frame_mm": 3.0, "pad_cm": 1.5, "radius_cm": 1.0})
+    wild = mod.sanitize_plate({"bg": "#ff0000", "frame_mm": 999, "pad_cm": -5, "radius_cm": "строка"})
+    check("sanitize_plate: числа зажимаются теми же границами, что в игре (рамка до 50 мм, поля от 0, не число даёт значение по умолчанию)",
+          wild["bg"] == (1.0, 0.0, 0.0) and wild["frame_mm"] == 50.0 and wild["pad_cm"] == 0.0 and wild["radius_cm"] == 1.0)
+    check("plate_from_props: без plate или с plate = 0 это None; со свойствами табличка; обратное plate_props совпадает",
+          mod.plate_from_props({}) is None and mod.plate_from_props({"plate": 0, "plate_bg": "#ff0000"}) is None
+          and mod.plate_from_props({"plate": 1}) == mod.sanitize_plate({})
+          and mod.plate_from_props(mod.plate_props(mod.sanitize_plate({"bg": "#2255aa", "frame": "#ffd400", "frame_mm": 4.0, "pad_cm": 2.0, "radius_cm": 1.5})))
+          == mod.sanitize_plate({"bg": "#2255aa", "frame": "#ffd400", "frame_mm": 4.0, "pad_cm": 2.0, "radius_cm": 1.5}))
+    check("plate_props: все ключи Custom Properties (plate, plate_bg, plate_frame, мм и см), цвета строками",
+          set(mod.plate_props(mod.sanitize_plate({}))) == set(mod.PLATE_PROP_KEYS) and mod.plate_props(mod.sanitize_plate({}))["plate_bg"] == "#ffffff")
+    # плашка: текст 10 x 20 px из единиц; 5 мм/px: рамка 3 мм это 1 px (не меньше 1), поля 1.5 см это 3 px, радиус 3 см это 6 px
+    txt = np.zeros((10, 20))
+    txt[3:7, 5:15] = 1.0
+    plate = mod.sanitize_plate({"bg": (0.0, 0.0, 1.0), "frame": (1.0, 1.0, 0.0), "frame_mm": 3.0, "pad_cm": 1.5, "radius_cm": 3.0})
+    cp = mod.compose_plate(txt, (1.0, 1.0, 1.0), plate, 5.0)
+    m = 1 + 3
+    check("compose_plate: размер = текст плюс по рамке и полям с каждой стороны (28 x 18), массивы согласованы",
+          cp["w"] == 20 + 2 * m and cp["h"] == 10 + 2 * m and cp["rgb"].shape == (cp["h"], cp["w"], 3) and cp["alpha"].shape == (cp["h"], cp["w"]))
+    check("compose_plate: скруглённый угол прозрачный; верхний край плашки это цвет рамки, непрозрачный",
+          cp["alpha"][0, 0] == 0.0 and cp["alpha"][0, cp["w"] // 2] == 1.0 and tuple(np.rint(cp["rgb"][0, cp["w"] // 2])) == (1.0, 1.0, 0.0))
+    check("compose_plate: под рамкой поле цвета фона (синее), центр текста белый, фон между текстом и рамкой синий",
+          tuple(np.rint(cp["rgb"][2, cp["w"] // 2])) == (0.0, 0.0, 1.0) and tuple(np.rint(cp["rgb"][m + 5, m + 10])) == (1.0, 1.0, 1.0) and tuple(np.rint(cp["rgb"][m + 1, m + 1])) == (0.0, 0.0, 1.0))
+    check("compose_plate: вся плашка непрозрачна внутри (углы не считаем): alpha центра и текста 1", cp["alpha"][cp["h"] // 2, cp["w"] // 2] == 1.0 and cp["alpha"][m + 5, m + 10] == 1.0)
+    flat = mod.compose_plate(txt, (0.0, 0.0, 0.0), mod.sanitize_plate({"frame_mm": 0, "pad_cm": 0, "radius_cm": 0}), 5.0)
+    check("compose_plate: без рамки, полей и скругления плашка равна кадру текста, угол непрозрачный цвета фона",
+          flat["w"] == 20 and flat["h"] == 10 and flat["alpha"][0, 0] == 1.0 and tuple(np.rint(flat["rgb"][0, 0])) == (1.0, 1.0, 1.0))
+    # сборка атласа: цвет по пикселям, поле ячейки цвета рамки
+    items = [{"alpha": cp["alpha"], "rgb": cp["rgb"], "color": plate["frame"]}]
+    pk = mod.pack_rects([(cp["w"] + 16, cp["h"] + 16)])
+    atl = mod.compose_atlas(items, pk[0], pk[1], pk[2], 8)
+    x0, y0 = pk[0][0]
+    check("compose_atlas с rgb: пиксели таблички на месте (рамка жёлтая, поле синее, текст белый), угол ячейки прозрачный",
+          tuple(atl[y0 + 8 + m + 5, x0 + 8 + m + 10, :3]) == (255, 255, 255) and tuple(atl[y0 + 8, x0 + 8 + cp["w"] // 2, :3]) == (255, 255, 0)
+          and tuple(atl[y0 + 8 + 2, x0 + 8 + cp["w"] // 2, :3]) == (0, 0, 255) and atl[y0 + 8, x0 + 8, 3] == 0)
+    check("compose_atlas с rgb: поле ячейки хранит цвет рамки (мипы без тёмной каймы), альфа поля 0",
+          tuple(atl[y0, x0, :3]) == (255, 255, 0) and atl[y0, x0, 3] == 0 and tuple(atl[y0 + 3, x0 + 3, :3]) == (255, 255, 0))
+    plain_items = [{"alpha": txt, "color": (1.0, 0.0, 0.0)}]
+    pp = mod.pack_rects([(20 + 16, 10 + 16)])
+    pa = mod.compose_atlas(plain_items, pp[0], pp[1], pp[2], 8)
+    check("compose_atlas без rgb (обычная надпись I5) работает как раньше: цвет надписи на всю ячейку, альфа в буквах",
+          tuple(pa[pp[0][0][1] + 8 + 4, pp[0][0][0] + 8 + 6, :3]) == (255, 0, 0) and pa[pp[0][0][1] + 8 + 4, pp[0][0][0] + 8 + 6, 3] == 255 and pa[pp[0][0][1] + 8, pp[0][0][0] + 8, 3] == 0)
 
 print()
 if fails:

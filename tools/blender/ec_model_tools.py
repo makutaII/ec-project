@@ -13,7 +13,7 @@
   роли, имена, масштаб и поворот, материалы (paint_*), UV и UV2, треугольники, анимации mech_*, метка Z=0 (ось буферов), стандартная высота буферов.
   Помощники: назначить роль, применить трансформы правильно (кузов целиком, детали только поворот и масштаб), эталон «рельс и колёса»,
   ключи покоя и рабочего положения механизма.
-  Надписи (блок «2б»): «Текст в текстуру» запекает объекты Text в атлас PNG и один меш Inscriptions (ATTN_22 I5, CHEATSHEET шаг 13);
+  Надписи (блок «2б»): «Текст в текстуру» запекает объекты Text в атлас PNG и один меш Inscriptions (ATTN_22 I5, CHEATSHEET шаг 13), с табличкой (цвет фона и рамки) по Custom Properties Text (I8c);
   «Текст в меш» превращает крупные рельефные буквы в один экономный меш Lettering (ATTN_22 I6).
   Экспорт: glb с нужными настройками (свойства оператора подбираются под версию Blender), затем tools/glb_preflight.py по готовому файлу.
 Из Blender ничего не пишется в репозиторий, кроме самого .glb и атласа надписей <id>_inscriptions.png рядом с ним.
@@ -39,7 +39,7 @@ import zlib
 from pathlib import Path
 
 import bpy
-from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, PointerProperty, StringProperty
+from bpy.props import BoolProperty, EnumProperty, FloatProperty, FloatVectorProperty, IntProperty, PointerProperty, StringProperty
 from mathutils import Matrix, Vector
 
 # ---- Правила (держать в синхроне с tools/glb_preflight.py и 0_ATTN_24 §24.4) ----
@@ -1794,7 +1794,8 @@ def linear_to_srgb(c):
 
 
 def compose_atlas(items, positions, atlas_w, atlas_h, gutter=INS_GUTTER):
-    """items: [{'alpha': ndarray (h, w) 0..1, строка 0 внизу (как у картинок Blender), 'color': (r, g, b) sRGB 0..1}].
+    """items: [{'alpha': ndarray (h, w) 0..1, строка 0 внизу (как у картинок Blender), 'color': (r, g, b) sRGB 0..1,
+    необязательно 'rgb': ndarray (h, w, 3) 0..1 цвет по пикселям (табличка)}].
     Возвращает ndarray (H, W, 4) uint8, строка 0 внизу. Цвет надписи продлён на всё поле ячейки (мипы без тёмной каймы),
     альфа только в буквах; вне ячеек всё 0"""
     import numpy as np
@@ -1804,8 +1805,103 @@ def compose_atlas(items, positions, atlas_w, atlas_h, gutter=INS_GUTTER):
         h, w = a.shape
         rgb = np.array([int(round(max(0.0, min(1.0, c)) * 255.0)) for c in it["color"]], dtype=np.uint8)
         out[y:y + h + 2 * gutter, x:x + w + 2 * gutter, 0:3] = rgb
+        if "rgb" in it:      # табличка: цвет по пикселям (фон, рамка, текст), поле ячейки остаётся цветом рамки (color)
+            out[y + gutter:y + gutter + h, x + gutter:x + gutter + w, 0:3] = np.clip(np.rint(it["rgb"] * 255.0), 0, 255).astype(np.uint8)
         out[y + gutter:y + gutter + h, x + gutter:x + gutter + w, 3] = np.clip(np.rint(a * 255.0), 0, 255).astype(np.uint8)
     return out
+
+
+# Табличка (ATTN_22 I8c): те же параметры и границы, что у записи надписи в игре (InscriptionData.sanitize_plate). Лежат на объекте Text
+# как Custom Properties: plate (1), plate_bg, plate_frame (цвета "#rrggbb" sRGB), plate_frame_mm, plate_pad_cm, plate_radius_cm.
+# Цвет текста берётся из материала Text, как у обычной надписи
+PLATE_FRAME_MM_MAX = 50.0
+PLATE_PAD_CM_MAX = 50.0
+PLATE_RADIUS_CM_MAX = 30.0
+PLATE_DEFAULTS = {"bg": (1.0, 1.0, 1.0), "frame": (0.0, 0.0, 0.0), "frame_mm": 3.0, "pad_cm": 1.5, "radius_cm": 1.0}
+PLATE_PROP_KEYS = ("plate", "plate_bg", "plate_frame", "plate_frame_mm", "plate_pad_cm", "plate_radius_cm")
+
+
+def rgb_hex(c):
+    """(r, g, b) sRGB 0..1 в "#rrggbb"""
+    return "#%02x%02x%02x" % tuple(int(round(max(0.0, min(1.0, float(v))) * 255.0)) for v in c[:3])
+
+
+def parse_color(v, default):
+    """Цвет sRGB (r, g, b) 0..1 из "#rrggbb" или последовательности 3-4 чисел; иначе default"""
+    if isinstance(v, str):
+        t = v.strip().lstrip("#")
+        if len(t) in (6, 8) and all(ch in "0123456789abcdefABCDEF" for ch in t):
+            return tuple(int(t[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
+        return default
+    try:
+        seq = [float(x) for x in v]
+    except (TypeError, ValueError):
+        return default
+    if len(seq) in (3, 4):
+        return tuple(max(0.0, min(1.0, x)) for x in seq[:3])
+    return default
+
+
+def _plate_num(v, default, hi):
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return default
+    return max(0.0, min(hi, x)) if x == x else default
+
+
+def sanitize_plate(raw):
+    """Проверенная табличка {bg, frame (r, g, b), frame_mm, pad_cm, radius_cm} или None (raw не словарь)"""
+    if not isinstance(raw, dict):
+        return None
+    d = PLATE_DEFAULTS
+    return {"bg": parse_color(raw.get("bg"), d["bg"]), "frame": parse_color(raw.get("frame"), d["frame"]),
+            "frame_mm": _plate_num(raw.get("frame_mm"), d["frame_mm"], PLATE_FRAME_MM_MAX),
+            "pad_cm": _plate_num(raw.get("pad_cm"), d["pad_cm"], PLATE_PAD_CM_MAX),
+            "radius_cm": _plate_num(raw.get("radius_cm"), d["radius_cm"], PLATE_RADIUS_CM_MAX)}
+
+
+def plate_from_props(props):
+    """Табличка из Custom Properties объекта (props: словарь или объект с .get) или None, если plate не включён"""
+    if not props.get("plate"):
+        return None
+    return sanitize_plate({"bg": props.get("plate_bg"), "frame": props.get("plate_frame"), "frame_mm": props.get("plate_frame_mm"),
+                           "pad_cm": props.get("plate_pad_cm"), "radius_cm": props.get("plate_radius_cm")})
+
+
+def plate_props(plate):
+    """Custom Properties для записи таблички на объект Text (обратное к plate_from_props)"""
+    return {"plate": 1, "plate_bg": rgb_hex(plate["bg"]), "plate_frame": rgb_hex(plate["frame"]), "plate_frame_mm": float(plate["frame_mm"]),
+            "plate_pad_cm": float(plate["pad_cm"]), "plate_radius_cm": float(plate["radius_cm"])}
+
+
+def compose_plate(alpha, text_rgb, plate, mm_px):
+    """Табличка из альфы текста: плашка со скруглением и рамкой (расстояние до края, сглаживание по пикселю), текст цветом text_rgb поверх.
+    alpha: ndarray (h, w) 0..1, строка 0 внизу; plate: sanitize_plate. Возвращает {'rgb': (H, W, 3) 0..1, 'alpha': (H, W), 'w', 'h'}:
+    размер = текст плюс рамка и поля с каждой стороны (в пикселях по mm_px); вне плашки альфа 0 (цвет рамки хранит compose_atlas в поле)"""
+    import numpy as np
+    th, tw = alpha.shape
+    frame_px = int(round(plate["frame_mm"] / mm_px))
+    if plate["frame_mm"] > 0.0:
+        frame_px = max(frame_px, 1)
+    m = frame_px + int(round(plate["pad_cm"] * 10.0 / mm_px))
+    w, h = tw + 2 * m, th + 2 * m
+    r = min(int(round(plate["radius_cm"] * 10.0 / mm_px)), min(w, h) // 2)
+    yy, xx = np.mgrid[0:h, 0:w]
+    px = xx + 0.5 - w / 2.0
+    py = yy + 0.5 - h / 2.0
+    qx = np.abs(px) - (w / 2.0 - r)
+    qy = np.abs(py) - (h / 2.0 - r)
+    d = np.hypot(np.maximum(qx, 0.0), np.maximum(qy, 0.0)) + np.minimum(np.maximum(qx, qy), 0.0) - r
+    a_out = np.clip(0.5 - d, 0.0, 1.0)
+    a_in = np.clip(0.5 - (d + frame_px), 0.0, 1.0)
+    bg = np.array(plate["bg"], dtype=np.float64)
+    fr = np.array(plate["frame"], dtype=np.float64)
+    rgb = fr * (1.0 - a_in)[..., None] + bg * a_in[..., None]
+    ta = np.zeros((h, w), dtype=np.float64)
+    ta[m:m + th, m:m + tw] = alpha
+    rgb = np.array(text_rgb, dtype=np.float64) * ta[..., None] + rgb * (1.0 - ta)[..., None]
+    return {"rgb": rgb, "alpha": np.maximum(a_out, ta), "w": w, "h": h}
 
 
 def png_bytes(rgba):
@@ -2065,6 +2161,12 @@ def bake_inscriptions(scene, texts, mm_px, offset_mm, atlas_path):
             add("WARN", "Text '%s' пустой или без видимых букв: пропущен." % t.name, t)
             continue
         r["obj"], r["color"] = t, text_color(t)
+        plate = plate_from_props(t)
+        if plate is not None:
+            # табличка (I8c): плашка и рамка под текстом; квадрат растёт до размера плашки, цвет поля ячейки это цвет рамки
+            comp = compose_plate(r["alpha"], r["color"], plate, mm_px)
+            r["plate"], r["alpha"], r["rgb"], r["color"] = plate, comp["alpha"], comp["rgb"], plate["frame"]
+            r["w_m"], r["h_m"] = comp["w"] * mm_px / 1000.0, comp["h"] * mm_px / 1000.0
         rendered.append(r)
     if any(lv == "ERROR" for lv, _, _ in items):
         return items
@@ -2108,8 +2210,10 @@ def bake_inscriptions(scene, texts, mm_px, offset_mm, atlas_path):
         u0, v0, u1, v1 = uv_rect(x, y, a.shape[1], a.shape[0], aw, ah)
         uvs.extend(((u0, v0), (u1, v0), (u1, v1), (u0, v1)))
         body_txt = (t.data.body or "").replace("\n", " / ")
-        add("INFO", "Надпись '%s' («%s»): %.1f x %.1f см, %d x %d px (%.1f мм/px), поднята на %.1f мм над поверхностью%s." %
-            (t.name, body_txt[:40], r["w_m"] * 100.0, r["h_m"] * 100.0, a.shape[1], a.shape[0], mm_px,
+        pl = r.get("plate")
+        add("INFO", "Надпись '%s' («%s»)%s: %.1f x %.1f см, %d x %d px (%.1f мм/px), поднята на %.1f мм над поверхностью%s." %
+            (t.name, body_txt[:40], (" на табличке фон %s, рамка %s %.1f мм" % (rgb_hex(pl["bg"]), rgb_hex(pl["frame"]), pl["frame_mm"])) if pl else "",
+             r["w_m"] * 100.0, r["h_m"] * 100.0, a.shape[1], a.shape[0], mm_px,
              (lift or 0.0) * 1000.0 + offset_mm, "" if lift is not None or bvh is None else " (от плоскости Text)"), t)
     if offset_mm < INS_OFFSET_MIN_MM:
         add("WARN", "Смещение %.2f мм меньше %.1f мм: на расстоянии квадраты сливаются с кузовом (z-fighting, мерцание). Поставьте 2-3 мм." % (offset_mm, INS_OFFSET_MIN_MM))
@@ -2396,6 +2500,13 @@ class ECSettings(bpy.types.PropertyGroup):
                              default=5.0, min=1.0, max=30.0, precision=1)
     ins_offset_mm: FloatProperty(name="Смещение, мм", description="Насколько квадрат надписи приподнят над поверхностью кузова (по лучу к ближайшей грани). "
                                  "Меньше 1 мм вдали сливается с кузовом (z-fighting); 2-3 мм не видно сбоку", default=3.0, min=0.2, max=20.0, precision=1)
+    plate_bg: FloatVectorProperty(name="Фон", subtype="COLOR_GAMMA", size=3, min=0.0, max=1.0, default=(1.0, 1.0, 1.0),
+                                  description="Цвет плашки таблички (sRGB, как на экране)")
+    plate_frame: FloatVectorProperty(name="Рамка", subtype="COLOR_GAMMA", size=3, min=0.0, max=1.0, default=(0.0, 0.0, 0.0),
+                                     description="Цвет рамки таблички")
+    plate_frame_mm: FloatProperty(name="Рамка, мм", description="Толщина рамки; 0: без рамки", default=3.0, min=0.0, max=PLATE_FRAME_MM_MAX, precision=1)
+    plate_pad_cm: FloatProperty(name="Поля, см", description="Расстояние от текста до рамки", default=1.5, min=0.0, max=PLATE_PAD_CM_MAX, precision=1)
+    plate_radius_cm: FloatProperty(name="Скругление, см", description="Радиус углов таблички", default=1.0, min=0.0, max=PLATE_RADIUS_CM_MAX, precision=1)
     ins_prefix: StringProperty(name="Префикс имени", description="Объекты Text с таким началом имени запекаются без выделения (вместе с выделенными и теми, что уже лежат в коллекции исходников)",
                                default="ins_")
     txm_prefix: StringProperty(name="Префикс имени", description="Text с таким началом имени превращаются в меш без выделения (вместе с выделенными и теми, что уже лежат в коллекции EC_text3d_src)", default="txm_")
@@ -2942,6 +3053,47 @@ class EC_OT_text_to_tex(bpy.types.Operator):
         return {"CANCELLED"} if e else {"FINISHED"}
 
 
+class EC_OT_text_plate(bpy.types.Operator):
+    bl_idname = "ec.text_plate"
+    bl_label = "Табличку выбранным Text"
+    bl_description = ("Записывает табличку (цвет фона и рамки, толщину рамки, поля, скругление из панели) в Custom Properties выделенных объектов Text: "
+                      "plate, plate_bg, plate_frame, plate_frame_mm, plate_pad_cm, plate_radius_cm. «Текст в текстуру» нарисует под текстом плашку с рамкой; "
+                      "цвет текста берётся из материала Text. Свойства можно править и руками в Object Properties, Custom Properties")
+
+    def execute(self, context):
+        s = settings(context.scene)
+        texts = [o for o in context.selected_objects if o.type == "FONT"]
+        if not texts:
+            self.report({"WARNING"}, "Выделите объекты Text")
+            return {"CANCELLED"}
+        plate = sanitize_plate({"bg": tuple(s.plate_bg), "frame": tuple(s.plate_frame), "frame_mm": s.plate_frame_mm,
+                                "pad_cm": s.plate_pad_cm, "radius_cm": s.plate_radius_cm})
+        for o in texts:
+            for k, v in plate_props(plate).items():
+                o[k] = v
+        self.report({"INFO"}, "Табличка записана в %d Text: фон %s, рамка %s. Нажмите «Текст в текстуру»" % (len(texts), rgb_hex(plate["bg"]), rgb_hex(plate["frame"])))
+        return {"FINISHED"}
+
+
+class EC_OT_text_plate_clear(bpy.types.Operator):
+    bl_idname = "ec.text_plate_clear"
+    bl_label = "Снять табличку"
+    bl_description = "Убирает свойства таблички (plate...) у выделенных объектов Text: при следующем «Текст в текстуру» будет просто текст"
+
+    def execute(self, context):
+        texts = [o for o in context.selected_objects if o.type == "FONT"]
+        n = 0
+        for o in texts:
+            had = False
+            for k in PLATE_PROP_KEYS:
+                if k in o.keys():
+                    del o[k]
+                    had = True
+            n += 1 if had else 0
+        self.report({"INFO"}, "Табличка снята у %d Text" % n)
+        return {"FINISHED"}
+
+
 class EC_OT_text_to_mesh(bpy.types.Operator):
     bl_idname = "ec.text_to_mesh"
     bl_label = "Текст в меш"
@@ -3105,6 +3257,17 @@ class EC_PT_text(_ECSub):
         col.prop(s, "ins_offset_mm")
         col.prop(s, "ins_prefix")
         box.operator("ec.text_to_tex", icon="FONT_DATA")
+        pb = box.box()
+        pb.label(text="Табличка для выделенных Text")
+        pcol = pb.column(align=True)
+        pcol.prop(s, "plate_bg")
+        pcol.prop(s, "plate_frame")
+        pcol.prop(s, "plate_frame_mm")
+        pcol.prop(s, "plate_pad_cm")
+        pcol.prop(s, "plate_radius_cm")
+        prow = pb.row(align=True)
+        prow.operator("ec.text_plate", icon="MESH_PLANE")
+        prow.operator("ec.text_plate_clear", icon="X")
         box.separator()
         box.label(text="Text в меш (крупные рельефные буквы)")
         col = box.column(align=True)
@@ -3208,7 +3371,7 @@ class EC_PT_report(_ECSub):
 
 
 CLASSES = (ECSettings, EC_OT_check, EC_OT_show_report, EC_OT_copy_report, EC_OT_open_report, EC_OT_set_role, EC_OT_clear_role, EC_OT_add_buffers,
-           EC_OT_prepare, EC_OT_static_body, EC_OT_clean_copy, EC_OT_parent_body, EC_OT_make_unit, EC_OT_linear_keys, EC_OT_bake_cycle, EC_OT_make_uvs, EC_OT_remove_uv2, EC_OT_add_uv2_weight, EC_OT_pack_uv2, EC_OT_uv2_report, EC_OT_trim_uvs, EC_OT_refs, EC_OT_text_to_tex, EC_OT_text_to_mesh, EC_OT_mech_key, EC_OT_mech_id_from_action, EC_OT_prefix_add, EC_OT_prefix_remove, EC_OT_export,
+           EC_OT_prepare, EC_OT_static_body, EC_OT_clean_copy, EC_OT_parent_body, EC_OT_make_unit, EC_OT_linear_keys, EC_OT_bake_cycle, EC_OT_make_uvs, EC_OT_remove_uv2, EC_OT_add_uv2_weight, EC_OT_pack_uv2, EC_OT_uv2_report, EC_OT_trim_uvs, EC_OT_refs, EC_OT_text_to_tex, EC_OT_text_plate, EC_OT_text_plate_clear, EC_OT_text_to_mesh, EC_OT_mech_key, EC_OT_mech_id_from_action, EC_OT_prefix_add, EC_OT_prefix_remove, EC_OT_export,
            EC_PT_panel, EC_PT_roles, EC_PT_prep, EC_PT_text, EC_PT_mech, EC_PT_export, EC_PT_check, EC_PT_report)
 
 
