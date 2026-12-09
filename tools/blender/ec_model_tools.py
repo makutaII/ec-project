@@ -108,6 +108,24 @@ def find_body(scene):
     return bodies
 
 
+def excluded_collection_names():
+    """Имена коллекций EC_ref* и SRC вместе со всеми вложенными в них: объекты оттуда не проверяются «рядом с кузовом» и не экспортируются"""
+    out = set()
+
+    def walk(c):
+        if c.name in out:
+            return
+        out.add(c.name)
+        for ch in c.children:
+            walk(ch)
+
+    for c in bpy.data.collections:
+        n = c.name.lower()
+        if n.startswith(REF_COLLECTION.lower()) or n == SRC_COLLECTION.lower():
+            walk(c)
+    return out
+
+
 def export_set(body):
     """Кузов и все вложенные объекты, которые участвуют в экспорте"""
     return [body] + list(body.children_recursive)
@@ -220,13 +238,13 @@ def check_model(scene, buffer_h=BUFFER_H, kind="trains", brush=False):
     if body.type != "MESH":
         add("ERROR", "Кузов (body) должен быть мешем, сейчас %s." % body.type, body)
 
-    # корневые объекты рядом с кузовом (кроме эталонов EC_ref)
+    # корневые объекты рядом с кузовом (кроме эталонов: коллекция EC_ref* или SRC, в том числе вложенная, или имя EC_ref_*)
+    skip_cols = excluded_collection_names()
     for o in scene.objects:
-        if o.parent is None and o is not body and o.type in {"MESH", "EMPTY"} and not o.name.startswith("EC_ref"):
-            col_names = {c.name for c in o.users_collection}
-            if REF_COLLECTION in col_names or SRC_COLLECTION in col_names:
+        if o.parent is None and o is not body and o.type in {"MESH", "EMPTY"} and not o.name.lower().startswith(REF_COLLECTION.lower()):
+            if any(c.name in skip_cols for c in o.users_collection):
                 continue
-            add("WARN", "Объект '%s' лежит рядом с кузовом и не войдёт в экспорт. Если он нужен, сделайте его потомком кузова; если это эталон, переименуйте EC_ref_*." % o.name, o)
+            add("WARN", "Объект '%s' лежит рядом с кузовом и не войдёт в экспорт. Если он нужен, сделайте его потомком кузова; если это эталон, переместите в коллекцию EC_ref или переименуйте EC_ref_* (блок 2, кнопки «Префикс +/-»)." % o.name, o)
 
     # ---- роли, имена ----
     roles = {}
@@ -1112,8 +1130,9 @@ def make_refs(scene, buffer_h, wheel_d, ys, gauge=GAUGE):
     col = bpy.data.collections.get(REF_COLLECTION) or bpy.data.collections.new(REF_COLLECTION)
     if col.name not in scene.collection.children:
         scene.collection.children.link(col)
-    for o in list(col.objects):
-        bpy.data.objects.remove(o, do_unlink=True)
+    for o in list(col.objects):   # только созданное этой кнопкой: чужие объекты в EC_ref (рамы, детали) не трогаются
+        if o.name.startswith(("EC_ref_rail_", "EC_ref_wheelset_")):
+            bpy.data.objects.remove(o, do_unlink=True)
 
     def new_obj(name, verts, faces):
         me = bpy.data.meshes.new(name + "_mesh")
@@ -2351,6 +2370,7 @@ class ECSettings(bpy.types.PropertyGroup):
     models_dir: StringProperty(name="Путь экспорта", description="Куда экспортировать: <путь>/<имя .blend>/<имя .blend>.glb (каталог data/models репозитория)",
                                subtype="DIR_PATH", default=DEFAULT_MODELS_DIR)
     gauge: FloatProperty(name="Колея", description="Расстояние между внутренними гранями рельсов, единицы игры", default=GAUGE, min=0.5, max=4.0, precision=3)
+    name_prefix: StringProperty(name="Префикс", description="Префикс для кнопок «Префикс +» и «Префикс -»: добавляет или убирает его в именах выделенных объектов (пакетное переименование, как Ctrl+F2). Объекты с именем EC_ref_* считаются эталоном: в проверку «рядом с кузовом» и в экспорт не входят", default="EC_ref_")
     buffer_h: FloatProperty(name="Высота буферов", description="Ось буферов над головкой рельса, единицы игры (1 = 1 м прототипа), NEM 303: 12.2 мм в H0 = 1.061",
                             default=BUFFER_H, min=0.5, max=2.0, precision=3)
     wheel_d: FloatProperty(name="Диаметр колеса", description="Для эталонных колёсных пар", default=1.0, min=0.3, max=3.0, precision=3)
@@ -2942,6 +2962,46 @@ class EC_OT_text_to_mesh(bpy.types.Operator):
         return {"CANCELLED"} if e else {"FINISHED"}
 
 
+class EC_OT_prefix_add(bpy.types.Operator):
+    bl_idname = "ec.prefix_add"
+    bl_label = "Префикс +"
+    bl_description = "Добавляет префикс из поля слева в начало имён выделенных объектов (если его там ещё нет). Для эталонов: EC_ref_ исключает объект из проверки «рядом с кузовом»"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        pre = settings(context.scene).name_prefix
+        if not pre:
+            self.report({"WARNING"}, "Поле префикса пустое")
+            return {"CANCELLED"}
+        n = 0
+        for o in context.selected_objects:
+            if not o.name.startswith(pre):
+                o.name = pre + o.name
+                n += 1
+        self.report({"INFO"}, "Префикс добавлен: %d" % n)
+        return {"FINISHED"}
+
+
+class EC_OT_prefix_remove(bpy.types.Operator):
+    bl_idname = "ec.prefix_remove"
+    bl_label = "Префикс -"
+    bl_description = "Убирает префикс из поля слева из начала имён выделенных объектов (если он там есть)"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        pre = settings(context.scene).name_prefix
+        if not pre:
+            self.report({"WARNING"}, "Поле префикса пустое")
+            return {"CANCELLED"}
+        n = 0
+        for o in context.selected_objects:
+            if o.name.startswith(pre) and len(o.name) > len(pre):
+                o.name = o.name[len(pre):]
+                n += 1
+        self.report({"INFO"}, "Префикс убран: %d" % n)
+        return {"FINISHED"}
+
+
 class EC_OT_export(bpy.types.Operator):
     bl_idname = "ec.export"
     bl_label = "Экспорт .glb"
@@ -2972,7 +3032,6 @@ class EC_PT_panel(bpy.types.Panel):
         col.prop(s, "kind")
         col.prop(s, "buffer_h")
         col.prop(s, "brush")
-        lay.operator("ec.check", icon="CHECKMARK")
 
 
 class _ECSub(bpy.types.Panel):
@@ -3028,6 +3087,10 @@ class EC_PT_prep(_ECSub):
         col.prop(s, "gauge")
         col.prop(s, "wheel_ys")
         box.operator("ec.refs", icon="MESH_CYLINDER")
+        row = box.row(align=True)
+        row.prop(s, "name_prefix", text="")
+        row.operator("ec.prefix_add", text="Префикс +")
+        row.operator("ec.prefix_remove", text="Префикс -")
 
 
 class EC_PT_text(_ECSub):
@@ -3107,6 +3170,14 @@ class EC_PT_export(_ECSub):
         box.operator("ec.export", icon="EXPORT")
 
 
+class EC_PT_check(_ECSub):
+    bl_label = "Проверка модели"
+    bl_idname = "EC_PT_check"
+
+    def draw(self, context):
+        self.layout.operator("ec.check", icon="CHECKMARK")
+
+
 class EC_PT_report(_ECSub):
     bl_label = "Последний отчёт"
     bl_idname = "EC_PT_report"
@@ -3137,8 +3208,8 @@ class EC_PT_report(_ECSub):
 
 
 CLASSES = (ECSettings, EC_OT_check, EC_OT_show_report, EC_OT_copy_report, EC_OT_open_report, EC_OT_set_role, EC_OT_clear_role, EC_OT_add_buffers,
-           EC_OT_prepare, EC_OT_static_body, EC_OT_clean_copy, EC_OT_parent_body, EC_OT_make_unit, EC_OT_linear_keys, EC_OT_bake_cycle, EC_OT_make_uvs, EC_OT_remove_uv2, EC_OT_add_uv2_weight, EC_OT_pack_uv2, EC_OT_uv2_report, EC_OT_trim_uvs, EC_OT_refs, EC_OT_text_to_tex, EC_OT_text_to_mesh, EC_OT_mech_key, EC_OT_mech_id_from_action, EC_OT_export,
-           EC_PT_panel, EC_PT_roles, EC_PT_prep, EC_PT_text, EC_PT_mech, EC_PT_export, EC_PT_report)
+           EC_OT_prepare, EC_OT_static_body, EC_OT_clean_copy, EC_OT_parent_body, EC_OT_make_unit, EC_OT_linear_keys, EC_OT_bake_cycle, EC_OT_make_uvs, EC_OT_remove_uv2, EC_OT_add_uv2_weight, EC_OT_pack_uv2, EC_OT_uv2_report, EC_OT_trim_uvs, EC_OT_refs, EC_OT_text_to_tex, EC_OT_text_to_mesh, EC_OT_mech_key, EC_OT_mech_id_from_action, EC_OT_prefix_add, EC_OT_prefix_remove, EC_OT_export,
+           EC_PT_panel, EC_PT_roles, EC_PT_prep, EC_PT_text, EC_PT_mech, EC_PT_export, EC_PT_check, EC_PT_report)
 
 
 def register():
