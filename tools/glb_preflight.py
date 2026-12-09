@@ -47,14 +47,10 @@ LET_MATERIAL = "trim_lettering"
 LET_TRI_WARN = 2000
 LET_SHARE_WARN = 0.10
 ANCHOR_PREFIXES = ("anchor_", "light_", "lamp_", "headlight", "taillight", "cab_", "emit_")
-# NEM 303 «Puffer» (обязательная норма, издание 2015), H0: высота середины буфера над головкой рельса 12.2 ±0.5 мм,
-# расстояние между осями буферов 20.0 ±0.2 мм, нижняя кромка тарелки не ниже 9.6 мм.
-# В единицах игры (1 единица = 1 м прототипа, масштаб 1:87): 12.2 мм = 1.061, ±0.5 мм = ±0.043, 20.0 мм = 1.74, 9.6 мм = 0.835
+# NEM 303 «Puffer» (обязательная норма, издание 2015), H0: высота середины буфера над головкой рельса 12.2 ±0.5 мм.
+# Проверяется только высота оси буфера. В единицах игры (1 единица = 1 м прототипа, масштаб 1:87): 12.2 мм = 1.061, ±0.5 мм = ±0.043
 BUFFER_H = 1.061
 BUFFER_TOL = 0.043
-BUFFER_SPACING = 1.74
-BUFFER_SPACING_TOL = 0.035  # NEM даёт ±0.2 мм (0.017), берём вдвое шире: у прототипов шаг 1750 мм
-BUFFER_UMIN = 0.835
 TRI_BUDGET = {"wagon": 40000, "loco": 60000, "building": 30000}
 
 COMP_FMT = {5120: "b", 5121: "B", 5122: "h", 5123: "H", 5125: "I", 5126: "f"}
@@ -976,7 +972,7 @@ def main():
         rep.add("INFO", "Колёса: %d, extras driven задан у %d (1 ведущее, 0 без привода: бегунковые, поддерживающие). У остальных в игре "
                 "ведущими считаются колёса наибольшего радиуса (допуск 5%%), только у локомотива; буксуют (искры) только ведущие." % (len(wheel_ids), len(marked)))
 
-    # ---- Буферы (NEM 303): ось на метке Z=0, на стандартной высоте, шаг, нижняя кромка ----
+    # ---- Буфер (NEM 303): ось на метке Z=0, на стандартной высоте; достаточно одного буфера ----
     buf_nodes = [i for i in range(len(nodes)) if (role_of(i) or "").startswith("buffer")]
     if buf_nodes:
         pts = []  # (x, y, z) центра буфера в осях glTF
@@ -997,23 +993,8 @@ def main():
                             "Ось буферов должна быть на Z=0 (offset_mesh_y %.3f)." % (height, args.buffer_h, args.tol, abs_y))
         if max(ys) - min(ys) > args.tol:
             rep.add("WARN", "Оси буферов разной высоты (разброс %.3f)." % (max(ys) - min(ys)))
-        ends = {}
-        for x_, y_, z_ in pts:
-            ends.setdefault(z_ > 0, []).append(x_)
-        for pos, xs in ends.items():
-            if len(xs) == 2:
-                spacing = abs(xs[0] - xs[1])
-                rep.add("INFO", "Буферы %s торца: шаг осей %.3f (NEM 303: %.2f)." % ("заднего (+Z)" if pos else "переднего (-Z)", spacing, BUFFER_SPACING))
-                if abs(spacing - BUFFER_SPACING) > BUFFER_SPACING_TOL:
-                    rep.add("WARN", "Шаг осей буферов %.3f вне ожидаемых %.2f ±%.3f (NEM 303: 20.0 ±0.2 мм в H0, прототип 1750 мм)." % (spacing, BUFFER_SPACING, BUFFER_SPACING_TOL))
-        for i in buf_nodes:
-            if i in part_bbox:
-                low = world_translation(i)[1] + part_bbox[i][0][1] + abs_y
-                if low < BUFFER_UMIN - 0.01:
-                    rep.add("WARN", "Буфер '%s': нижняя кромка на %.3f над рельсом, NEM 303 требует не ниже %.3f (место для сцепки, уходящей под буферами)." %
-                            (node_name(g, i), low, BUFFER_UMIN))
     else:
-        rep.add("INFO", "Узлов с ролью buffer* нет: высоту буферов автоматически проверить нельзя. Для проверки задайте роли buffer_1...buffer_4 мешам или пустышкам на осях буферов.")
+        rep.add("INFO", "Узлов с ролью buffer* нет: высоту буфера автоматически проверить нельзя. Для проверки задайте роль buffer_1 мешу или пустышке на оси буфера.")
 
     # ---- Якоря света ----
     anchors = [i for i in range(len(nodes)) if (role_of(i) or "").startswith(ANCHOR_PREFIXES)]

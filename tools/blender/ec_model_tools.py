@@ -49,13 +49,10 @@ DEFAULT_NAMES = re.compile(r"^(Cube|Plane|Sphere|Cylinder|Cone|Torus|Circle|Empt
 DEBUG_NAMES = {"sphere", "frontmarker", "ax", "ay", "az", "marker"}
 MAT_PREFIXES = ("paint_", "trim_", "glass_", "emit_", "rubber_", "metal_")
 TRI_BUDGET = {"trains": 50000, "buildings": 30000}
-# NEM 303 «Puffer» (2015), H0: высота середины буфера 12.2 ±0.5 мм, расстояние между осями 20.0 ±0.2 мм, нижняя кромка тарелки не ниже 9.6 мм.
-# В единицах игры (1 единица = 1 м прототипа, 1:87): 1.061 ±0.043, 1.74, 0.835
+# NEM 303 «Puffer» (2015), H0: высота середины буфера 12.2 ±0.5 мм. Проверяется только высота оси буфера.
+# В единицах игры (1 единица = 1 м прототипа, 1:87): 1.061 ±0.043
 BUFFER_H = 1.061
 BUFFER_TOL = 0.043
-BUFFER_SPACING = 1.74
-BUFFER_SPACING_TOL = 0.035
-BUFFER_UMIN = 0.835
 # Рабочие папки автора (меняются в панели): исходники .blend и каталог моделей игры
 DEFAULT_ART_DIR = r"E:\GodotCopy\Blender\Art"
 DEFAULT_MODELS_DIR = r"D:\Godot\ec-project\data\models"
@@ -79,10 +76,7 @@ ROLE_PRESETS = [
     ("hatch_1", "hatch_1: люк", ""),
     ("pantograph_1", "pantograph_1: пантограф", ""),
     ("fan_1", "fan_1: вентилятор", ""),
-    ("buffer_1", "buffer_1: ось буфера", ""),
-    ("buffer_2", "buffer_2: ось буфера", ""),
-    ("buffer_3", "buffer_3: ось буфера", ""),
-    ("buffer_4", "buffer_4: ось буфера", ""),
+    ("buffer_1", "buffer_1: ось буфера (высота)", ""),
     ("headlight_front", "headlight_front: фара передняя (белая)", ""),
     ("headlight_rear", "headlight_rear: фара задняя (красная)", ""),
     ("cab_light", "cab_light: свет кабины", ""),
@@ -345,44 +339,33 @@ def check_model(scene, buffer_h=BUFFER_H, kind="trains", brush=False):
     if wheels and not units:
         add("WARN", "Есть колёсные пары, но нет узлов unit_<n>: колёса должны быть детьми узлов.")
 
-    # ---- буферы (NEM 303) ----
+    # ---- буфер (NEM 303): проверяется только высота оси ----
     # Ось буфера: у пустышки её положение, у меша центр габарита (origin меша не влияет). Если меш не симметричен
-    # (рассекатель снега, подножка), центр габарита не ось буфера: тогда нужна пустышка buffer_N на оси
+    # (рассекатель снега, подножка), центр габарита не ось буфера: тогда нужна пустышка buffer_1 на оси.
+    # Достаточно одного буфера; роли buffer_2... в старых моделях допустимы
     bufs = [o for r, lst in roles.items() if r.startswith("buffer") for o in lst]
     if bufs:
-        info = []  # (x, y, z центра, z низа, объект) в мировых осях Blender
+        zs = []
         for o in bufs:
             a_, b_ = world_bbox(o)
-            info.append(((a_[0] + b_[0]) / 2.0, (a_[1] + b_[1]) / 2.0, (a_[2] + b_[2]) / 2.0, a_[2], o))
+            zc = (a_[2] + b_[2]) / 2.0
+            zs.append(zc)
             if o.type == "MESH":
-                add("INFO", "Буфер '%s' (%s): ось по центру габарита меша, Z=%.3f (origin не учитывается)." % (o.name, role_of(o), (a_[2] + b_[2]) / 2.0), o)
+                add("INFO", "Буфер '%s' (%s): ось по центру габарита меша, Z=%.3f (origin не учитывается)." % (o.name, role_of(o), zc), o)
                 if b_[2] - a_[2] > 0.6:
                     add("WARN", "Буфер '%s': меш высотой %.2f, это не похоже на буфер (рассекатель, подножка?). Ось по центру габарита может не совпасть с осью буфера: "
-                                "уберите роль и поставьте пустышку на ось (кнопка «Создать пустышки буферов»)." % (o.name, b_[2] - a_[2]), o)
+                                "уберите роль и поставьте пустышку на ось (кнопка «Создать пустышку буфера»)." % (o.name, b_[2] - a_[2]), o)
             else:
-                add("INFO", "Буфер '%s' (%s): пустышка, ось в её положении, Z=%.3f." % (o.name, role_of(o), (a_[2] + b_[2]) / 2.0), o)
-        zs = [t[2] for t in info]
+                add("INFO", "Буфер '%s' (%s): пустышка, ось в её положении, Z=%.3f." % (o.name, role_of(o), zc), o)
         mean_z = sum(zs) / len(zs)
         add("INFO", "Буферы (%d): ось на Z=%.3f относительно метки (NEM 303: на метке, допуск %.3f)." % (len(bufs), mean_z, BUFFER_TOL))
         if abs(mean_z) > BUFFER_TOL:
-            add("ERROR", "Ось буферов на Z=%.3f, а должна быть на метке Z=0 (допуск NEM 303 ±%.3f): иначе вагон встанет буферами на другой высоте." % (mean_z, BUFFER_TOL))
+            add("ERROR", "Ось буфера на Z=%.3f, а должна быть на метке Z=0 (допуск NEM 303 ±%.3f): иначе вагон встанет буферами на другой высоте." % (mean_z, BUFFER_TOL))
         if max(zs) - min(zs) > BUFFER_TOL:
             add("WARN", "Оси буферов разной высоты (разброс %.3f)." % (max(zs) - min(zs)))
-        ends = {}
-        for x_, y_, z_, low_, o_ in info:
-            ends.setdefault(y_ > 0, []).append(x_)
-        for front, xs in ends.items():
-            if len(xs) == 2:
-                spacing = abs(xs[0] - xs[1])
-                if abs(spacing - BUFFER_SPACING) > BUFFER_SPACING_TOL:
-                    add("WARN", "Буферы %s торца: шаг осей %.3f, ожидается %.2f ±%.3f (NEM 303: 20.0 ±0.2 мм в H0, прототип 1750 мм)." %
-                        ("переднего (+Y)" if front else "заднего (-Y)", spacing, BUFFER_SPACING, BUFFER_SPACING_TOL))
-        for x_, y_, z_, low_, o_ in info:
-            if o_.type == "MESH" and low_ + buffer_h < BUFFER_UMIN - 0.01:
-                add("WARN", "Буфер '%s': нижняя кромка на %.3f над рельсом, NEM 303 требует не ниже %.3f." % (o_.name, low_ + buffer_h, BUFFER_UMIN), o_)
     else:
-        add("WARN", "Нет объектов с ролью buffer_*: высоту буферов проверить нельзя. Назначьте buffer_1...buffer_4 мешам буферов или добавьте пустышки на осях "
-                    "кнопкой «Создать пустышки буферов» (если буферов в модели нет, пустышка на стандартной высоте тоже годится).")
+        add("WARN", "Нет объекта с ролью buffer_1: высоту оси буфера проверить нельзя. Назначьте buffer_1 мешу буфера или поставьте пустышку на ось "
+                    "кнопкой «Создать пустышку буфера» (если буферов в модели нет, пустышка на стандартной высоте тоже годится).")
 
     # ---- меши: материалы, UV, треугольники ----
     tris = 0
@@ -1158,39 +1141,31 @@ def make_refs(scene, buffer_h, wheel_d, ys, gauge=GAUGE):
 
 
 def add_buffer_empties(scene):
-    """Пустышки buffer_1...buffer_4 на осях буферов (Z=0, шаг BUFFER_SPACING, торцы кузова по Y), детьми кузова. Существующие роли не дублирует.
+    """Пустышка buffer_1 на оси буфера (Z=0, по центру X, нос кузова по Y), ребёнком кузова. Если роль buffer* уже есть, ничего не создаёт.
     Возвращает (созданные имена, текст ошибки или None)"""
     bodies = find_body(scene)
     if len(bodies) != 1:
         return [], "Нужен ровно один объект с role = body"
     body = bodies[0]
     have = {role_of(o) for o in export_set(body)}
-    lo = Vector((1e9, 1e9, 1e9))
-    hi = Vector((-1e9, -1e9, -1e9))
+    if any(r and r.startswith("buffer") for r in have):
+        return [], None
+    hi_y = -1e9
     for o in export_set(body):
         if o.type == "MESH":
             a, b = world_bbox(o)
-            for i in range(3):
-                lo[i] = min(lo[i], a[i])
-                hi[i] = max(hi[i], b[i])
-    if lo[1] > hi[1]:
+            hi_y = max(hi_y, b[1])
+    if hi_y < -1e8:
         return [], "В модели нет мешей"
-    x = BUFFER_SPACING / 2.0
-    spec = (("buffer_1", x, hi[1]), ("buffer_2", -x, hi[1]), ("buffer_3", x, lo[1]), ("buffer_4", -x, lo[1]))
-    made = []
-    for role, bx, by in spec:
-        if role in have:
-            continue
-        e = bpy.data.objects.new("Buffer_" + role[-1], None)
-        e.empty_display_type = "SPHERE"
-        e.empty_display_size = 0.15
-        (body.users_collection[0] if body.users_collection else scene.collection).objects.link(e)   # в коллекции кузова: иначе в Outliner они серые
-        e.parent = body
-        e.matrix_parent_inverse = body.matrix_world.inverted()
-        e.location = (bx, by, 0.0)
-        e["role"] = role
-        made.append(e.name)
-    return made, None
+    e = bpy.data.objects.new("Buffer_1", None)
+    e.empty_display_type = "SPHERE"
+    e.empty_display_size = 0.15
+    (body.users_collection[0] if body.users_collection else scene.collection).objects.link(e)   # в коллекции кузова: иначе в Outliner они серые
+    e.parent = body
+    e.matrix_parent_inverse = body.matrix_world.inverted()
+    e.location = (0.0, hi_y, 0.0)
+    e["role"] = "buffer_1"
+    return [e.name], None
 
 
 def mesh_datas(scene):
@@ -2526,15 +2501,15 @@ class EC_OT_clear_role(bpy.types.Operator):
 
 class EC_OT_add_buffers(bpy.types.Operator):
     bl_idname = "ec.add_buffers"
-    bl_label = "Создать пустышки буферов"
-    bl_description = "Добавляет пустышки buffer_1...buffer_4 на оси буферов (Z=0, шаг по NEM 303, торцы кузова). Уже назначенные роли не дублируются"
+    bl_label = "Создать пустышку буфера"
+    bl_description = "Добавляет пустышку buffer_1 на ось буфера (Z=0, по центру, нос кузова). Если роль buffer* уже есть, ничего не создаёт. Её можно сдвинуть на реальную ось"
 
     def execute(self, context):
         made, err = add_buffer_empties(context.scene)
         if err:
             self.report({"ERROR"}, err)
             return {"CANCELLED"}
-        self.report({"INFO"}, "Создано: %s" % (", ".join(made) if made else "ничего (роли buffer_1...buffer_4 уже есть)"))
+        self.report({"INFO"}, "Создано: %s" % (", ".join(made) if made else "ничего (роль buffer* уже есть)"))
         return {"FINISHED"}
 
 
