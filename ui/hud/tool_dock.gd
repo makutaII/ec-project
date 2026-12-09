@@ -1,7 +1,7 @@
 class_name ToolDockView extends HBoxContainer
 
 # U15a (ATTN_17 §17.4, вариант B): новый файл
-## Нижний ряд HUD: слева панель категорий (кнопки 40×40 в 2 колонки), справа ToolDock с хедером
+## Нижний ряд HUD: слева панель категорий (над ней кнопки инструментов, ниже кнопки 40×40 в 2 колонки), справа ToolDock с хедером
 ## (режим, категория, тег, теги, число объектов, действия) и телом (объекты с переносом строк, прокрутка вниз).
 ## Содержимое наполняет ToolbarController (контракт show_mode_ui / hide_mode_ui прежний); здесь только вид и
 ## растягивание: ToolDock тянется вверх за верхнюю границу (ResizeGrip) независимо от панели категорий.
@@ -44,6 +44,8 @@ func _ready() -> void:
 # Узлы для ToolbarController (изнутри этой сцены `%` снаружи не виден, поэтому через методы)
 func categories_panel() -> Control: return %CategoriesPanel
 func category_grid() -> Container: return %CategoryGrid
+## XX claude-wire W9d: кнопки инструментов над кнопками категорий (в Operate «Провод»)
+func tool_buttons() -> Container: return %ToolButtons
 func dock_column() -> Control: return %DockColumn
 func mode_label() -> Label: return %ModeLabel
 func category_label() -> Label: return %CategoryLabel

@@ -96,7 +96,7 @@ func handle_input(event: InputEvent):
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			lmb_start_pos = event.position
-			lmb_consumed = _try_press_lever() or _try_handle_press()   # XX claude-switch: рычаг стрелки
+			lmb_consumed = _try_start_wire() or _try_press_lever() or _try_handle_press()   # XX claude-wire W9d: клемма; XX claude-switch: рычаг стрелки
 			if lmb_consumed:
 				return
 			clicked_entity = _get_entity_under_mouse()
@@ -549,6 +549,25 @@ func _try_handle_press() -> bool:
 
 ## XX claude-switch. Рычаг стрелки (слой handles) работает без выделения: клик по рычагу перекладывает стрелку.
 ## Забираем нажатие, чтобы клик не выбрал и не потащил трак
+## XX claude-wire W9d: клик по клемме в Operate начинает провод без кнопки «Провод»: включается WireTool, провод идёт от этой клеммы.
+## Клемма важнее объекта под ней (пульта или блока). Когда провод кончится или его отменят, WireTool вернёт SelectTool
+func _try_start_wire() -> bool:
+	if Global.current_mode != &"operate" or UIPointer.is_over_ui(get_viewport()):
+		return false
+	var wt: WireTool = controller.wire_tool
+	if wt == null:
+		return false
+	var hit := controller.get_mouse_ray(Global.active_layers(["power"]))
+	var t := hit.get("collider") as PowerTerminal if not hit.is_empty() else null
+	if t == null:
+		return false
+	controller.switch_tool(wt)
+	if controller.active_tool != wt:
+		return false   # инструмент не включился (стройка закрыта в «Заезде»)
+	wt.start_from_terminal(t)
+	return true
+
+
 func _try_press_lever() -> bool:
 	if Global.current_mode == &'sections':
 		return false   # XX claude-table T1b: в режиме «Секции» рычаги и ручки не работают

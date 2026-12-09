@@ -4,8 +4,8 @@ class_name PowerTerminal extends Area3D
 ## Клемма (ATTN_10 §10.5.7, D4)
 #####################
 ## Точка подключения провода на корпусе пульта или у клипа. Область на слое `power` (ловит луч мыши),
-## маленький меш для вида. Провод держит ссылку `wire`, клемма принимает не больше одного.
-## Роль задаёт направление: провод всегда соединяет «выше по току» (SRC, DEV_OUT) с «ниже по току» (SINK, DEV_IN).
+## маленький меш для вида. Клемма принимает любое число проводов (параллельная разводка, W9d).
+## Роль задаёт направление в расчёте: источник (SRC, DEV_OUT) отдаёт, потребитель (SINK, DEV_IN) берёт, но на то, что соединять, она не влияет.
 ## Устройства коммутации (D5) задают `link_fn`: какие клеммы устройства соединены внутри и с какой чётностью.
 
 ## XX claude-car CS4f: ROAD это связь навесов сегмента дороги с контроллером (фиолетовый провод), добавлен в конец, чтобы номера прежних видов не менялись
@@ -28,8 +28,7 @@ var output_label := 0
 var key: StringName = &""
 ## Сущность-хозяин
 var host: Entity
-## Провода на клемме (C_Wire). Клемма выше по току (вывод, выход устройства) принимает несколько проводов, как винтовая клемма,
-## ниже по току (клип, вход устройства) один
+## Провода на клемме (C_Wire), любое число (W9d: раньше клемма ниже по току принимала один)
 var wires: Array = []
 ## Внутренняя проводимость устройства: Callable(terminal) -> Array[{"terminal": PowerTerminal, "flip": bool}]
 var link_fn: Callable = Callable()
@@ -70,6 +69,7 @@ func is_upstream() -> bool:
 	return role == Role.SRC or role == Role.DEV_OUT
 
 
+## Нет ли на клемме провода, мешающего автопроводке (источник «свободен» всегда). Ручное соединение это не проверяет: клемма принимает любое число проводов
 func is_free() -> bool:
 	_prune()
 	return is_upstream() or wires.is_empty()
@@ -94,41 +94,23 @@ func has_wire() -> bool:
 	return not wires.is_empty()
 
 
-## Можно ли соединить две клеммы: тот же тип, разные, обе свободны, одна выше по току, другая ниже
-## Перемычка шины: два вывода шины аксессуаров (SRC, ACCESSORY) разных приборов соединяются, их мощность складывается (одна цепь)
+## Перемычка шины: два вывода шины аксессуаров (SRC, ACCESSORY) разных приборов: расчёт объединяет их в одну цепь, мощность складывается
 static func is_bus_tie(a: PowerTerminal, b: PowerTerminal) -> bool:
 	return a != null and b != null and a != b and a.kind == Kind.ACCESSORY and b.kind == Kind.ACCESSORY \
 			and a.role == Role.SRC and b.role == Role.SRC and not (a.host != null and a.host == b.host)
 
 
+## Можно ли соединить две клеммы. W9d: любые две разные: любого вида (шина и контроллер дороги или рельсов тоже), любой роли и занятости,
+## в том числе клеммы одного прибора. Что из этого получится электрически, решает расчёт: пока провод между клеммами разных видов
+## и между двумя источниками никого не питает (отдельный шаг «поведение при смешении»)
 static func can_connect(a: PowerTerminal, b: PowerTerminal) -> bool:
-	if a == null or b == null or a == b:
-		return false
-	if a.kind != b.kind:
-		return false
-	if a.host != null and a.host == b.host:
-		return false
-	if not a.is_free() or not b.is_free():
-		return false
-	if is_bus_tie(a, b):
-		return true   # перемычка шины
-	return a.is_upstream() != b.is_upstream()
+	return a != null and b != null and a != b
 
 
 ## Причина отказа для подсказки игроку, пусто если можно
 static func refuse_reason(a: PowerTerminal, b: PowerTerminal) -> String:
 	if a == null or b == null or a == b:
 		return "нужна вторая клемма"
-	if a.kind != b.kind:
-		return "разные типы клемм"
-	if not a.is_free() or not b.is_free():
-		return "на клемме уже есть провод"
-	if is_bus_tie(a, b):
-		return ""   # перемычка шины: выводы объединяются
-	if a.is_upstream() == b.is_upstream():
-		return "провод идёт от источника к потребителю, а не между двумя одинаковыми клеммами"
-	if not can_connect(a, b):
-		return "эти клеммы соединить нельзя"
 	return ""
 
 

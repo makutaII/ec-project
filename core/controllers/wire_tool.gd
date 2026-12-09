@@ -4,7 +4,9 @@ class_name WireTool extends Node
 ## Инструмент «Провод» (ATTN_10 §10.5.7, D4; ATTN_23 §23.9, W5)
 ##########################
 ## Клик по клемме начинает провод, клики по поверхности ставят точки трассы, клик по второй клемме соединяет.
-## Совместимость и занятость проверяет PowerTerminal.can_connect; причина отказа показывается у курсора.
+## W9d: клеммы соединяются без ограничений (любые две разные, любое число проводов на клемме, параллельная разводка),
+## PowerTerminal.can_connect отказывает только тому же концу. Провод можно начать и без этого инструмента: клик по клемме в SelectTool
+## (SelectTool._try_start_wire) включает его и начинает провод, после готового или отменённого провода возврат в SelectTool.
 ## Провод лежит на поверхности (стол, нижняя полка), а не висит над ней: у клеммы он спускается на поверхность вертикально
 ## (_drop), дальше идёт по ней. Между столешницей и нижней полкой провод проходит через ввод: вертикально в отверстии в точке клика
 ## (Mount.hole_reason: не ближе 3 u к краю стола).
@@ -21,6 +23,7 @@ var start: PowerTerminal
 var points := PackedVector3Array()
 
 var _active := false          # провод начат (с клеммы, свободно или продолжением)
+var _from_select := false     # инструмент включён кликом по клемме в SelectTool: после провода вернуться в него
 var _resume: C_Wire           # продолжаемый провод (брали его свободный конец), иначе null
 var _resume_which: StringName = &"b"
 var _hover: PowerTerminal
@@ -30,6 +33,7 @@ var _rmb_start := Vector2.ZERO
 
 
 func enter() -> void:
+	_from_select = false
 	_reset()
 	_hover = null
 	_preview = MeshInstance3D.new()
@@ -91,8 +95,7 @@ func handle_input(event: InputEvent) -> void:
 	var t := _terminal_under_mouse()
 	if not _active:
 		if t != null:
-			if t.is_free():
-				_begin_terminal(t)
+			_begin_terminal(t)
 			return
 		var h := _end_under_mouse()
 		if h != null:
@@ -112,6 +115,21 @@ func handle_input(event: InputEvent) -> void:
 
 
 # ------ Начало ------
+
+## Клик по клемме в SelectTool: провод начинается с неё, после провода инструмент возвращает SelectTool
+func start_from_terminal(t: PowerTerminal) -> void:
+	if not is_instance_valid(t):
+		return
+	_from_select = true
+	_begin_terminal(t)
+
+
+## Провод закончен или отменён: начатый из SelectTool возвращает управление ему
+func _after_wire() -> void:
+	if _from_select:
+		_from_select = false
+		controller.switch_tool(controller.select_tool)
+
 
 func _begin_terminal(t: PowerTerminal) -> void:
 	start = t
@@ -164,6 +182,7 @@ func _reset() -> void:
 func _cancel() -> void:
 	if _active:
 		_reset()
+		_after_wire()
 	else:
 		controller.switch_tool(controller.select_tool)
 
@@ -207,7 +226,7 @@ func _terminal_reason(t: PowerTerminal) -> String:
 		return _resume.end_refuse_reason(_resume_which, t)
 	if start != null:
 		return PowerTerminal.refuse_reason(start, t)
-	return "" if t.is_free() else "на клемме уже есть провод"
+	return ""
 
 
 ## Трасса в порядке провода (от a к b): у продолженного начала порядок обращён
@@ -233,6 +252,7 @@ func _finish_on_terminal(t: PowerTerminal) -> void:
 		# провод всегда ведётся от клеммы выше по току: порядок концов не важен для сети
 		C_Wire.create_wire(controller.entities_root, start, t, points)
 	_reset()
+	_after_wire()
 
 
 ## Закончить провод здесь без подключения: свободный конец в точке под курсором (или в последнем узле, если курсор не над поверхностью)
@@ -253,6 +273,7 @@ func _finish_free() -> void:
 	else:
 		C_Wire.create_wire(controller.entities_root, start, null, points)
 	_reset()
+	_after_wire()
 
 
 # ------ Мышь ------

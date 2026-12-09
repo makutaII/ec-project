@@ -36,7 +36,7 @@ const META_PREV := &"_wiring_prev_visible"
 ## Режим, внутри которого живёт вид
 const HOST_MODE := &"operate"
 ## Категории, которые можно подключить к питанию сами по себе (вместе с тем, у чего есть клемма или провод)
-const CONNECTABLE_CATEGORIES: Array[StringName] = [&"track", &"road", &"dc_controller", &"dcc_controller", &"table"]
+const CONNECTABLE_CATEGORIES: Array[StringName] = [&"track", &"road", &"dc_controller", &"table"]
 
 ## Сеть показана
 var shown := {Net.TRACK: true, Net.BUS: true, Net.ROAD: true}

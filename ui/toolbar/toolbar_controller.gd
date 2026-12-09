@@ -30,6 +30,9 @@ signal duplicate_requested
 @onready var _grid: Container = _view.objects_flow()
 @onready var _tag_panel: Container = _view.tags_box()
 
+## XX claude-wire W9d: паспорт кнопки «Провод» (в каталог он не входит: hide)
+const WIRE_TOOL_SETTING := "res://ui/dc_controllers/objects/wire_tool.tres"
+
 var _cat_btn_scene := preload("res://ui/buttons/category_button.tscn")
 var _tag_btn_scene := preload("res://ui/buttons/tag_button.tscn")
 
@@ -46,6 +49,8 @@ var _plate_btn: Button
 var _net_btns := {}   # WiringView.Net -> Button
 var _scheme_btn: Button
 var _del_dc_btn: Button       # Operate: вместо «Дубль» кнопка «Удалить 2D-контроллер» (U15)
+var _wire_btn: Button         # XX claude-wire W9d: Operate: кнопка «Провод» над кнопками категорий (нажата, пока включён WireTool)
+var _tc: ToolController
 var _dup_has_last := false     # есть последний поставленный объект
 var _dup_sel_name := ""        # название выбранного настоящего объекта, пусто: ничего не выбрано
 var _dup_last_name := ""       # название последнего поставленного объекта
@@ -96,6 +101,9 @@ func _ready() -> void:
 		_del_dc_btn.disabled = not dc_host.has_panel()
 	_view.actions_strip().add_child(_del_dc_btn)
 
+	# XX claude-wire W9d: «Провод» стоит над кнопками категорий (ToolButtons), виден в Operate
+	_wire_btn = _make_wire_button()
+
 	# XX claude-wire W9c: вид Operate (ATTN_23 §23.9). Нажата = показано. «Схема» нажата = включена
 	_plate_btn = _make_wiring_toggle("Плита", "Показать или скрыть столешницу (клавиша P). Блоки и провода под ней видны, когда плиты нет")
 	_plate_btn.button_pressed = LYM.plate_visible
@@ -122,6 +130,48 @@ func _ready() -> void:
 
 	# ToolController к этому моменту может быть не готов, поэтому связываем в конце кадра
 	_connect_game.call_deferred()
+
+
+## XX claude-wire W9d: кнопка «Провод» 40×40 над категориями. Нажатие включает WireTool, повторное возвращает SelectTool.
+## Провод можно начать и без неё: клик по клемме (SelectTool). Нажата, пока активен WireTool, как бы он ни включился
+func _make_wire_button() -> Button:
+	var setting := load(WIRE_TOOL_SETTING) as EntitySetting
+	var b := Button.new()
+	b.toggle_mode = true
+	b.theme_type_variation = &"ModeButton"
+	b.custom_minimum_size = Vector2(40, 40)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	b.focus_mode = Control.FOCUS_NONE
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.add_theme_constant_override(&"icon_max_width", 24)
+	if setting != null:
+		b.icon = setting.icon
+		b.tooltip_text = "%s: %s" % [setting.name, setting.description]
+	else:
+		b.text = "Провод"
+	b.visible = false
+	b.toggled.connect(_on_wire_toggled.bind(setting))
+	_view.tool_buttons().add_child(b)
+	return b
+
+
+func _on_wire_toggled(on: bool, setting: EntitySetting) -> void:
+	if _tc == null:
+		return
+	if on:
+		var receiver: Callable = _receivers.get(&"operate", Callable())
+		if receiver.is_valid():
+			receiver.call(setting)
+		else:
+			object_selected.emit(setting)
+	elif _tc.active_tool == _tc.wire_tool:
+		_tc.switch_tool(_tc.select_tool)
+	_wire_btn.set_pressed_no_signal(_tc.active_tool == _tc.wire_tool)   # инструмент мог не включиться (стройка закрыта в «Заезде»)
+
+
+## Кнопка «Провод» следует за инструментом: WireTool включили кнопкой, кликом по клемме или выключили Esc
+func _on_tool_changed(tool_name: StringName) -> void:
+	_wire_btn.set_pressed_no_signal(tool_name == &"WireTool")
 
 
 ## Кнопка-переключатель в полосе действий ToolDock, видна только в Operate
@@ -189,6 +239,8 @@ func _connect_game() -> void:
 	if tc == null:
 		push_error("ToolbarController: ToolController не найден (группа tool_controller)")
 		return
+	_tc = tc
+	tc.tool_changed.connect(_on_tool_changed)   # XX claude-wire W9d
 	object_selected.connect(tc.select_build_object)
 	if tc.wiring_view != null:
 		tc.wiring_view.view_changed.connect(_refresh_wiring_buttons)   # XX claude-wire W9c
@@ -211,11 +263,15 @@ func show_mode_ui(mode: StringName) -> void:
 	_refresh_dup_btn()
 	_del_dc_btn.visible = mode == &"operate"
 	_refresh_wiring_buttons()   # XX claude-wire W4
+	_view.tool_buttons().visible = mode == &"operate"   # XX claude-wire W9d: пустой ряд не оставляет зазора над категориями
+	_wire_btn.visible = mode == &"operate"
+	_wire_btn.set_pressed_no_signal(_tc != null and _tc.active_tool == _tc.wire_tool)
 	_view.mode_label().text = _mode_title(mode)
 	_rebuild_category_bar()
 	_view.show()
 	_categories.show()
 	_dock.hide()
+	_open_default_category()
 
 
 ## Спрятать панель режима
@@ -225,6 +281,20 @@ func hide_mode_ui() -> void:
 	_categories.hide()
 	_dock.hide()
 	_view.hide()
+
+
+## XX claude-wire W9d: категория, нажатая сразу при входе в режим (CatalogMeta.DEFAULT_CATEGORY): Operate открывается на «Controllers».
+## Игрок может её отжать, ToolDock тогда закрывается
+func _open_default_category() -> void:
+	var want: StringName = CatalogMeta.DEFAULT_CATEGORY.get(_mode, &"")
+	if want == &"":
+		return
+	for node in _category_bar.get_children():
+		var btn := node as CategoryButton
+		if btn != null and btn.category == want:
+			btn.set_pressed_no_signal(true)
+			_on_category_selected(want)
+			return
 
 
 ## Только для отладки: открыть категорию по номеру кнопки (Global.active_ui_category)
@@ -302,6 +372,13 @@ func _show_category(cat: StringName) -> void:
 		var tags := provider.get_tags(cat)
 		if tags.is_empty():
 			_fill_grid(cat, &"")   # тегов нет (Observe): кнопки категории сразу
+		# XX claude-wire W9d: тег по умолчанию из CatalogMeta.DEFAULT_TAG («switch» у Controllers), иначе первый
+		var default_i := 0
+		var want_tag: StringName = CatalogMeta.DEFAULT_TAG.get(cat, &"")
+		for k in tags.size():
+			if tags[k]["id"] == want_tag:
+				default_i = k
+				break
 		for i in tags.size():
 			var btn: TagButton = _tag_btn_scene.instantiate()
 			btn.config(tags[i])
@@ -313,8 +390,8 @@ func _show_category(cat: StringName) -> void:
 				_tag_panel.add_child(sep)
 			_tag_panel.add_child(btn)
 			btn.tag_selected.connect(_on_tag_selected)
-			if i == 0:
-				btn.select_as_default()   # первый тег нажат по умолчанию, он же наполнит сетку
+			if i == default_i:
+				btn.select_as_default()   # тег по умолчанию нажат, он же наполнит сетку (первый, если свой не задан)
 	_title.text = str(cat)
 	_view.refresh_crumbs()
 	_dock.show()

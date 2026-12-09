@@ -410,8 +410,8 @@ func free_end_pos(which: StringName) -> Vector3:
 	return points[0] if which == &"a" else points[points.size() - 1]
 
 
-## Причина, по которой свободный конец which нельзя подключить к клемме t, или пусто. Проверка как у обычного провода,
-## другой конец при этом считается без этого провода (иначе занятая им клемма отказала бы)
+## Причина, по которой свободный конец which нельзя подключить к клемме t, или пусто. Проверка как у обычного провода
+## (W9d: любая клемма, кроме той же, что на другом конце), другой конец при этом считается без этого провода
 func end_refuse_reason(which: StringName, t: PowerTerminal) -> String:
 	if not is_instance_valid(t):
 		return "нужна клемма"
@@ -419,7 +419,7 @@ func end_refuse_reason(which: StringName, t: PowerTerminal) -> String:
 		return "конец уже подключён"
 	var other := b if which == &"a" else a
 	if not is_instance_valid(other):
-		return "" if t.is_free() else "на клемме уже есть провод"
+		return ""
 	other.remove_wire(self)
 	var why := PowerTerminal.refuse_reason(other, t)
 	other.add_wire(self)
@@ -511,7 +511,7 @@ func _find_terminal(d: Dictionary) -> PowerTerminal:
 	var pos: Vector3 = d.get("pos", Vector3.ZERO)
 	for n in get_tree().get_nodes_in_group(&"power_terminal"):
 		var t := n as PowerTerminal
-		if t == null or not t.is_free() or String(t.key) != String(d.get("key", "")) or int(t.kind) != int(d.get("kind", 0)):
+		if t == null or String(t.key) != String(d.get("key", "")) or int(t.kind) != int(d.get("kind", 0)):   # W9d: на клемме может быть и другой провод
 			continue
 		var dist := t.global_position.distance_to(pos)
 		if dist < best_d:

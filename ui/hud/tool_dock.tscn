@@ -28,7 +28,17 @@ theme_override_constants/margin_top = 4
 theme_override_constants/margin_right = 4
 theme_override_constants/margin_bottom = 4
 
-[node name="CategoryGrid" type="GridContainer" parent="CategoriesPanel/CategoriesBox" unique_id=1842027198]
+[node name="CategoriesColumn" type="VBoxContainer" parent="CategoriesPanel/CategoriesBox" unique_id=1604519873]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ToolButtons" type="VBoxContainer" parent="CategoriesPanel/CategoriesBox/CategoriesColumn" unique_id=902117456]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 0
+theme_override_constants/separation = 4
+
+[node name="CategoryGrid" type="GridContainer" parent="CategoriesPanel/CategoriesBox/CategoriesColumn" unique_id=1842027198]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/h_separation = 4

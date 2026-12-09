@@ -296,8 +296,9 @@ UI (CanvasLayer)
 | Константа или функция | Что даёт |
 |---|---|
 | `CATEGORIES` | категории режима: иконка, название; `road` (дороги, [ATTN_28](ATTN_28_car_system.md)) входит в Build, `car` появится вместе с первой машиной |
-| `MODE_CATEGORIES` | какие категории входят в режим (Build, Operate, «Секции», «Монтаж» с `dc_controller`, «горки»); по ним работают подсказка при наведении и рамка |
-| `MODE_TAGS`, `mode_tags(mode, category)` | если у режима для категории есть запись, показываются только эти теги (режим «Монтаж», категория `dc_controller`: только тег `wire`) |
+| `MODE_CATEGORIES` | какие категории входят в режим (Build, Operate с одной категорией `dc_controller` «Controllers», «Секции», «горки»); по ним работают подсказка при наведении и рамка |
+| `DEFAULT_CATEGORY`, `DEFAULT_TAG` | категория, нажатая сразу при входе в режим (Operate: `dc_controller`), и тег, нажатый при открытии категории (`dc_controller`: `switch`); нет записи: ничего не открыто, первый тег |
+| `MODE_TAGS`, `mode_tags(mode, category)` | если у режима для категории есть запись, показываются только эти теги (записей сейчас нет) |
 | `TAG_META`, `TAGS` | подписи, иконки, подсказки и порядок тегов (у `track`: `straight`, `curve`, `junction`, `special`; у `road`: `straight`, `curve`; у `coaster_track` есть тег `flex`) |
 | `FACET_SPECS` | спецификация фильтров: `title`, `options`, `labels` |
 | `facet_summary(setting)` | серая сводка на кнопке |

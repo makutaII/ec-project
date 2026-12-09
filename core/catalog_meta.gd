@@ -18,7 +18,7 @@ const MODE_CATEGORIES := {
 	# XX claude-car CS1: road, CS2: car (ATTN_28)
 	#&"build": [&"train", &"track", &"road", &"car", &"building", &"decor", &"terrain"],
 	&"build": [&"train", &"track", &"road", &"building", &"decor", &"terrain"],
-	&"operate": [&"dc_controller", &"dcc_controller"],
+	&"operate": [&"dc_controller"],   # XX claude-wire W9d: одна категория «Controllers», DCC теперь её тег
 	&"sections": [&"table"],   # XX claude-table T2: секции подмакетника, не категория Build
 	&"coaster": [&"coaster_track", &"coaster_car"],   # XX claude-coaster C1, C3: ATTN_27, режим «горки»
 }
@@ -37,8 +37,17 @@ const CATEGORIES := {
 	# XX claude-coaster C1: траки горок. Не входит в MODE_CATEGORIES[build]: их ставят в режиме «Coaster»
 	&"coaster_track": {"name": "Coaster Tracks", "icon": preload("res://ui/icons/transport/path-distance.svg")},
 	&"coaster_car": {"name": "Coaster Cars", "icon": preload("res://ui/icons/transport/mine-wagon.svg")},   # XX claude-coaster C3
-	&"dc_controller": {"name": "DC Controllers", "icon": preload("res://ui/icons/settings-knobs.svg")},
-	&"dcc_controller": {"name": "DCC Controllers", "icon": preload("res://ui/icons/transport/steam-locomotive.svg")},
+	&"dc_controller": {"name": "Controllers", "icon": preload("res://ui/icons/settings-knobs.svg")},   # XX claude-wire W9d: бывшая «DC Controllers»; «DCC Controllers» стала тегом dcc
+}
+
+## Категория, которая нажата сразу при входе в режим (кнопка нажата, ToolDock открыт). Нет записи: ничего не открыто
+const DEFAULT_CATEGORY := {
+	&"operate": &"dc_controller",   # XX claude-wire W9d
+}
+
+## Тег, который нажат при открытии категории. Нет записи: первый по порядку TAGS
+const DEFAULT_TAG := {
+	&"dc_controller": &"switch",   # XX claude-wire W9d
 }
 
 ## Порядок тегов внутри категории. Теги, которых тут нет, идут после этих в порядке появления.
@@ -54,14 +63,17 @@ const TAGS := {
 	&"table": [&"section"],
 	&"coaster_car": [&"car"],   # XX claude-coaster C3
 	&"coaster_track": [&"straight", &"slope", &"bank", &"flex", &"drive", &"gate"],   # XX claude-coaster C1: дальше slope, curve, vertical, bank (ATTN_27 §27.4); drive: C7; gate: C9.2
-	&"dc_controller": [&"2d", &"3d", &"switch", &"wire"],
+	&"dc_controller": [&"2d", &"3d", &"switch", &"dcc", &"wire"],   # XX claude-wire W9d: dcc ждёт объектов (бывшая категория «DCC Controllers»); wire: объекты скрыты (hide), «Провод» это кнопка над категориями
 }
 
 ## Подписи и иконки тегов (необязательно): {category: {tag: {"name": String, "icon": Texture2D}}}.
 ## Пока пусто: подпись это id тега, иконка у первого объекта тега. Заполнять по мере появления иконок (U18)
 const TAG_META := {
+	&"dc_controller": {   # XX claude-wire W9d
+		&"dcc": {"name": "DCC", "tooltip": "DCC-контроллеры: управление отдельными локомотивами по цифровой команде"},
+	},
 	&"decor": {   # XX claude-terra 13.14 H7b
-		&"lamp": {"name": "Фонари", "tooltip": "Фонари на шине аксессуаров 12 В: провод от пульта шины (режим «Монтаж» в Operate), горят, пока шина запитана"},
+		&"lamp": {"name": "Фонари", "tooltip": "Фонари на шине аксессуаров 12 В: провод от пульта шины (в Operate), горят, пока шина запитана"},
 		&"portal": {"name": "Порталы", "tooltip": "Портал тоннеля: арка входа в гору. Рельеф не меняет; рельсы с флагом U, портал задвинуть в гору. R/F уровень, G стиль, глубина в панели «Вид»"},
 	},
 	&"terrain": {   # XX claude-terra 13.14

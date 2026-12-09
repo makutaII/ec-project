@@ -12,7 +12,8 @@ extends Node
 ## G7 цепочка устройство -> устройство доходит до источника
 ## G8 источник не проводит дальше: ток не идёт через вывод в другой вывод
 ## G10 via: устройства на пути попадают в ответ в порядке от клипа к источнику
-## G9 PowerTerminal.can_connect / refuse_reason: тип, роль, занятость
+## G9 PowerTerminal.can_connect / refuse_reason (W9d): любые две разные клеммы, любого вида и роли, занятые тоже; та же клемма нельзя
+## G11 (W9d) параллельная разводка и петля: несколько проводов на клемме, цикл проводов не зацикливает обход, клип на выводе шины не получает метку
 
 var _fails := 0
 var _nodes: Array[Node] = []
@@ -128,9 +129,36 @@ func _ready() -> void:
 	var up2 := term(PowerTerminal.Role.SRC, 2)
 	var sup := term(PowerTerminal.Role.SINK, 0, PowerTerminal.Kind.SUPPLY)
 	check("G9 источник к клипу можно", PowerTerminal.can_connect(up, down))
-	check("G9 два источника нельзя", not PowerTerminal.can_connect(up, up2) and PowerTerminal.refuse_reason(up, up2) != "")
-	check("G9 разные типы нельзя", not PowerTerminal.can_connect(up, sup))
-	check("G9 одна и та же клемма нельзя", not PowerTerminal.can_connect(up, up))
+	check("G9 два источника можно (W9d)", PowerTerminal.can_connect(up, up2) and PowerTerminal.refuse_reason(up, up2) == "")
+	check("G9 разные виды можно (W9d)", PowerTerminal.can_connect(up, sup) and PowerTerminal.refuse_reason(up, sup) == "")
+	check("G9 два потребителя можно (W9d)", PowerTerminal.can_connect(down, term(PowerTerminal.Role.SINK)))
+	check("G9 одна и та же клемма нельзя", not PowerTerminal.can_connect(up, up) and PowerTerminal.refuse_reason(up, up) != "")
+	check("G9 пустая клемма нельзя", not PowerTerminal.can_connect(up, null))
+
+	# G11
+	g.clear()
+	var s1 := term(PowerTerminal.Role.SRC, 4)
+	var s2 := term(PowerTerminal.Role.SRC, 6)
+	var load_a := term(PowerTerminal.Role.SINK)
+	var load_b := term(PowerTerminal.Role.SINK)
+	g.add_wire(s1, load_a, false)
+	g.add_wire(s2, load_a, false)   # две подачи на одну клемму
+	g.add_wire(load_a, load_b, false)   # и параллельный потребитель
+	g.add_wire(load_b, s1, false)       # петля: s1, load_a, load_b
+	var r11 := g.drive(load_b)
+	check("G11 параллельная подача: берётся меньшая метка, обход кончился", r11.reachable and r11.label == 4, str(r11))
+	check("G11 вторая клемма параллельно тоже питается", g.drive(load_a).reachable)
+	var bus_out := term(PowerTerminal.Role.SRC, 0, PowerTerminal.Kind.ACCESSORY)
+	var rail_clip := term(PowerTerminal.Role.SINK)
+	g.clear()
+	g.add_wire(bus_out, rail_clip, false)
+	var r12 := g.drive(rail_clip)
+	check("G11 клип, соединённый с выводом шины: провод есть, питания нет", r12.wired and not r12.reachable and r12.label == 0, str(r12))
+	var bus_in := term(PowerTerminal.Role.SINK, 0, PowerTerminal.Kind.ACCESSORY)
+	g.clear()
+	g.add_wire(s1, bus_in, false)
+	var r13 := g.trace(bus_in, PowerTerminal.Kind.ACCESSORY)
+	check("G11 вход шины, соединённый с рельсовым выводом: провод есть, питания нет", r13.wired and not r13.reachable, str(r13))
 
 	print("ИТОГ: ", "ВСЕ PASS" if _fails == 0 else "FAIL x%d" % _fails)
 	for n in _nodes:

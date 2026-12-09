@@ -161,7 +161,7 @@ func _ready() -> void:
 	rail_b.role = PowerTerminal.Role.SRC
 	add_child(rail_a)
 	add_child(rail_b)
-	check("выводы рельсов (TRACK) перемычкой не соединяются", not PowerTerminal.can_connect(rail_a, rail_b))
+	check("выводы рельсов (TRACK) перемычкой шины не считаются", not PowerTerminal.is_bus_tie(rail_a, rail_b))   # W9d: соединять их можно, но это не перемычка
 
 	print("== 6. Проводные цепи: защита по группе, мощность складывается")
 	PGM.wiring_required = true
