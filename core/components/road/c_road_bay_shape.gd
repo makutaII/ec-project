@@ -23,12 +23,32 @@ func on_entity_ready() -> void:
 		push_error("C_RoadBayShape: нужен C_Path перед компонентом")
 		return
 	path.set_routes(build_routes(length, bay_offset, lead, out_len, mid_len, back_len, hand), start_route)
+	path.merges = build_merges(path.routes, length, bay_offset, lead, out_len, mid_len, hand)
 	# маршруты совпадают на прямой до заезда и на прямой после слияния: машина в них перекладке не мешает (CS4c)
 	var sw := get_comp(C_Switch) as C_Switch
 	if sw != null:
 		var total := minf(lead + out_len + mid_len + back_len, length)
 		sw.free_start = lead
 		sw.free_end = maxf(length - total, 0.0)
+
+
+## Зона слияния кармана с главной (CS4h): с начала S обратно (z3) до торца куска. Расстояния ветки и главной берутся по их кривым.
+## Чистая функция по готовым маршрутам: годится для тестов
+static func build_merges(routes: Array[Curve3D], main_len: float, offset: float, a: float, s1: float, m: float, side: float) -> Array[Dictionary]:
+	var res: Array[Dictionary] = []
+	if routes.size() < 2:
+		return res
+	var sd := 1.0 if side >= 0.0 else -1.0
+	var total := a + s1 + m
+	var z3 := minf(total, main_len)
+	var main: Curve3D = routes[0]
+	var bay: Curve3D = routes[1]
+	res.append({
+		"route": 1, "main": 0,
+		"r_from": bay.get_closest_offset(Vector3(sd * offset, 0.0, -z3)), "r_to": bay.get_baked_length(),
+		"m_from": main.get_closest_offset(Vector3(0.0, 0.0, -z3)), "m_to": main.get_baked_length(),
+	})
+	return res
 
 
 ## Кривые маршрутов в системе координат пути (вперёд -Z, A в начале координат). Чистая функция: годится для призраков и тестов

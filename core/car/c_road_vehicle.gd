@@ -28,6 +28,10 @@ const LOOK_MARGIN := 2.0
 const LOOK_MAX := 40.0
 ## Контроль дистанции (CS4g, CSM.keep_distance): зазор между кузовами, ю, и выдержка по времени, с
 const FOLLOW_GAP := 0.8
+## Уступка на слиянии (CS4h): остановка перед зоной за MERGE_STOP_BEFORE; главная занята, если на ней машина в окне [начало зоны минус запас, конец]; запас не меньше MERGE_BACK_MIN и скорость на MERGE_BACK_TIME секунд
+const MERGE_STOP_BEFORE := 1.5
+const MERGE_BACK_MIN := 6.0
+const MERGE_BACK_TIME := 1.5
 const FOLLOW_HEADWAY := 0.25
 ## Насколько дальше за край смотрит луч при переходе на следующий кусок, ю, минимум (коллизия куска короче его на collision_end_inset стиля
 ## с торца, по умолчанию 0.2, PathWalker.advance). Реально берётся максимум из этого и отступа стиля плюс запас CROSS_MARGIN
@@ -311,6 +315,7 @@ func _plan_speed() -> float:
 	if CSM.keep_distance:
 		others = CSM.get_vehicles()
 		best = minf(best, _follow_limit(others, state, 0.0, br))
+	best = minf(best, _merge_limit(br))
 	# Элемент управления на текущем куске (стоп-секция, парковка): тормозим до точки остановки
 	_hold_s = -1.0
 	hold_device = null
@@ -345,6 +350,37 @@ func _plan_speed() -> float:
 				return minf(best, sqrt(2.0 * br * (d + cd_next)))
 		best = minf(best, sqrt(_limit_at(st) * _limit_at(st) + 2.0 * br * d))
 	return best
+
+
+## Уступка при выезде на главную (CS4h): машина на ветке перед зоной слияния (C_Path.merges) не въезжает в неё, пока по главной маршруту рядом едет другая.
+## Останавливаемся за MERGE_STOP_BEFORE до зоны; уже въехавшая в зону не тормозит. Только для движения вперёд по ветке. Машины с соседнего куска не учитываются
+func _merge_limit(br: float) -> float:
+	if _pc == null or _pc.merges.is_empty() or float(state.dir) <= 0.0 or not state.has("track"):
+		return INF
+	var r := int(state.route)
+	var dist := float(state.dist)
+	for m in _pc.merges:
+		if int(m.route) != r or dist >= float(m.r_from):
+			continue
+		if not _main_busy(m):
+			return INF
+		var stop_at := float(m.r_from) - MERGE_STOP_BEFORE - body_length() * 0.5
+		return sqrt(2.0 * br * maxf(stop_at - dist, 0.0))
+	return INF
+
+
+## Есть ли на главной маршруте этого куска машина, которая попадёт в зону слияния или уже в ней
+func _main_busy(m: Dictionary) -> bool:
+	for w in CSM.get_vehicles():
+		if w == self or w.mode == Mode.OFF_ROAD or not w.state.has("track") or w.state.track != state.track:
+			continue
+		if int(w.state.route) != int(m.main) or float(w.state.dir) <= 0.0:
+			continue
+		var pos := float(w.state.dist)
+		var back := maxf(MERGE_BACK_MIN, w.speed * MERGE_BACK_TIME)
+		if pos >= float(m.m_from) - back and pos <= float(m.m_to):
+			return true
+	return false
 
 
 ## Допустимая скорость, чтобы не наехать на ближайшую машину впереди на этом же куске и маршруте (CS4g). d0: сколько уже прошли по просмотру вперёд.
