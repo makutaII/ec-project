@@ -144,10 +144,10 @@ func _ready() -> void:
 	var lv_low := TableSupports.shelf_levels(th, 3.0)
 	check("низкий стол: полка не глубже ножки", is_equal_approx(lv_low.y, -th - 3.0), str(lv_low))
 	# XX claude-wire W5: глубина подрамника из настройки
-	var deep := TableSupports.parts(legs, fp_v1, 50.0, th, 6.0, cfg, true, 12.0)
+	var deep_parts := TableSupports.parts(legs, fp_v1, 50.0, th, 6.0, cfg, true, 12.0)
 	var deep_h := 0.0
 	var deep_top := 0.0
-	for p in deep:
+	for p in deep_parts:
 		if String(p["name"]) == "Apron":
 			deep_h = (p["size"] as Vector3).y
 			deep_top = (p["center"] as Vector3).y + deep_h * 0.5

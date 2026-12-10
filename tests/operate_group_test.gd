@@ -57,7 +57,7 @@ func _ready() -> void:
 	check("блок в Operate: ключ block", GroupSelection.key_of(block) == &"block")
 	check("провод в Operate: ключ wire", GroupSelection.key_of(wire_in) == &"wire")
 	check("трак в Operate: ключ track", GroupSelection.key_of(track) == &"track")
-	check("рамка Operate берёт block и wire", GroupSelection.categories_for_mode(&"operate") == [&"block", &"wire"] as Array[StringName])
+	check("рамка Operate берёт block и wire", GroupSelection.categories_for_mode(&"operate") == ([&"block", &"wire"] as Array[StringName]))
 	check("у ключей есть подписи", GroupSelection.LABELS.has(&"block") and GroupSelection.LABELS.has(&"wire") and group.enabled.has(&"block") and group.enabled.has(&"wire"))
 
 	print("== 2. Рамка в Operate")
@@ -69,7 +69,7 @@ func _ready() -> void:
 	check("сводка: 1 блок и 1 провод", counts.get(&"block", 0) == 1 and counts.get(&"wire", 0) == 1)
 	check("члены помечены фиолетовым контуром", block.has_comp(C_MultiSelected) and wire_in.has_comp(C_MultiSelected))
 	group.set_category_enabled(&"wire", false)
-	check("фильтр: без проводов остаётся блок", group.members == [block] as Array[Entity] and not wire_in.has_comp(C_MultiSelected))
+	check("фильтр: без проводов остаётся блок", group.members == ([block] as Array[Entity]) and not wire_in.has_comp(C_MultiSelected))
 	group.set_category_enabled(&"wire", true)
 	check("фильтр снят: снова оба", group.members.size() == 2)
 	var taken := group.take_members()
