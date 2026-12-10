@@ -42,7 +42,7 @@ var _mode_brush_btn: Button
 var _mode_ins_btn: Button
 var _ins_box: VBoxContainer            # панель режима «Надписи»
 var _ins_plate_opt: OptionButton       # табличка (I8): пресет цветов
-var _ins_frame: SpinBox                # табличка: толщина рамки, мм
+var _ins_frame_mm: SpinBox             # табличка: толщина рамки, мм (не путать с _ins_frame: рамка выбранной надписи)
 var _ins_pad: SpinBox                  # табличка: поля, см
 var _ins_bg_btn: ColorPickerButton     # табличка: цвет фона
 var _ins_frame_btn: ColorPickerButton  # табличка: цвет рамки
@@ -818,7 +818,7 @@ func _build_inscription_rows() -> void:
 		(cb as ColorPickerButton).popup_closed.connect(func() -> void:
 			if not _ins_silent:
 				_ins_rebuild())
-	_ins_frame = _ins_spin_row("Рамка", 0.0, InscriptionData.FRAME_MM_MAX, 0.5, InscriptionData.DEFAULT_FRAME_MM, " мм", "Толщина рамки таблички; 0: без рамки")
+	_ins_frame_mm = _ins_spin_row("Рамка", 0.0, InscriptionData.FRAME_MM_MAX, 0.5, InscriptionData.DEFAULT_FRAME_MM, " мм", "Толщина рамки таблички; 0: без рамки")
 	_ins_pad = _ins_spin_row("Поля", 0.0, InscriptionData.PAD_CM_MAX, 0.5, InscriptionData.DEFAULT_PAD_CM, " см", "Расстояние от текста до рамки таблички")
 	_ins_radius = _ins_spin_row("Скругление", 0.0, InscriptionData.RADIUS_CM_MAX, 0.5, InscriptionData.DEFAULT_RADIUS_CM, " см", "Радиус углов таблички")
 	_ins_pic_opt = _option_row("Картинка", [""], "Встроенные формы, картинки из папки игры data/library/paint_decals и из папки пользователя user://library/paint_decals. Файл пользователя при постановке вкладывается в исполнение (до %d КБ и %d px, не больше %d картинок на исполнение): он доедет до игры и другого ПК" % [int(PictureStore.MAX_BYTES / 1024.0), PictureStore.MAX_PX, PictureStore.MAX_PICTURES])
@@ -832,7 +832,7 @@ func _build_inscription_rows() -> void:
 	_fill_ins_pictures()
 	_ins_angle = _ins_spin_row("Поворот", 0.0, 359.0, 1.0, 0.0, " °", "")
 	_ins_apply_type_rows()
-	for sb in [_ins_cap, _ins_mm, _ins_frame, _ins_pad, _ins_radius]:
+	for sb in [_ins_cap, _ins_mm, _ins_frame_mm, _ins_pad, _ins_radius]:
 		(sb as SpinBox).value_changed.connect(func(_v: float) -> void:
 			if not _ins_silent:
 				_ins_rebuild())
@@ -996,7 +996,7 @@ func _ins_apply_type_rows() -> void:
 	for c in [_ins_text, _ins_font_opt.get_parent(), _ins_cap.get_parent(), _ins_mm.get_parent(), _ins_plate_opt.get_parent()]:
 		(c as Control).visible = not image
 	var plated := not image and _ins_plate_opt.selected > 0
-	for c in [_ins_frame.get_parent(), _ins_pad.get_parent(), _ins_radius.get_parent(), _ins_bg_btn.get_parent(), _ins_frame_btn.get_parent(), _ins_text_btn.get_parent()]:
+	for c in [_ins_frame_mm.get_parent(), _ins_pad.get_parent(), _ins_radius.get_parent(), _ins_bg_btn.get_parent(), _ins_frame_btn.get_parent(), _ins_text_btn.get_parent()]:
 		(c as Control).visible = plated
 	for c in [_ins_pic_opt.get_parent(), _ins_width.get_parent()]:
 		(c as Control).visible = image
@@ -1043,7 +1043,7 @@ func _ins_params() -> Dictionary:
 	var plate := {}
 	if _ins_type() == 0 and _ins_text_btn != null and _ins_plate_opt != null and _ins_plate_opt.selected > 0:
 		plate = InscriptionData.sanitize_plate({"bg": "#" + _ins_bg_btn.color.to_html(false), "frame": "#" + _ins_frame_btn.color.to_html(false),
-			"frame_mm": _ins_frame.value, "pad_cm": _ins_pad.value, "radius_cm": _ins_radius.value})
+			"frame_mm": _ins_frame_mm.value, "pad_cm": _ins_pad.value, "radius_cm": _ins_radius.value})
 	# табличка: цвет текста из поля (цвета внутри картинки), без таблички цвет палитры
 	var text_color: Color = _ins_text_btn.color if not plate.is_empty() else _color_btn.color
 	return {"type": _ins_type(), "text": _ins_text.text.strip_edges(), "font": font_id, "cap_m": _ins_cap.value / 100.0, "mm": _ins_mm.value, "angle": _ins_angle.value,
@@ -1250,7 +1250,7 @@ func _ins_load_fields(i: int) -> void:
 			_ins_frame_btn.color = Color.from_string(str(plate["frame"]), Color.BLACK)
 			_ins_text_btn.color = InscriptionData.color_of(rec)
 			_ins_plate_opt.select(maxi(InscriptionData.PLATE_PRESET_IDS.find(InscriptionData.preset_for_colors(_ins_bg_btn.color, _ins_frame_btn.color, _ins_text_btn.color)), 1))
-		_ins_frame.value = float(plate.get("frame_mm", InscriptionData.DEFAULT_FRAME_MM))
+		_ins_frame_mm.value = float(plate.get("frame_mm", InscriptionData.DEFAULT_FRAME_MM))
 		_ins_pad.value = float(plate.get("pad_cm", InscriptionData.DEFAULT_PAD_CM))
 		_ins_radius.value = float(plate.get("radius_cm", InscriptionData.DEFAULT_RADIUS_CM))
 	_ins_angle.value = float(rec["angle"])
