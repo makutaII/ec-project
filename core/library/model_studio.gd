@@ -247,7 +247,7 @@ func _build_right() -> Control:
 	v.add_child(_right_box)
 	v.add_child(HSeparator.new())
 	_place_btn = Button.new()
-	_place_btn.text = "В игру"
+	_place_btn.text = "Дублировать в игру"
 	_place_btn.disabled = true
 	_place_btn.tooltip_text = "Поставить выбранную модель в игре вместе с покраской. Доступно при запуске из игры"
 	_place_btn.pressed.connect(_on_place_pressed)
