@@ -100,11 +100,6 @@ visible = false
 mesh = SubResource("BoxMesh_l8dgr")
 skeleton = NodePath("../..")
 
-[node name="ContourLabel" type="Label3D" parent="PowerClip" unique_id=17671285]
-transform = Transform3D(-4.371139e-08, -1, -4.371139e-08, 0, -4.371139e-08, 1, -1, 4.371139e-08, 1.9106855e-15, -0.11, 0.901, 0)
-pixel_size = 0.015
-text = "1"
-
 [node name="MeshInstance3D" type="MeshInstance3D" parent="PowerClip" unique_id=793668306]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.11, 0.6, 0)
 mesh = SubResource("BoxMesh_rhuyt")

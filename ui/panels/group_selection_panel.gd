@@ -5,7 +5,7 @@ class_name GroupSelectionPanel extends PanelContainer
 ## Временная панель сводки по группе (выделение рамкой). Инфопанель при группе не трогаем.
 ## Раньше называлась InfoToolTip (переименована 20.11.2026, U20a: имя InfoToolTip занято сообщением инструмента).
 #########################
-## Показывает, сколько объектов выбрано, и по каждой категории (траки, вагоны, домики, террейн) число объектов рамки и галку фильтра:
+## Показывает, сколько объектов выбрано, и по каждой категории (траки, вагоны, домики, террейн; в Operate блоки и провода) число объектов рамки и галку фильтра:
 ## снятая галка убирает категорию из группы. Кнопка «Удалить» и клавиша Del удаляют группу.
 ## Строится кодом, живет в CanvasLayer SelectTool, справа сверху. Позиция в константах PANEL_*.
 ## Сигналы наружу: category_toggled, delete_pressed. Состояние задает SelectTool через set_state().
@@ -16,10 +16,14 @@ signal delete_pressed
 const PANEL_WIDTH := 238.0
 const PANEL_RIGHT_MARGIN := 12.0
 const PANEL_TOP := 70.0
+const HINT_MOVE := "ПКМ: снять выбор. Тащить объект группы: двигать группу"
+## XX claude-wire W9e: в Operate рамка берёт блоки и провода, их можно только удалить
+const HINT_OPERATE := "ПКМ: снять выбор. Del: удалить выбранное"
 
 var _title: Label
 var _checks := {}          # категория -> CheckBox
 var _delete_btn: Button
+var _hint: Label
 var _note: Label
 var _syncing := false
 
@@ -56,7 +60,7 @@ func _init() -> void:
 	_title.text = "Выбрано: 0"
 	box.add_child(_title)
 
-	for cat in GroupSelection.CATEGORIES + GroupSelection.COASTER_CATEGORIES:
+	for cat in GroupSelection.CATEGORIES + GroupSelection.COASTER_CATEGORIES + GroupSelection.OPERATE_CATEGORIES:
 		var cb := CheckBox.new()
 		cb.text = GroupSelection.LABELS[cat]
 		cb.button_pressed = true
@@ -71,8 +75,9 @@ func _init() -> void:
 	_delete_btn.pressed.connect(func(): delete_pressed.emit())
 	box.add_child(_delete_btn)
 
-	var hint := Label.new()
-	hint.text = "ПКМ: снять выбор. Тащить объект группы: двигать группу"
+	_hint = Label.new()
+	var hint := _hint
+	hint.text = HINT_MOVE
 	hint.modulate = Color(1, 1, 1, 0.55)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.custom_minimum_size.x = PANEL_WIDTH - 24.0
@@ -99,6 +104,7 @@ func set_state(selected: int, counts: Dictionary, enabled: Dictionary) -> void:
 		cb.disabled = n == 0
 		cb.visible = GroupSelection.categories_for_mode(Global.current_mode).has(cat)   # строки только режима
 	_delete_btn.disabled = selected == 0
+	_hint.text = HINT_OPERATE if Global.current_mode == &"operate" else HINT_MOVE   # XX claude-wire W9e: в Operate группу не двигают
 	_syncing = false
 
 

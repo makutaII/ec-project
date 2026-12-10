@@ -18,7 +18,6 @@ var pos := 0
 var _body: StaticBody3D
 var _ctl: StaticBody3D
 var _knob: MeshInstance3D
-var _label: Label3D
 var _terms: Dictionary = {}   # key -> PowerTerminal
 
 
@@ -108,12 +107,6 @@ func _build() -> void:
 	_knob.material_override = StandardMaterial3D.new()
 	_ctl.add_child(_knob)
 
-	_label = Label3D.new()
-	_label.pixel_size = 0.02
-	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_label.no_depth_test = true
-	_label.position = Vector3(0, H + 1.6, 0)
-	instance.add_child(_label)
 	_build_terminals()
 	_refresh()
 
@@ -220,9 +213,8 @@ func sync_terminals() -> void:
 
 
 func _refresh() -> void:
-	if _label == null:
+	if _knob == null:
 		return
-	_label.text = "%s\n%s" % [title(), state_text()]
 	var c := _knob_color()
 	var mat := _knob.material_override as StandardMaterial3D
 	mat.albedo_color = c
@@ -236,73 +228,6 @@ func _refresh() -> void:
 
 func _knob_color() -> Color:
 	return Color(0.8, 0.8, 0.85)
-
-
-## XX claude-wire W7: номер провода в серии автопроводки этого прибора (соседние идут со сдвигом)
-var _lane := 0
-
-
-## Автопроводка (D5): входы к ближайшим выводам пультов (разные входы к разным выводам), выход к клипам с метками этих выводов.
-## Возвращает число созданных проводов
-func autowire(parent: Node) -> int:
-	get_tree().call_group(&"power_device", "sync_terminals")
-	_lane = 0
-	var made := 0
-	var used: Dictionary = {}   # метка -> true: вывод уже занят входом этого устройства
-	var feeds: Dictionary = {}  # метки, чьи клипы нужно запитать выходом
-	var outs: Array[PowerTerminal] = []
-	for t: PowerTerminal in _terms.values():
-		if t.role == PowerTerminal.Role.DEV_OUT:
-			outs.append(t)
-			continue
-		if t.has_wire():
-			var up := _upstream_label(t)
-			if up > 0:
-				used[up] = true
-				feeds[up] = true
-			continue
-		var best: PowerTerminal = null
-		var best_d := INF
-		for c in get_tree().get_nodes_in_group(&"power_terminal"):
-			var s := c as PowerTerminal
-			if s == null or s.role != PowerTerminal.Role.SRC or s.output_label <= 0 or used.has(s.output_label) or s.host == entity:
-				continue
-			var d := s.world_pos().distance_to(t.world_pos())
-			if d < best_d:
-				best_d = d
-				best = s
-		if best != null and _connect(parent, best, t):
-			made += 1
-			used[best.output_label] = true
-			feeds[best.output_label] = true
-	for o in outs:
-		for clip in PGM.active_clips:
-			if not is_instance_valid(clip) or clip.terminal == null or not is_instance_valid(clip.terminal):
-				continue
-			if not feeds.has(clip.net_id) or clip.wired or not clip.terminal.is_free():
-				continue
-			if _connect(parent, o, clip.terminal):
-				made += 1
-	return made
-
-
-func _upstream_label(t: PowerTerminal) -> int:
-	for w in t.wires:
-		var cw := w as C_Wire
-		if cw == null:
-			continue
-		var other: PowerTerminal = cw.a if cw.b == t else cw.b
-		if is_instance_valid(other) and other.role == PowerTerminal.Role.SRC:
-			return other.output_label
-	return 0
-
-
-func _connect(parent: Node, a: PowerTerminal, b: PowerTerminal) -> bool:
-	# XX claude-wire W7: провод лежит на поверхностях, под столом через ввод и по нижней полке (AutoWire), не дугой по воздуху
-	var ok := C_Wire.create_wire(parent, a, b, AutoWire.points(a, b, _lane)) != null
-	if ok:
-		_lane += 1
-	return ok
 
 
 # ------ СЕЙВ ------

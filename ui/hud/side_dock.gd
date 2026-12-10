@@ -2,7 +2,7 @@ class_name SideDock extends SlidePanel
 
 # U12 (ATTN_17 §17.4, §17.13): новый файл, забирает переключатели из TopBar
 ## Боковая панель слева поверх DC. Состав: стиль траков и «Ко всем», шаг поворота, привязка
-## (сокеты работают, сетка пока серая), лимиты flex (L), тени траков, слой питания, тема,
+## (сокеты работают, сетка пока серая), лимиты flex (L), тени траков, слой питания, клеммы на объектах, тема,
 ## подсказки вкл/выкл (H). Значения читаются и пишутся в Global.build_options,
 ## GFX, PGM, TSM; сама панель ничего не хранит. Автозакрытие и закрепление в SlidePanel.
 
@@ -27,6 +27,7 @@ var _socket_row: ToggleRow
 var _flex_row: ToggleRow
 var _shadows_row: ToggleRow
 var _power_row: ToggleRow
+var _terminals_row: ToggleRow   # XX claude-wire W9e: клеммы на объектах
 var _theme_row: OptionRow
 var _hints_row: ToggleRow
 var _distance_row: ToggleRow   # XX claude-car CS4g: контроль дистанции между машинами
@@ -67,6 +68,11 @@ func _ready() -> void:
 	_power_row.value_changed.connect(func(v: Variant) -> void:
 		PGM.toggle_power_layer(bool(v))
 		note_action())
+	# XX claude-wire W9e: клеммы потребителей, пультов, блоков и переключателей (клипы на траках видны всегда)
+	_terminals_row = _add_toggle("Клеммы", true)
+	_terminals_row.value_changed.connect(func(v: Variant) -> void:
+		PGM.set_terminals_visible(bool(v))
+		note_action())
 	# XX claude-car CS4g: аварий от догоняющих машин много, дистанцию держим по желанию (по умолчанию выключено, как решение Р7)
 	_distance_row = _add_toggle("Дистанция машин", false)
 	_distance_row.value_changed.connect(func(v: Variant) -> void:
@@ -89,6 +95,7 @@ func _ready() -> void:
 	opened.connect(_refresh)
 	_opts.option_changed.connect(func(_k: StringName) -> void: _refresh())
 	PGM.power_layer_toggled.connect(func(_on: bool) -> void: _refresh())
+	PGM.terminals_visibility_changed.connect(func(_on: bool) -> void: _refresh())
 	GFX.track_shadows_changed.connect(func(_on: bool) -> void: _refresh())
 	TSM.current_changed.connect(func(_id: StringName) -> void: _refresh())
 	# Запомненная тема
@@ -122,6 +129,7 @@ func _refresh() -> void:
 	_flex_row.set_value(_opts.flex_limits)
 	_shadows_row.set_value(GFX.is_track_shadows())
 	_power_row.set_value(PGM.is_power_layer_active)
+	_terminals_row.set_value(PGM.terminals_visible)
 	_distance_row.set_value(CSM.keep_distance)
 	_theme_row.set_value(&"light" if String(Settings.get_value("ui", "theme", "dark")) == "light" else &"dark")
 	_hints_row.set_value(Hints.enabled)

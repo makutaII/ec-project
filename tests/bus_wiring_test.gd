@@ -145,12 +145,13 @@ func _ready() -> void:
 	var c1 := _consumer(Vector3(110, 0, 20))
 	var c2 := _consumer(Vector3(90, 0, -20))
 	await get_tree().physics_frame
-	var made := src.autowire(self)
-	check("автопроводка: проводов столько же, сколько потребителей без провода (учтён и ранее созданный)", made >= 2, str(made))
 	var c1b := c1.get_comp(C_BusTerminal) as C_BusTerminal
 	var c2b := c2.get_comp(C_BusTerminal) as C_BusTerminal
-	check("клеммы обоих потребителей заняты проводами", c1b.terminal.has_wire() and c2b.terminal.has_wire())
-	check("каждая клемма потребителя получила ровно один провод", c1b.terminal.wires.size() == 1 and c2b.terminal.wires.size() == 1)
+	var w1 := C_Wire.create_wire(self, src.term(&"t2"), c1b.terminal)
+	var w2 := C_Wire.create_wire(self, src.term(&"t2"), c2b.terminal)
+	check("провод от вывода шины к каждому потребителю создан", w1 != null and w2 != null and c1b.terminal.has_wire() and c2b.terminal.has_wire())
+	var w3 := C_Wire.create_wire(self, src.term(&"t3"), c1b.terminal)
+	check("к клемме потребителя можно второй провод (параллельная разводка)", w3 != null and c1b.terminal.wires.size() == 2 and c2b.terminal.wires.size() == 1)
 
 	print("== 6. Схема: дом с клеммой шины остаётся виден")
 	var root := Node3D.new()

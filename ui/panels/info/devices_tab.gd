@@ -3,7 +3,7 @@ class_name InfoDevicesTab extends InfoTab
 ###########################
 ## Блок «Пульт и провода» во вкладке «Настройки» (ATTN_10 D4, U5a.4)
 ###########################
-## Встроен в InfoSettingsTab (embed), создается кодом. У 3D-пульта: модель, выводы, «Автопроводка», сброс защиты, общий флаг «проводка обязательна».
+## Встроен в InfoSettingsTab (embed), создается кодом. У 3D-пульта: модель, выводы с токами и состоянием, сброс защиты, общий флаг «проводка обязательна».
 ## У провода: «Скрутка» (меняет полярность), куда ведёт.
 
 var _src_box: VBoxContainer
@@ -27,10 +27,6 @@ func _setup() -> void:
 	_src_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_src_info.custom_minimum_size = Vector2(120, 0)
 	_src_box.add_child(_src_info)
-	var auto_btn := Button.new()
-	auto_btn.text = "Автопроводка (провода к клипам по меткам)"
-	auto_btn.pressed.connect(_on_autowire_pressed)
-	_src_box.add_child(auto_btn)
 	var reset_btn := Button.new()
 	reset_btn.text = "Сбросить защиту источника"
 	reset_btn.pressed.connect(_on_reset_pressed)
@@ -56,7 +52,7 @@ func _setup() -> void:
 	color_label.text = "Цвет провода"
 	color_row.add_child(color_label)
 	_color = OptionButton.new()
-	_color.add_item("Авто (шина синяя)", 0)
+	_color.add_item("Авто", 0)
 	for i in C_Wire.PALETTES.size():
 		_color.add_item(String(C_Wire.PALETTES[i]["name"]), i + 1)
 	_color.item_selected.connect(_on_color_selected)
@@ -74,7 +70,6 @@ func can_show(entity: Entity) -> bool:
 
 
 func _on_bind() -> void:
-	footer_message(&"auto_src", "")
 	refresh()
 
 
@@ -115,18 +110,6 @@ func _on_color_selected(index: int) -> void:
 	var w := target.get_comp(C_Wire) as C_Wire
 	if w != null:
 		w.set_palette(index - 1)
-
-
-func _on_autowire_pressed() -> void:
-	var ps := target.get_comp(C_PowerSource) as C_PowerSource if target else null
-	if ps == null:
-		return
-	var n := ps.autowire(target.get_parent())
-	if n > 0:
-		footer_message(&"auto_src", "Создано проводов: %d" % n, &"ok")
-	else:
-		footer_message(&"auto_src", "Нечего подключать: нет клипов с метками этого источника или они уже с проводом", &"warn")
-	refresh()
 
 
 func _on_reset_pressed() -> void:

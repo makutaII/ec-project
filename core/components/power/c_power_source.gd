@@ -20,7 +20,6 @@ var source: PowerSource
 
 var _body: StaticBody3D
 var _knobs: Array[Node3D] = []         # поворотная часть ручки каждого вывода
-var _labels: Array[Label3D] = []
 var _terms: Array[PowerTerminal] = []
 var _lamps: Dictionary = {}            # "mains" / "over" / "short" -> MeshInstance3D
 var _estop_mesh: MeshInstance3D
@@ -115,13 +114,6 @@ func _build() -> void:
 		_add_knob(i, Vector3(x, H, -0.4))
 		var term := PowerTerminal.create(instance, entity, PowerTerminal.Kind.TRACK, PowerTerminal.Role.SRC, StringName("out_%d" % i), Vector3(x, 0.8, DEPTH * 0.5 + 0.2))
 		_terms.append(term)
-		var lab := Label3D.new()
-		lab.pixel_size = 0.02
-		lab.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		lab.no_depth_test = true
-		lab.position = Vector3(x, H + 1.6, -0.4)
-		instance.add_child(lab)
-		_labels.append(lab)
 
 	# Кнопки по правому краю: стоп, сеть, сброс. Лампы рядом
 	var bx := width * 0.5 - 0.7
@@ -284,13 +276,6 @@ func _refresh_display() -> void:
 	for i in source.outputs.size():
 		var o := source.outputs[i]
 		_knobs[i].rotation_degrees.y = -o.command * ANGLE_RANGE / 100.0
-		var text := "Вывод %d%s\n%+d%%" % [o.label, (" " + o.suffix) if o.suffix != "" else "", o.command]
-		if o.tripped:
-			text += "  ⚡ " + o.state_text()
-		elif PGM.get_power(o.label) != 0.0:
-			text += "  %.2f А" % o.current
-		_labels[i].text = text
-		_labels[i].modulate = Color(1, 0.3, 0.25) if o.tripped else (Color(1, 0.8, 0.2) if o.state == PowerOutput.State.OVERLOAD else Color.WHITE)
 	var over := false
 	var short := false
 	for o in source.outputs:
@@ -329,26 +314,6 @@ func sync_terminals() -> void:
 	for i in _terms.size():
 		if i < source.outputs.size():
 			_terms[i].output_label = source.outputs[i].label
-
-
-## Автопроводка (D4): провод от каждого свободного вывода к клипам, у которых этот номер задан меткой
-## (виртуальная проводка превращается в физическую). Возвращает число созданных проводов
-func autowire(parent: Node) -> int:
-	if source == null:
-		return 0
-	sync_terminals()
-	var made := 0
-	for i in _terms.size():
-		var t := _terms[i]
-		for clip in PGM.active_clips:
-			if not is_instance_valid(clip) or clip.terminal == null or not is_instance_valid(clip.terminal):
-				continue
-			if clip.net_id != t.output_label or clip.wired or not clip.terminal.is_free():
-				continue
-			# XX claude-wire W7: провод лежит на поверхностях, под столом через ввод и по нижней полке (AutoWire), не дугой по воздуху
-			if C_Wire.create_wire(parent, t, clip.terminal, AutoWire.points(t, clip.terminal, made)) != null:
-				made += 1
-	return made
 
 
 # ------ СЕЙВ ------

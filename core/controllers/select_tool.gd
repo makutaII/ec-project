@@ -20,7 +20,7 @@ var lmb_consumed := false   # нажатие забрал компонент (р
 var rmb_consumed := false
 var handle_dragging := false
 
-# XX claude-switch: выделение рамкой. Шаг 1: выбрать группу (по категориям) и удалить. Только режим Build
+# XX claude-switch: выделение рамкой. Шаг 1: выбрать группу (по категориям) и удалить. Режимы Build, «горки» и Operate (блоки и провода, XX claude-wire W9e)
 const MARQUEE_MIN_PX := 8.0   # рамка начинается, когда мышь ушла дальше этого от точки нажатия
 var _group := GroupSelection.new()
 var _marquee_armed := false   # ЛКМ нажата на пустом месте (или с Ctrl): может начаться рамка
@@ -109,13 +109,14 @@ func handle_input(event: InputEvent):
 			_shift_click = null
 			_group_drag_candidate = null
 			var in_build: bool = Global.current_mode == &'build' or Global.current_mode == &'coaster'   # XX claude-coaster: рамка и группа и в режиме «горки»
-			var shift: bool = in_build and Actions.shift()
+			var in_group: bool = in_build or Global.current_mode == &'operate'   # XX claude-wire W9e: рамка и в Operate (блоки и провода), группу там не двигают
+			var shift: bool = in_group and Actions.shift()
 			# Нажатие на члене группы без модификаторов: группа остается, драг потащит ее всю, клик без драга выберет только его.
 			# Рамку при этом не взводим: иначе она начнется на 8 px, раньше драга на 10 px, и снимет группу
 			if in_build and clicked_entity != null and not shift and not Actions.ctrl() and _group.has_member(clicked_entity):
 				_group_drag_candidate = clicked_entity
 				clicked_entity = null
-			if in_build and _group_drag_candidate == null and (clicked_entity == null or shift or Actions.ctrl()):
+			if in_group and _group_drag_candidate == null and (clicked_entity == null or shift or Actions.ctrl()):
 				_marquee_armed = true
 				_marquee_start = event.position
 				if shift:
@@ -559,8 +560,8 @@ func _try_start_wire() -> bool:
 		return false
 	var hit := controller.get_mouse_ray(Global.active_layers(["power"]))
 	var t := hit.get("collider") as PowerTerminal if not hit.is_empty() else null
-	if t == null:
-		return false
+	if t == null or not t.is_shown():
+		return false   # скрытая опцией «Клеммы» клемма провод не начинает
 	controller.switch_tool(wt)
 	if controller.active_tool != wt:
 		return false   # инструмент не включился (стройка закрыта в «Заезде»)

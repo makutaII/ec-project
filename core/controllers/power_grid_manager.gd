@@ -51,6 +51,9 @@ var active_clips: Array[C_PowerClip] = []
 # Флаг включения визуального повер-слоя
 var is_power_layer_active: bool = false
 
+## XX claude-wire W9e: показаны ли клеммы на объектах (опция «Клеммы» боковой панели, по умолчанию да, как раньше)
+var terminals_visible: bool = true
+
 # флаг ожидания пересчета сети
 var _recalc_pending: bool = false
 
@@ -78,6 +81,8 @@ var log_recalc: bool = false
 ## ⚡Сигналы
 # ⚡Сигнал о включении визуального повер-слоя на столе
 signal power_layer_toggled(is_active: bool)
+## XX claude-wire W9e: клеммы на объектах показаны или скрыты (PowerTerminal.is_shown)
+signal terminals_visibility_changed(on: bool)
 
 # ⚡Сигналы в UI
 @warning_ignore("unused_signal")
@@ -1040,6 +1045,14 @@ func _tracks_in_nets() -> int:
 		n += int(net_info[k].tracks)
 	return n
 
+
+
+## Опция «Клеммы» боковой панели: показать или скрыть клеммы на объектах (клипы на траках остаются)
+func set_terminals_visible(on: bool) -> void:
+	if on == terminals_visible:
+		return
+	terminals_visible = on
+	terminals_visibility_changed.emit(on)
 
 
 # Срабатывает при переключении слоя электрики в топ панели

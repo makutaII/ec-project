@@ -17,11 +17,6 @@ const SKIP := ["res://addons/", "res://tests/", "res://ui/templates/"]
 
 ## Файл -> почему Label3D там пока допустим
 const ALLOWED := {
-	"res://core/components/power/c_power_device.gd": "U20a.4: состояние устройства на модели (слой питания)",
-	"res://core/components/power/c_power_source.gd": "U20a.4: выводы источника на модели (слой питания)",
-	"res://core/components/power/c_wire.gd": "U20a.4: метка перекрученного провода",
-	"res://data/tracks/power_clip.tscn": "U20a.4: ContourLabel клипа питания",
-	"res://data/tracks/G231.tscn": "U20a.4: ContourLabel клипа питания",
 	"res://ui/debug/layout_overlay.gd": "отладка: подписи вкладки Layout, не игровой интерфейс",
 	"res://core/library/icon_studio/studio_world.gd": "не создает метки: исключает Label3D из габарита иконки",
 	"res://core/controllers/info_tips.gd": "в комментарии: описание правила",

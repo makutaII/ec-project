@@ -3,8 +3,7 @@ class_name InfoSwitchboxTab extends InfoTab
 ###########################
 ## Блок «Коммутатор» во вкладке «Настройки» (ATTN_10 D5, U5a.4)
 ###########################
-## Встроен в InfoSettingsTab (embed). У универсального переключателя, кнопки, реверсора и предохранителя: положение, замена предохранителя, лимит тока,
-## «Автопроводка» устройства, список игровых задач с проверкой условий (PowerTasks).
+## Встроен в InfoSettingsTab (embed). У универсального переключателя, кнопки, реверсора и предохранителя: положение, замена предохранителя, лимит тока, число клемм, вид клемм (рельсы или шина).
 
 var _state: Label
 var _pos_box: HBoxContainer
@@ -20,7 +19,6 @@ var _accessory: CheckBox
 var _latching: CheckBox
 var _limit_box: HBoxContainer
 var _out_limit: SpinBox
-var _tasks: Label
 var _syncing := false
 
 
@@ -83,17 +81,6 @@ func _setup() -> void:
 	_out_limit.value_changed.connect(_on_out_limit_changed)
 	_limit_box.add_child(_out_limit)
 
-	var auto_btn := Button.new()
-	auto_btn.text = "Автопроводка (пульт → устройство → клипы)"
-	auto_btn.pressed.connect(_on_autowire)
-	box.add_child(auto_btn)
-
-	box.add_child(HSeparator.new())
-	block_heading(box, "Задачи")
-	_tasks = Label.new()
-	_tasks.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_tasks.custom_minimum_size = Vector2(120, 0)
-	box.add_child(_tasks)
 
 
 func can_show(entity: Entity) -> bool:
@@ -101,7 +88,6 @@ func can_show(entity: Entity) -> bool:
 
 
 func _on_bind() -> void:
-	footer_message(&"auto_dev", "")
 	footer_message(&"terminal_count", "")
 	var dev := _dev()
 	if dev != null:
@@ -140,11 +126,6 @@ func refresh() -> void:
 		_syncing = false
 		_replace.disabled = not fuse.blown
 	_refresh_options(dev)
-	var parts: PackedStringArray = []
-	for id in PowerTasks.TASKS:
-		var r := PowerTasks.evaluate(id, panel.get_tree())
-		parts.append("%s %s\n%s" % ["✔" if r.done else "•", PowerTasks.TASKS[id], "\n".join(PackedStringArray(r.lines))])
-	_tasks.text = "\n\n".join(parts)
 
 
 func _on_pos(i: int) -> void:
@@ -251,15 +232,3 @@ func _on_replace() -> void:
 	if f:
 		f.replace_fuse()
 		refresh()
-
-
-func _on_autowire() -> void:
-	var dev := _dev()
-	if dev == null:
-		return
-	var n := dev.autowire(target.get_parent())
-	if n > 0:
-		footer_message(&"auto_dev", "Создано проводов: %d" % n, &"ok")
-	else:
-		footer_message(&"auto_dev", "Нечего подключать: нужен пульт с выводом, клипы с метками его вывода", &"warn")
-	refresh()

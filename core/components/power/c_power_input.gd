@@ -68,7 +68,7 @@ func on_added() -> void:
 func _join() -> void:
 	add_to_group(&"power_input")
 	if kind == PowerTerminal.Kind.ACCESSORY:
-		add_to_group(&"bus_terminal")   # группа шины: C_BusSource.autowire
+		add_to_group(&"bus_terminal")   # группа шины: потребители шины для PGM
 
 
 func _leave() -> void:

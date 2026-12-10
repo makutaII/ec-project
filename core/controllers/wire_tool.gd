@@ -282,7 +282,8 @@ func _terminal_under_mouse() -> PowerTerminal:
 	var hit := controller.get_mouse_ray(Global.active_layers(["power"]))
 	if hit.is_empty():
 		return null
-	return hit.collider as PowerTerminal
+	var t := hit.collider as PowerTerminal
+	return t if t != null and t.is_shown() else null   # XX claude-wire W9e: скрытую опцией «Клеммы» не берём
 
 
 func _end_under_mouse() -> WireEnd:

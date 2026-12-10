@@ -270,26 +270,6 @@ func on_lever_pressed(data: Dictionary) -> void:
 		data.consumed = true
 
 
-## Автопроводка шины: каждый потребитель с клеммой без провода соединяется с ближайшим выводом этого пульта
-func autowire(parent: Node) -> int:
-	_lane = 0
-	var made := 0
-	for n in get_tree().get_nodes_in_group(&"bus_terminal"):
-		var bt := n as C_BusTerminal
-		if bt == null or not is_instance_valid(bt.terminal) or not bt.terminal.is_free() or not bt.terminal.wires.is_empty():
-			continue
-		var best: PowerTerminal = null
-		var best_d := INF
-		for t: PowerTerminal in _terms.values():
-			var d := t.global_position.distance_to(bt.terminal.global_position)
-			if d < best_d:
-				best_d = d
-				best = t
-		if best != null and PowerTerminal.can_connect(best, bt.terminal) and _connect(parent, best, bt.terminal):
-			made += 1
-	return made
-
-
 func save_data() -> Dictionary:
 	return {"outputs": outputs, "limit": limit_a, "on": _on.duplicate()}
 
