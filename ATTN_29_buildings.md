@@ -42,6 +42,8 @@
 | `data/library/info/building.house.building_gen.tres` | паспорт генератора для Library |
 | `tests/building_gen_test.tscn`, `tests/building_gen_view.tscn`, `tests/building_store_test.tscn` | тесты и просмотр (§29.7) |
 | `tools/blender/ec_building_tools.py`, `tools/blender/CHEATSHEET_BUILDING.md`, `tools/test_building_pack.py` | плагин Blender для пакетов блоков v2, шпаргалка, проверка правил без Blender (§29.10) |
+| `core/components/buildings/building_element.gd`, `building_pack.gd`, `building_catalog.gd` | `BuildingElement` (блок или деталь), `BuildingPack` (пакет из `.glb`), `BuildingCatalog` (каталог пакетов), этап BG1 |
+| `tools/building_pack_fixture.py`, `tests/building_catalog_test.tscn` | эталонный пакет `ref.glb` без Blender (файл локальный: `*.glb` в `.gitignore`) и проверка загрузчика в редакторе |
 
 Правки в чужих файлах: `core/components/trains/c_mechanisms.gd` (`set_light_configs`, `_create_lamps`), `core/library/model_studio.gd` (вкладка «Здания», `extend_variant` перед «В игру»), `core/library/workspace/workspace.gd` (`extend_variant`), `core/library/icon_studio/studio_world.gd` (`remeasure`), `core/controllers/tool_controller.gd` (`select_build_object` разворачивает обёртку), `ui/toolbar/entity_catalog_provider.gd` и `core/catalog_meta.gd` (тег «Мои здания»).
 
@@ -286,6 +288,36 @@
 6. «Экспорт .glb» с полем стиля `brick`: файл `data/buildings/packs/brick/brick.glb`, в отчёте строка «Экспортировано» и блок «Проверка готового файла» без ERROR. Открыть `.glb` в Godot (двойной щелчок в FileSystem): импорт без ошибок.
 7. Вне Blender: `python tools/test_building_pack.py` печатает «Итог: все проверки прошли».
 
+### Каталог пакетов (BG1)
+
+Статус: код написан, в редакторе не проверен. Решения BG0 не менялись.
+
+**Источник.** `data/buildings/packs/<id>/<id>.glb`, один файл это один пакет (стиль). Каталог читает только эти папки (без рекурсии), положить новую папку с `.glb` достаточно: код менять не нужно. Эталон для тестов: `data/buildings/packs/ref/ref.glb`. Файлы `.glb` в репозиторий не попадают (`*.glb` в `.gitignore`, как у моделей), поэтому эталон собирается локально: `python tools/building_pack_fixture.py data/buildings/packs/ref/ref.glb` (из тех же данных, что кнопка «Создать эталон» в Blender). В репозиторий уходят только `ref.glb.import` и `.uid`.
+
+**Классы** (`core/components/buildings/`):
+
+| Класс | Что это |
+|---|---|
+| `BuildingElement` | блок или деталь: роль (`blk_wall_span_low_v2`), база роли, вид, сегмент, вариант, меш, габарит, группы покраски по поверхностям, число треугольников, слоты `{type, position, size}`; `parse_role`, `group_of`, `from_mesh_node` |
+| `BuildingPack` | пакет из одной сцены: `style`, `module`, `elements` по роли, `errors`, `warnings`; `usable()`, `block(база, вариант)`, `variants(база)`, `details(тип)`, `slots_of(тип)`, `missing_blocks()`; `read(корень, id)` разбирает уже загруженное дерево узлов (тесту не нужен файл) |
+| `BuildingCatalog` | `ids()` (папки с импортированным `.glb`), `pack(id)` (кэш, никогда не null), `reload()`, `validate()` (строки ERROR и WARN по всем пакетам), `pack_path(id)` |
+
+**Оси Godot.** Импортёр поворачивает оси Blender: стена идёт вдоль +X, высота +Y, наружная грань смотрит в +Z, толщина уходит в -Z. Блок лежит в углу габарита: x 0..W, y 0..H, z -T..0. Деталь: центр по X и Y, задняя грань на Z = 0, тело наружу (+Z). Слот: позиция в системе блока (центр проёма на наружной грани, z около 0), размер (ширина, высота) из свойств `w` и `h`.
+
+**Что читается и что считается ошибкой.** Роли берутся из метаданных узла `extras` (как у комнат). Ошибки (пакет не пригоден, `usable()` ложь): нет корня `bld_pack`, корней больше одного, `module` не 0.5, две части с одной ролью. Предупреждения (пакет читается): неизвестная роль, роль на узле без меша, масштаб узла не 1, размер блока не кратен 0.5, origin не по правилу, материал вне пяти групп, нет материала, слот без `w` и `h` (слот пропускается). Остальные проверки (стыки, высота этажа, слоты внутри блока, бюджет) делают Blender-плагин и `glb_preflight` (BG2): загрузчик берёт только то, без чего раскладка не соберёт здание.
+
+**Группа покраски** поверхности это `BuildingStyles.Surf` по имени материала: `paint_wall` стена, `paint_roof` крыша, `paint_plinth` цоколь, `glass_*` стекло, остальное (`trim_*` и чужие имена) отделка. Так покраска Library (зоны `Building#<поверхность>`) работает на зданиях из пакетов без изменений (решение §29.10).
+
+**Нет файла или он битый:** `BuildingCatalog.pack(id)` возвращает пакет с `errors`, не бросает и не возвращает null.
+
+**Проверка BG1 в редакторе.**
+
+1. Собрать эталон: `python tools/building_pack_fixture.py data/buildings/packs/ref/ref.glb`. Открыть проект: Godot импортирует `ref.glb`, создаёт `ref.glb.import` и `.uid` для новых скриптов (их стоит закоммитить).
+2. `tests/building_catalog_test.tscn`, F6: в Output все строки PASS, итог `Building catalog: n/n`. Строка SKIP про `ref.glb` означает, что файл ещё не импортирован: закройте тест, дождитесь импорта и запустите снова.
+3. В отладчике или временной строкой `print(BuildingCatalog.validate())` убедиться, что для `ref` строк нет.
+4. Положить в `data/buildings/packs/<свой стиль>/<свой стиль>.glb` экспорт из Blender (BG0): `BuildingCatalog.ids()` показывает новый стиль, `validate()` перечисляет замечания.
+5. Испортить пакет (в Blender снять роль `bld_pack` у корня, экспорт): `pack(id).usable()` ложь, в `errors` «Нет корня пакета», игра не падает.
+
 ### Этапы и проверки в редакторе
 
 Godot при составлении не запускался; проверки выполняет автор.
@@ -293,7 +325,7 @@ Godot при составлении не запускался; проверки 
 | Этап | Содержание | Проверка в редакторе |
 |---|---|---|
 | BG0 [S] | схема имён и размеров пакета; эталонный пакет; плагин Blender для пакетов | см. «Формат пакета (BG0)»: плагин, эталон, проверка по шагам, экспорт |
-| BG1 [M] | `BuildingCatalog`, `ElementDef`, чтение ролей | `building_catalog_test`, F6: PASS; битый пакет не роняет игру |
+| BG1 [M] | `BuildingCatalog`, `BuildingElement`, чтение ролей | см. «Каталог пакетов (BG1)»: `building_catalog_test`, F6; битый пакет не роняет игру |
 | BG2 [M] | панель Blender и preflight для пакетов | блок не по сетке даёт ERROR с понятным текстом |
 | BG3 [L] | раскладка v2 и Замена | `building_layout_test`: детерминизм, стена без щелей, пакет без угла даёт Замену |
 | BG4 [M] | построитель v2, коллизия, свет, бюджет | `building_gen_view`: здание из блоков, окна светятся, числа в Output |

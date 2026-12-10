@@ -261,6 +261,51 @@ with tempfile.TemporaryDirectory() as td:
     except ValueError:
         check("glb: не glb даёт ValueError", True)
 
+# ---------------------------------------------------------------- эталонный .glb (tools/building_pack_fixture.py, его читает Godot: BuildingCatalog)
+sys.path.insert(0, HERE)
+import building_pack_fixture as FX   # noqa: E402
+
+with tempfile.TemporaryDirectory() as td:
+    g = os.path.join(td, "ref.glb")
+    open(g, "wb").write(FX.to_glb())
+    raw = open(g, "rb").read()
+    check("fixture: сигнатура и длина glb", raw[:4] == b"glTF" and struct.unpack("<I", raw[8:12])[0] == len(raw), len(raw))
+    jlen = struct.unpack("<I", raw[12:16])[0]
+    gl = json.loads(raw[20:20 + jlen].decode("utf-8"))
+    blen = struct.unpack("<I", raw[20 + jlen:24 + jlen])[0]
+    check("fixture: двоичный блок совпадает с buffers[0]", gl["buffers"][0]["byteLength"] == blen)
+    ok = all(v["byteOffset"] + v["byteLength"] <= blen and v["byteOffset"] % 4 == 0 for v in gl["bufferViews"])
+    check("fixture: bufferViews внутри блока и выровнены", ok)
+    nodes = B.read_glb_nodes(g)
+    roles = {ex.get("role") for _, ex in nodes if isinstance(ex, dict) and ex.get("role")}
+    expected = {"bld_pack", "slot_window"} | {p_["role"] for p_ in B.ref_blueprint()}
+    check("fixture: роли из эталона плагина на месте", roles == expected, roles ^ expected)
+    check("fixture: проверка ролей glb без ERROR", counts(B.verify_glb(nodes, expected))[0] == 0)
+    root = next(ex for _, ex in nodes if ex.get("role") == "bld_pack")
+    check("fixture: у корня style и module 0.5", root.get("style") == "ref" and root.get("module") == 0.5, root)
+    slot = next(ex for _, ex in nodes if ex.get("role") == "slot_window")
+    check("fixture: у слота w и h", slot.get("w") == 1.0 and slot.get("h") == 1.2, slot)
+    # габариты мешей в осях glTF: блок x 0..W, y 0..H, z -T..0 (Blender y -> glTF -z); деталь по центру, тело в +Z
+    by_name = {n["name"]: n for n in gl["nodes"]}
+    for part in B.ref_blueprint():
+        nd = by_name[part["role"]]
+        mesh = gl["meshes"][nd["mesh"]]
+        lo = [min(gl["accessors"][pr["attributes"]["POSITION"]]["min"][i] for pr in mesh["primitives"]) for i in range(3)]
+        hi = [max(gl["accessors"][pr["attributes"]["POSITION"]]["max"][i] for pr in mesh["primitives"]) for i in range(3)]
+        bl, bh = part["bmin"], part["bmax"]
+        want_lo, want_hi = (bl[0], bl[2], -bh[1]), (bh[0], bh[2], -bl[1])
+        check("fixture: габарит %s" % part["role"], all(abs(lo[i] - want_lo[i]) < 1e-6 and abs(hi[i] - want_hi[i]) < 1e-6 for i in range(3)), (lo, hi, want_lo, want_hi))
+    win = by_name["det_window_1"]
+    check("fixture: у окна два материала", len(gl["meshes"][win["mesh"]]["primitives"]) == 2)
+    sw = by_name["slot_window"]
+    check("fixture: слот в оси glTF (x 1.0, y 1.5, z 0)", [round(v, 6) for v in sw["translation"]] == [1.0, 1.5, 0.0], sw["translation"])
+    mats = {m["name"] for m in gl["materials"]}
+    check("fixture: материалы из пяти групп", mats == set(B.REF_MATERIALS) and all(B.mat_group(m) for m in mats), mats)
+    check("fixture: индексы вершин не выходят за счётчики", all(max(struct.unpack("<%dH" % gl["accessors"][pr["indices"]]["count"], raw[20 + jlen + 8 + gl["bufferViews"][gl["accessors"][pr["indices"]]["bufferView"]]["byteOffset"]:][:gl["accessors"][pr["indices"]]["count"] * 2])) < gl["accessors"][pr["attributes"]["POSITION"]]["count"] for m_ in gl["meshes"] for pr in m_["primitives"]))
+repo_glb = os.path.join(HERE, "..", "data", "buildings", "packs", "ref", "ref.glb")
+if os.path.exists(repo_glb):
+    check("fixture: файл в репозитории совпадает с генератором (пересоберите building_pack_fixture.py)", open(repo_glb, "rb").read() == FX.to_glb())
+
 # ---------------------------------------------------------------- часть для Blender с подставным bpy: подсказки и панели
 
 
