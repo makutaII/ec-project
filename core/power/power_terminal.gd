@@ -35,9 +35,6 @@ var link_fn: Callable = Callable()
 
 var _mesh: MeshInstance3D
 
-## Ключ клеммы клипа питания на траке: такие клеммы видны всегда
-const CLIP_KEY := &"clip"
-
 
 static func create(parent: Node3D, owner_entity: Entity, term_kind: Kind, term_role: Role, term_key: StringName, local_pos: Vector3, term_polarity := 1) -> PowerTerminal:
 	var t := PowerTerminal.new()
@@ -73,10 +70,15 @@ func _ready() -> void:
 	refresh_shown()
 
 
-## XX claude-wire W9e: показана ли клемма. Опция «Клеммы» боковой панели (PGM.terminals_visible) скрывает клеммы на объектах
-## (потребители, пульты, блоки, переключатели); клеммы клипов на траках видны всегда. Скрытую клемму нельзя взять мышью
+## XX claude-wire W9e, W9f: показана ли клемма. Опция «Клеммы» боковой панели (PGM.terminals_visible) скрывает клеммы на объектах сети:
+## клипы на траках, дороги, дома, фонари и прочих потребителей. Клеммы приборов (пульты, контроллеры, контакторы, селекторы, клеммники)
+## видны всегда: это обслуживание сети. Скрытую клемму нельзя взять мышью
 func is_shown() -> bool:
-	return PGM.terminals_visible or key == CLIP_KEY
+	return PGM.terminals_visible or _is_device_terminal()
+
+
+func _is_device_terminal() -> bool:
+	return host != null and (host.has_comp(C_PowerSource) or host.has_comp(C_PowerDevice))
 
 
 func refresh_shown() -> void:

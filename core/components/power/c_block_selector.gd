@@ -81,10 +81,10 @@ func set_inputs(n: int) -> String:
 	for i in inputs:
 		var t := term(KEYS[i])
 		if t != null:
-			t.position.x = _x(i)
+			_move_term(t, KEYS[i], _x(i))
 	var out := term(&"out")
 	if out != null:
-		out.position.x = _x(inputs)
+		_move_term(out, &"out", _x(inputs))
 	if pos > inputs:
 		pos = 0
 	_collect_meshes()

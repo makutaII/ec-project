@@ -19,6 +19,12 @@ var _body: StaticBody3D
 var _ctl: StaticBody3D
 var _knob: MeshInstance3D
 var _terms: Dictionary = {}   # key -> PowerTerminal
+## Габарит корпуса: у кодового корпуса W, H, DEPTH (ширина растёт у пульта шины), у сцены из конфига по её мешам (PowerScene.bounds)
+var _width := W
+var _top := H
+var _depth := DEPTH
+var _body_mesh: MeshInstance3D
+var _body_shape: CollisionShape3D
 
 
 # --- для наследников ---
@@ -69,26 +75,39 @@ func on_added() -> void:
 
 
 func _build() -> void:
-	instance = Node3D.new()
-	instance.name = "PowerDevice"
-	entity.add_child(instance)
-	_body = StaticBody3D.new()
-	_body.name = "Body"
-	_body.collision_layer = Global.active_layers(["power"])
-	_body.collision_mask = 0
-	instance.add_child(_body)
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(W, H, DEPTH)
-	shape.shape = box
-	shape.position = Vector3(0, H * 0.5, 0)
-	_body.add_child(shape)
-	_box(_body, Vector3(W, H, DEPTH), Vector3(0, H * 0.5, 0), Color(0.3, 0.3, 0.34))
+	var custom := PowerScene.instantiate(scene)
+	if custom != null:
+		# XX claude-wire W9f: корпус из сцены конфига, габарит по её мешам
+		instance = custom
+		instance.name = "PowerDevice"
+		entity.add_child(instance)
+		var b := PowerScene.bounds(instance)
+		if b.size != Vector3.ZERO:
+			_width = b.size.x
+			_top = b.end.y
+			_depth = b.size.z
+		_body = PowerScene.ensure_body(instance, Global.active_layers(["power"]))
+	else:
+		instance = Node3D.new()
+		instance.name = "PowerDevice"
+		entity.add_child(instance)
+		_body = StaticBody3D.new()
+		_body.name = "Body"
+		_body.collision_layer = Global.active_layers(["power"])
+		_body.collision_mask = 0
+		instance.add_child(_body)
+		_body_shape = CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(W, H, DEPTH)
+		_body_shape.shape = box
+		_body_shape.position = Vector3(0, H * 0.5, 0)
+		_body.add_child(_body_shape)
+		_body_mesh = _box(_body, Vector3(W, H, DEPTH), Vector3(0, H * 0.5, 0), Color(0.3, 0.3, 0.34))
 
 	_ctl = StaticBody3D.new()
 	_ctl.collision_layer = Global.active_layers(["handles"])
 	_ctl.collision_mask = 0
-	_ctl.position = Vector3(0, H, -0.5)
+	_ctl.position = PowerScene.local_pos(instance, "Ctl", Vector3(0, _top, -0.5))
 	var cs := CollisionShape3D.new()
 	var cyl := CylinderShape3D.new()
 	cyl.radius = 0.7
@@ -129,10 +148,27 @@ var term_kind: PowerTerminal.Kind = PowerTerminal.Kind.TRACK
 
 
 func _add_term(key: StringName, role: PowerTerminal.Role, x: float) -> PowerTerminal:
-	var t := PowerTerminal.create(instance, entity, term_kind, role, key, Vector3(x, 0.6, DEPTH * 0.5 + 0.2))
+	# XX claude-wire W9f: метка Term_<ключ> сцены конфига важнее места по умолчанию
+	var t := PowerTerminal.create(instance, entity, term_kind, role, key, PowerScene.local_pos(instance, "Term_" + String(key), Vector3(x, 0.6, _depth * 0.5 + 0.2)))
 	t.link_fn = Callable(self, "_links_of")
 	_terms[key] = t
 	return t
+
+
+## Сдвинуть клемму по X, когда меняется их число. Клемма на метке сцены конфига стоит на ней и не двигается
+func _move_term(t: PowerTerminal, key: StringName, x: float) -> void:
+	if t != null and not PowerScene.has_anchor(instance, "Term_" + String(key)):
+		t.position.x = x
+
+
+## Ширина кодового корпуса (пульт шины растёт с числом выводов). У корпуса из сцены конфига ширина своя, не меняется
+func _set_body_width(w: float) -> void:
+	if _body_mesh == null or _body_shape == null:
+		return
+	w = maxf(w, W)
+	_width = w
+	(_body_mesh.mesh as BoxMesh).size = Vector3(w, H, DEPTH)
+	(_body_shape.shape as BoxShape3D).size = Vector3(w, H, DEPTH)
 
 
 func term(key: StringName) -> PowerTerminal:

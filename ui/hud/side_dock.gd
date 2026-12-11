@@ -33,6 +33,10 @@ var _hints_row: ToggleRow
 var _distance_row: ToggleRow   # XX claude-car CS4g: контроль дистанции между машинами
 
 
+func _enter_tree() -> void:
+	add_to_group(&"side_dock")   # XX claude-wire W9f: панель индикаторов держится ниже его язычка
+
+
 func _ready() -> void:
 	super._ready()
 	_opts = Global.build_options
@@ -68,7 +72,7 @@ func _ready() -> void:
 	_power_row.value_changed.connect(func(v: Variant) -> void:
 		PGM.toggle_power_layer(bool(v))
 		note_action())
-	# XX claude-wire W9e: клеммы потребителей, пультов, блоков и переключателей (клипы на траках видны всегда)
+	# XX claude-wire W9e, W9f: клеммы клипов, дорог, домов и фонарей (клеммы приборов: пультов, контроллеров, контакторов, селекторов видны всегда)
 	_terminals_row = _add_toggle("Клеммы", true)
 	_terminals_row.value_changed.connect(func(v: Variant) -> void:
 		PGM.set_terminals_visible(bool(v))

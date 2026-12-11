@@ -82,7 +82,7 @@ func set_count(n: int) -> String:
 	for i in count:
 		var tt := term(_term_key(i))
 		if tt != null:
-			tt.position.x = _term_x(i)
+			_move_term(tt, _term_key(i), _term_x(i))
 	_collect_meshes()   # список мешей C_Visual (оверлей выбора, контур) без убранных клемм и с добавленными
 	_changed()
 	return ""

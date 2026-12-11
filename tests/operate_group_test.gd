@@ -5,7 +5,7 @@ extends Node
 ## Результат в Output: во всех строках OK, в конце ИТОГ: OK.
 ## Проверяет: в Operate рамка берёт блоки и провода (ключи block, wire), не берёт траки и поезда; фильтр по ключам; скрытое видом Operate
 ## (LYM.wiring_active) рамка не берёт; провод попадает в рамку по точкам ломаной, а не по нулю мира; в Build блоки рамкой не берутся;
-## опция «Клеммы» (PGM.set_terminals_visible) прячет клеммы объектов, клемма клипа остаётся.
+## опция «Клеммы» (PGM.set_terminals_visible) прячет клеммы клипа, дома и фонаря, клеммы прибора (предохранитель) остаются.
 
 var _bad := 0
 
@@ -27,6 +27,15 @@ func _entity(root: Node3D, category: StringName, pos: Vector3, selectable := tru
 	var e := f.create_from_setting(s)
 	f.free()
 	root.add_child(e)
+	e.global_position = pos
+	return e
+
+
+func _real_entity(path: String, pos: Vector3) -> Entity:
+	var f := EntityFactory.new()
+	var e := f.create_from_setting(load(path) as EntitySetting)
+	f.free()
+	add_child(e)
 	e.global_position = pos
 	return e
 
@@ -93,18 +102,22 @@ func _ready() -> void:
 	Global.current_mode = mode_was
 
 	print("== 5. Опция «Клеммы»")
-	var host := _entity(root, &"dc_controller", Vector3(100, 0, 0))
-	var t_obj := PowerTerminal.create(host, host, PowerTerminal.Kind.TRACK, PowerTerminal.Role.SRC, &"out_1", Vector3.ZERO)
+	var host := _entity(root, &"track", Vector3(100, 0, 0))
 	var t_clip := PowerTerminal.create(host, host, PowerTerminal.Kind.TRACK, PowerTerminal.Role.SINK, &"clip", Vector3(1, 0, 0))
+	var house := _entity(root, &"building", Vector3(98, 0, 0))
+	var t_house := PowerTerminal.create(house, house, PowerTerminal.Kind.ACCESSORY, PowerTerminal.Role.SINK, &"bus", Vector3.ZERO)
+	var fuse_e := _real_entity("res://data/power/objects/fuse_01.tres", Vector3(96, 0, 0))
+	var t_dev := fuse_e.get_comp(C_PowerDevice).term(&"in") as PowerTerminal
 	await get_tree().process_frame
-	check("по умолчанию клеммы показаны", PGM.terminals_visible and t_obj.is_shown() and t_clip.is_shown() and t_obj.get_child(1).visible)
+	check("по умолчанию клеммы показаны", PGM.terminals_visible and t_clip.is_shown() and t_house.is_shown() and t_dev.is_shown())
 	PGM.set_terminals_visible(false)
-	check("опция выключена: клемма объекта скрыта и не берётся", not t_obj.is_shown() and not (t_obj.get_child(1) as MeshInstance3D).visible)
-	check("опция выключена: клемма клипа остаётся", t_clip.is_shown() and (t_clip.get_child(1) as MeshInstance3D).visible)
-	var late := PowerTerminal.create(host, host, PowerTerminal.Kind.ACCESSORY, PowerTerminal.Role.SINK, &"bus", Vector3(2, 0, 0))
+	check("опция выключена: клемма клипа на траке скрыта", not t_clip.is_shown() and not (t_clip.get_child(1) as MeshInstance3D).visible)
+	check("опция выключена: клемма дома скрыта", not t_house.is_shown() and not (t_house.get_child(1) as MeshInstance3D).visible)
+	check("опция выключена: клемма прибора остаётся", t_dev.is_shown() and (t_dev.get_child(1) as MeshInstance3D).visible)
+	var late := PowerTerminal.create(house, house, PowerTerminal.Kind.ACCESSORY, PowerTerminal.Role.SINK, &"bus2", Vector3(2, 0, 0))
 	await get_tree().process_frame
-	check("новая клемма при выключенной опции скрыта", not (late.get_child(1) as MeshInstance3D).visible)
+	check("новая клемма потребителя при выключенной опции скрыта", not (late.get_child(1) as MeshInstance3D).visible)
 	PGM.set_terminals_visible(true)
-	check("опция включена: все показаны", t_obj.is_shown() and (t_obj.get_child(1) as MeshInstance3D).visible and (late.get_child(1) as MeshInstance3D).visible)
+	check("опция включена: все показаны", t_clip.is_shown() and (t_clip.get_child(1) as MeshInstance3D).visible and (late.get_child(1) as MeshInstance3D).visible)
 
 	print("ИТОГ: ", "OK" if _bad == 0 else "ОШИБОК %d" % _bad)

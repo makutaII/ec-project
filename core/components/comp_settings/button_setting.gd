@@ -1,4 +1,4 @@
-class_name ButtonSetting extends ComponentSettings
+class_name ButtonSetting extends PowerDeviceSetting
 
 # XX claude-wire W9b (новый файл)
 ## Кнопка (C_PowerButton): с фиксацией или без, рельсы или шина аксессуаров
@@ -11,6 +11,7 @@ class_name ButtonSetting extends ComponentSettings
 
 func create_component(entity: Entity) -> Component:
 	var comp := C_PowerButton.new()
+	comp.scene = scene
 	comp.latching = latching
 	comp.accessory = accessory
 	entity.add_component(comp)

@@ -91,38 +91,54 @@ func _build() -> void:
 	var md := PowerModels.get_model(model)
 	var n: int = int(md.outputs)
 	var width := 3.0 + 3.0 * n
-	instance = Node3D.new()
-	instance.name = "PowerDevice"
-	entity.add_child(instance)
-
-	_body = StaticBody3D.new()
-	_body.name = "Body"
-	_body.collision_layer = Global.active_layers(["power"])
-	_body.collision_mask = 0
-	instance.add_child(_body)
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(width, H, DEPTH)
-	shape.shape = box
-	shape.position = Vector3(0, H * 0.5, 0)
-	_body.add_child(shape)
-	_add_box(_body, Vector3(width, H, DEPTH), Vector3(0, H * 0.5, 0), Color(0.22, 0.24, 0.28))
+	var top := H
+	var depth := DEPTH
+	var custom := PowerScene.instantiate(scene)
+	if custom != null:
+		# XX claude-wire W9f: корпус из сцены конфига, органы встают на её метки (PowerScene), габарит по мешам
+		instance = custom
+		instance.name = "PowerDevice"
+		entity.add_child(instance)
+		var b := PowerScene.bounds(instance)
+		if b.size != Vector3.ZERO:
+			width = b.size.x
+			top = b.end.y
+			depth = b.size.z
+		_body = PowerScene.ensure_body(instance, Global.active_layers(["power"]))
+	else:
+		instance = Node3D.new()
+		instance.name = "PowerDevice"
+		entity.add_child(instance)
+		_body = StaticBody3D.new()
+		_body.name = "Body"
+		_body.collision_layer = Global.active_layers(["power"])
+		_body.collision_mask = 0
+		instance.add_child(_body)
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(width, H, DEPTH)
+		shape.shape = box
+		shape.position = Vector3(0, H * 0.5, 0)
+		_body.add_child(shape)
+		_add_box(_body, Vector3(width, H, DEPTH), Vector3(0, H * 0.5, 0), Color(0.22, 0.24, 0.28))
 
 	var x0 := -width * 0.5 + 1.8
 	for i in n:
 		var x := x0 + 3.0 * i
-		_add_knob(i, Vector3(x, H, -0.4))
-		var term := PowerTerminal.create(instance, entity, PowerTerminal.Kind.TRACK, PowerTerminal.Role.SRC, StringName("out_%d" % i), Vector3(x, 0.8, DEPTH * 0.5 + 0.2))
+		_add_knob(i, PowerScene.local_pos(instance, "Ctl_out_%d" % i, Vector3(x, top, -0.4)))
+		var tpos := PowerScene.local_pos(instance, "Term_out_%d" % i, Vector3(x, 0.8, depth * 0.5 + 0.2))
+		var term := PowerTerminal.create(instance, entity, PowerTerminal.Kind.TRACK, PowerTerminal.Role.SRC, StringName("out_%d" % i), tpos)
 		_terms.append(term)
 
 	# Кнопки по правому краю: стоп, сеть, сброс. Лампы рядом
 	var bx := width * 0.5 - 0.7
-	_estop_mesh = _add_button(["estop"], Vector3(bx, H, DEPTH * 0.5 - 0.9), Color(0.8, 0.1, 0.1))
-	_add_button(["mains"], Vector3(bx, H, DEPTH * 0.5 - 2.0), Color(0.2, 0.6, 0.2))
-	_add_button(["reset"], Vector3(bx, H, DEPTH * 0.5 - 3.1), Color(0.2, 0.4, 0.85))
-	_lamps["mains"] = _add_lamp(Vector3(bx - 1.1, H, DEPTH * 0.5 - 2.0))
-	_lamps["over"] = _add_lamp(Vector3(bx - 1.1, H, DEPTH * 0.5 - 3.1))
-	_lamps["short"] = _add_lamp(Vector3(bx - 1.1, H, DEPTH * 0.5 - 0.9))
+	var bz := depth * 0.5
+	_estop_mesh = _add_button(["estop"], PowerScene.local_pos(instance, "Btn_estop", Vector3(bx, top, bz - 0.9)), Color(0.8, 0.1, 0.1))
+	_add_button(["mains"], PowerScene.local_pos(instance, "Btn_mains", Vector3(bx, top, bz - 2.0)), Color(0.2, 0.6, 0.2))
+	_add_button(["reset"], PowerScene.local_pos(instance, "Btn_reset", Vector3(bx, top, bz - 3.1)), Color(0.2, 0.4, 0.85))
+	_lamps["mains"] = _add_lamp(PowerScene.local_pos(instance, "Lamp_mains", Vector3(bx - 1.1, top, bz - 2.0)))
+	_lamps["over"] = _add_lamp(PowerScene.local_pos(instance, "Lamp_over", Vector3(bx - 1.1, top, bz - 3.1)))
+	_lamps["short"] = _add_lamp(PowerScene.local_pos(instance, "Lamp_short", Vector3(bx - 1.1, top, bz - 0.9)))
 
 
 func _add_box(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> MeshInstance3D:

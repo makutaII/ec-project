@@ -1,0 +1,109 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/hud/indicator_dock.gd" id="1_dock"]
+[ext_resource type="Script" path="res://ui/hud/dc_net_indicator.gd" id="2_dc"]
+[ext_resource type="Script" path="res://ui/hud/bus_net_indicator.gd" id="3_bus"]
+
+[sub_resource type="ButtonGroup" id="ButtonGroup_net"]
+
+[node name="IndicatorDock" type="Control"]
+layout_mode = 3
+anchors_preset = 0
+offset_right = 340.0
+offset_bottom = 200.0
+mouse_filter = 2
+script = ExtResource("1_dock")
+
+[node name="Body" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(320, 0)
+layout_mode = 0
+offset_right = 320.0
+offset_bottom = 200.0
+
+[node name="Box" type="VBoxContainer" parent="Body"]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="Header" type="PanelContainer" parent="Body/Box"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+theme_type_variation = &"PanelContainerHeader"
+
+[node name="HeaderRow" type="HBoxContainer" parent="Body/Box/Header"]
+layout_mode = 2
+
+[node name="Title" type="Label" parent="Body/Box/Header/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"LabelOnAccent"
+text = "Индикаторы"
+vertical_alignment = 1
+
+[node name="DcButton" type="Button" parent="Body/Box/Header/HeaderRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(64, 24)
+layout_mode = 2
+size_flags_vertical = 4
+tooltip_text = "Индикатор рельсовой сети: пульты, ток, перегрузка, КЗ"
+focus_mode = 0
+theme_type_variation = &"ButtonSmall"
+toggle_mode = true
+button_pressed = true
+button_group = SubResource("ButtonGroup_net")
+text = "DC"
+
+[node name="BusButton" type="Button" parent="Body/Box/Header/HeaderRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(64, 24)
+layout_mode = 2
+size_flags_vertical = 4
+tooltip_text = "Индикатор шины аксессуаров 12 В: пульты шины, ток шины, защита"
+focus_mode = 0
+theme_type_variation = &"ButtonSmall"
+toggle_mode = true
+button_group = SubResource("ButtonGroup_net")
+text = "Шина"
+
+[node name="Margin" type="MarginContainer" parent="Body/Box"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 8
+
+[node name="Scroll" type="ScrollContainer" parent="Body/Box/Margin"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Content" type="VBoxContainer" parent="Body/Box/Margin/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="DcIndicator" type="VBoxContainer" parent="Body/Box/Margin/Scroll/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+script = ExtResource("2_dc")
+
+[node name="BusIndicator" type="VBoxContainer" parent="Body/Box/Margin/Scroll/Content"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+script = ExtResource("3_bus")
+
+[node name="Tab" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(20, 70)
+layout_mode = 0
+offset_left = 320.0
+offset_right = 340.0
+offset_bottom = 70.0
+focus_mode = 0
+theme_type_variation = &"SideTab"
+text = ">"

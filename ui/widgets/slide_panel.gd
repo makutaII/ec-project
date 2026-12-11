@@ -46,6 +46,11 @@ func _on_body_resized() -> void:
 		position.x = -w
 
 
+## Прямоугольник язычка в координатах окна (соседние панели держатся от него на расстоянии)
+func tab_rect() -> Rect2:
+	return _tab.get_global_rect()
+
+
 func open() -> void:
 	if is_open:
 		return

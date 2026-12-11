@@ -13,6 +13,7 @@
 [ext_resource type="PackedScene" uid="uid://jnegqea1hrg8" path="res://ui/hud/side_dock.tscn" id="18_sidedock"]
 [ext_resource type="PackedScene" path="res://ui/hud/tool_dock.tscn" id="19_tooldock"]
 [ext_resource type="Script" uid="uid://bspdnixkkk6mt" path="res://ui/hud/dc_panel_host.gd" id="20_dchost"]
+[ext_resource type="PackedScene" path="res://ui/hud/indicator_dock.tscn" id="21_inddock"]
 [ext_resource type="Script" uid="uid://b1a08tultjehh" path="res://ui/ui.gd" id="99_uigd"]
 
 [node name="UI" type="CanvasLayer" unique_id=1965858759]
@@ -92,6 +93,12 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("20_dchost")
+
+[node name="IndicatorDock" parent="HUD" instance=ExtResource("21_inddock")]
+unique_name_in_owner = true
+layout_mode = 0
+offset_top = 300.0
+offset_bottom = 500.0
 
 [node name="SideDock" parent="HUD" unique_id=1311200830 instance=ExtResource("18_sidedock")]
 unique_name_in_owner = true

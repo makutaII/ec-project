@@ -13,7 +13,8 @@ class_name C_BusSource extends C_PowerDevice
 ## Стоит на плите и на нижней полке, как другие блоки (C_MountDraggable).
 
 const MIN_OUTPUTS := 1
-const MAX_OUTPUTS := 4
+## Восемь выводов, как A1 до A8 у Faller Traffic-Control (161651): общий плюс и восемь отдельно коммутируемых выводов
+const MAX_OUTPUTS := 8
 const MIN_LIMIT := 0.2
 const MAX_LIMIT := 5.0
 const SPACING := 1.1
@@ -54,6 +55,21 @@ func _on_bus_event(_kind: String) -> void:
 
 func _x(i: int) -> float:
 	return (float(i) - float(outputs - 1) * 0.5) * SPACING
+
+
+## Ширина кодового корпуса под число выводов: выводы в один ряд, справа место под лампу «Сеть»
+func _body_width() -> float:
+	return maxf(W, float(outputs) * SPACING + 1.9)
+
+
+## Где стоит ручка вывода i: метка Ctl_t<i+1> сцены конфига или ряд по умолчанию
+func _knob_pos(i: int) -> Vector3:
+	return PowerScene.local_pos(instance, "Ctl_t%d" % (i + 1), Vector3(_x(i), _top, -0.6))
+
+
+## Лампа «Сеть» справа на корпусе (метка Ctl сцены конфига или край кодового корпуса)
+func _lamp_pos() -> Vector3:
+	return PowerScene.local_pos(instance, "Ctl", Vector3(_width * 0.5 - 0.7, _top, 0.8))
 
 
 # --- состояние выводов ---
@@ -174,9 +190,10 @@ func _process(delta: float) -> void:
 func _build_terminals() -> void:
 	term_kind = PowerTerminal.Kind.ACCESSORY
 	outputs = clampi(outputs, MIN_OUTPUTS, MAX_OUTPUTS)
+	_set_body_width(_body_width())
 	# лампа «Сеть» вместо центральной ручки: меньше и не нажимается
 	_ctl.collision_layer = 0
-	_ctl.position = Vector3(W * 0.5 - 0.7, H, 0.8)
+	_ctl.position = _lamp_pos()
 	_knob.scale = Vector3(0.5, 0.5, 0.5)
 	for i in outputs:
 		_add_output(i)
@@ -193,7 +210,7 @@ func _add_output(i: int) -> void:
 	body.name = "Out%d" % (i + 1)
 	body.collision_layer = Global.active_layers(["handles"])
 	body.collision_mask = 0
-	body.position = Vector3(_x(i), H, -0.6)
+	body.position = _knob_pos(i)
 	var cs := CollisionShape3D.new()
 	var cyl := CylinderShape3D.new()
 	cyl.radius = 0.5
@@ -227,7 +244,7 @@ func _remove_output(i: int) -> void:
 		body.queue_free()
 
 
-## Число выводов 1..4. Возвращает причину отказа или пусто: убрать можно только выводы без проводов (с конца)
+## Число выводов 1..8. Возвращает причину отказа или пусто: убрать можно только выводы без проводов (с конца)
 func set_outputs(n: int) -> String:
 	n = clampi(n, MIN_OUTPUTS, MAX_OUTPUTS)
 	if n == outputs:
@@ -246,11 +263,13 @@ func set_outputs(n: int) -> String:
 	if n > old:
 		for i in range(old, n):
 			_add_output(i)
+	_set_body_width(_body_width())
+	_ctl.position = _lamp_pos()
 	for i in outputs:
-		var tt := term(StringName("t%d" % (i + 1)))
-		if tt != null:
-			tt.position.x = _x(i)
-		_knobs[i].position.x = _x(i)
+		var key := StringName("t%d" % (i + 1))
+		_move_term(term(key), key, _x(i))
+		if not PowerScene.has_anchor(instance, "Ctl_t%d" % (i + 1)):
+			_knobs[i].position.x = _x(i)
 	_collect_meshes()
 	_changed()
 	return ""

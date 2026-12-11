@@ -41,7 +41,6 @@ var source: PowerSource
 var open_on_start := true
 ## Идет синхронизация ручки с источником (загрузка, смена панели): команды в сеть не шлются
 var _syncing := false
-var _indicators: DCIndicators
 
 ## Mаксимальный угол поворота ручки, чем меньше, тем надежней блокровка на крайних значениях
 @export var handle_max_angle : int = 330
@@ -102,7 +101,7 @@ func _ready() -> void:
 
 
 
-## Берем источник из PGM (свободный той же модели забираем, иначе создаем), строим индикаторы.
+## Берем источник из PGM (свободный той же модели забираем, иначе создаем).
 ## Вызывается в начале _ready каждого дизайна
 func _attach_source() -> void:
 	var model: StringName = setting.model_id if setting != null else PowerModels.MULTI
@@ -110,19 +109,6 @@ func _attach_source() -> void:
 	# Новая или загруженная партия: ручка встает по источнику (ATTN_10 P5, D2)
 	PGM.state_reset.connect(reset_handle)
 	PGM.state_loaded.connect(sync_from_source)
-	_indicators = DCIndicators.create()
-	add_child(_indicators)
-	_indicators.setup(source, size.x)
-	# Окошко индикаторов стоит над пультом (его высота растет вверх)
-	_indicators.minimum_size_changed.connect(_place_indicators)
-	_place_indicators()
-
-
-func _place_indicators() -> void:
-	if _indicators == null:
-		return
-	_indicators.size = _indicators.get_combined_minimum_size()
-	_indicators.position = Vector2(0, -_indicators.size.y - 2)
 
 
 func _exit_tree() -> void:
@@ -176,8 +162,6 @@ func sync_from_source() -> void:
 		return
 	_syncing = true
 	power_changing = false
-	if _indicators:
-		_indicators.refresh()
 	var slider_v := _label_to_slider(source.selected)
 	if %ContourSlider.max_value >= slider_v:
 		%ContourSlider.set_value_no_signal(slider_v)
@@ -382,7 +366,7 @@ func _follow_tool_dock() -> void:
 
 ## Положение панели: стоит над тем, что занимает нижний ряд у левого края (панель категорий или ToolDock),
 ## зазор 8 px; ряд спрятан: отступ от низа окна 12. Открытая или спрятанная за левый край.
-## Окно индикаторов прячется вместе с панелью (иначе из-за края торчит его правый хвост)
+## Индикаторы сетей живут отдельно (IndicatorDock над панелью), от панели не зависят (ATTN_23 W9f)
 func _apply_visibility() -> void:
 	var contr_size = $".".size
 	var y_offset := 12.0
@@ -396,8 +380,6 @@ func _apply_visibility() -> void:
 	else :
 		$".".position = Vector2( -contr_size.x , get_viewport().get_visible_rect().size.y - contr_size.y - y_offset)
 		%ShowControllerButton.text = '>'
-	if _indicators != null:
-		_indicators.visible = open
 
 
 
@@ -436,8 +418,6 @@ func _on_contour_slider_value_changed(value: float) -> void:
 	if source != null:
 		source.selected = active_contour
 	%ContourLabel.text = 'C: ' + str(active_contour)
-	if _indicators:
-		_indicators.refresh()
 
 
 

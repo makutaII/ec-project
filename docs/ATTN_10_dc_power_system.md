@@ -56,7 +56,7 @@
 | `core/components/power/c_occupancy_sensor.gd` | датчик занятости участка |
 | `core/components/comp_settings/powersource_setting.gd`, `wire_setting.gd`, `block_selector_setting.gd`, `reverser_setting.gd`, `fuse_setting.gd` | адаптеры паспорт → компонент |
 | `core/controllers/wire_tool.gd` | инструмент «Провод» |
-| `ui/dc_controllers/` (`dc_controller*.gd`, `dc_indicators.gd`, `controller_setting.gd`) | 2D-пульты и индикаторы |
+| `ui/dc_controllers/` (`dc_controller*.gd`, `controller_setting.gd`), `ui/hud/` (`indicator_dock`, `net_indicator`, `dc_net_indicator`, `bus_net_indicator`) | 2D-пульты; индикаторы сетей (панель независима от пульта) |
 | `ui/panels/info/power_tab.gd`, `devices_tab.gd`, `switchbox_tab.gd` | вкладки «Сеть», «Пульт и провода», «Коммутатор» |
 | `ui/debug/debug_toggles_tab.gd` | пресет правил и шина (раздел «Электрика») |
 | `core/components/tracks/c_trackvisual.gd`, `c_switch_visual.gd` | слой питания: цвета цепей, авария, трак с датчиком |
@@ -117,7 +117,7 @@
 * `set_command(label, value)` единственный путь команды. Эффект ШИМ это `start_boost`, `momentum`, `brake` (данные модели; импульсы не симулируются).
 * Аварийный стоп источника (`estop`, рука) и защита (автоматика) раздельные: `emergency_stop(false)` защиту не снимает; сброс защиты `reset_output(label)` или `reset_protection(source)`.
 * **3D-пульт** (`C_PowerSource`, `EntitySetting` с `PowerSourceSetting.model`): корпус из примитивов, ручка тянется мышью (угол по лучу и плоскости, 135° ↔ 100 %), кнопки «стоп», «сеть», «сброс», лампы, подписи. Клеммы выводов (роль `SRC`) на слое `power`. Источник регистрируется при готовности сущности, не у призрака стройки, освобождается при удалении; сейв хранит модель и состояние, метки восстанавливаются.
-* **Индикаторы** (`ui/dc_controllers/dc_indicators.gd`): ток, лампы «сеть», «перегрузка», «КЗ», сброс.
+* **Индикаторы** (`ui/hud/indicator_dock.tscn`, W9f): панель слева со своим язычком и хедером «DC» или «Шина». DC: токи всех источников рельсов, лампы «сеть», «перегрузка», «КЗ», сброс. Шина: пульты шины, ток шины к пределу, лампы «сеть», «перегрузка», «защита», сброс.
 
 ## 10.5. Сеть питания, нагрузка, защита
 
