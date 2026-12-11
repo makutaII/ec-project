@@ -130,7 +130,7 @@ static func from_mesh_node(mi: MeshInstance3D, parsed: Dictionary, full_role: St
 			var mat := mi.mesh.surface_get_material(s)
 			var nm := mat.resource_name if mat != null else ""
 			e.surface_group.append(group_of(nm))
-			var n_idx := mi.mesh.surface_get_array_index_len(s)
+			var n_idx = mi.mesh.surface_get_array_index_len(s)
 			if n_idx == 0:
 				n_idx = mi.mesh.surface_get_array_len(s)
 			e.tris += int(n_idx / 3.0)

@@ -30,8 +30,8 @@ const LOOK_MAX := 40.0
 const FOLLOW_GAP := 0.8
 ## Уступка на слиянии (CS4h): остановка перед зоной за MERGE_STOP_BEFORE; главная занята, если на ней машина в окне [начало зоны минус запас, конец]; запас не меньше MERGE_BACK_MIN и скорость на MERGE_BACK_TIME секунд
 const MERGE_STOP_BEFORE := 1.5
-const MERGE_BACK_MIN := 6.0
-const MERGE_BACK_TIME := 1.5
+const MERGE_BACK_MIN := 8.0
+const MERGE_BACK_TIME := 2.5
 const FOLLOW_HEADWAY := 0.25
 ## Насколько дальше за край смотрит луч при переходе на следующий кусок, ю, минимум (коллизия куска короче его на collision_end_inset стиля
 ## с торца, по умолчанию 0.2, PathWalker.advance). Реально берётся максимум из этого и отступа стиля плюс запас CROSS_MARGIN
