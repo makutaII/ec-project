@@ -14,20 +14,21 @@ class_name Embankment extends RefCounted
 ##  - выше MAX_LEVELS слоёв насыпь идёт стопкой листов;
 ##  - лист, который налез бы на чужой лист (D6), пропускается и считается в сообщении. Листы одной насыпи могут
 ##    слегка перекрываться клином на изломе ступени, это терпим.
-## Результат: обычные листы пресета foam_strip (форму потом можно править ручками контура). Сообщение над траком.
+## Результат: обычные листы пресета foam_strip (форму потом можно править ручками контура). Итог тостом сверху (Toasts).
 
 const STRIP_PATH := "res://data/terrain/objects/foam_strip.tres"
 const SAMPLE_STEP := 4.0
 ## Концы траков ближе этого по горизонтали считаем одним стыком (диаметр капсулы сокета)
 const JOINT_XZ := 1.2
-const NOTE_TIME := 3.0
+## Ключ тоста: повтор итога обновляет живой тост, а не плодит новые
+const TOAST_KEY := &"embankment"
 
 
 ## Построить насыпь под траком и цепочкой за ним, показать итог над траком
 static func build(track: Entity, tool: ToolController) -> void:
 	var stat := {"made": 0, "skipped": 0, "why": ""}
 	var msg := _build(track, tool, stat)
-	_say(track, tool, msg, stat["made"] > 0)
+	say(msg, stat["made"] > 0)
 
 
 static func _build(track: Entity, tool: ToolController, stat: Dictionary) -> String:
@@ -206,20 +207,13 @@ static func _skip(stat: Dictionary, why: String) -> void:
 		stat["why"] = why
 
 
-## Сообщение над траком на NOTE_TIME секунд
-## Зафиксировать автоложе трака в поле (клавиша N и кнопка «Ложе» в подвале InfoPanel), итог над траком
-static func bake_bed(track: Entity, tool: ToolController) -> void:
+## Зафиксировать автоложе трака в поле (клавиша N и кнопка «Ложе» в подвале InfoPanel), итог тостом
+static func bake_bed(track: Entity) -> void:
 	var fix := TGM.field_bake_bed(track)
 	var n: int = fix["nodes"]
-	_say(track, tool, "Насыпь зафиксирована, узлов поля: %d (Ctrl+Z отменит)" % n if n > 0 else str(fix["why"]), n > 0)
+	say("Насыпь зафиксирована, узлов поля: %d (Ctrl+Z отменит)" % n if n > 0 else str(fix["why"]), n > 0)
 
 
-static func _say(track: Entity, tool: ToolController, msg: String, ok: bool) -> void:
-	var line := TrackNote.line(track, &"embankment", 5)
-	line.text = msg
-	line.modulate = Color(0.6, 1.0, 0.6) if ok else Color(1.0, 0.35, 0.35)
-	line.position = Vector3(0.0, 9.0, 0.0)
-	line.visible = true
-	tool.get_tree().create_timer(NOTE_TIME).timeout.connect(func():
-		if is_instance_valid(track):
-			line.queue_free())
+## Итог тостом сверху: зелёный при успехе, красный при отказе (ATTN_17 §17.6.10, T2)
+static func say(msg: String, ok: bool) -> void:
+	Toasts.say(msg, Toasts.OK if ok else Toasts.BAD, Toasts.DEFAULT_SECONDS, TOAST_KEY)

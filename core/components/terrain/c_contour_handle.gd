@@ -19,8 +19,6 @@ const PICK_RADIUS := 0.9
 const EDGE_SIZE := 0.7
 const EDGE_PICK := 1.0
 const LIFT := 0.6       # ручка над верхом листа
-const FLASH_TIME := 1.8
-
 const KIND_NONE := 0
 const KIND_VERTEX := 1
 const KIND_EDGE := 2
@@ -41,8 +39,7 @@ var _plane_y := 0.0                 # мировая высота плоскос
 var _grab := Vector2.ZERO           # точка мыши в локальных координатах в первый тик драга
 var _has_grab := false
 var _bad := false
-var _note: TrackNote.Line
-var _flash_stamp := 0
+var _note: TrackNote.Line   # строка подсказки у курсора только на время драга; отказы правки идут тостом (_flash)
 
 
 func on_added() -> void:
@@ -289,10 +286,9 @@ func _finish() -> void:
 	elif _cur != _orig:
 		entity.send_event("on_terrain_moved", {})   # пересчёт канав под траки и земли (опоры)
 	_cur = _orig
+	_hide_note()
 	if why != "":
 		_flash(why)
-	else:
-		_hide_note()
 	_sync()
 
 
@@ -364,11 +360,7 @@ func _hide_note() -> void:
 		_note = null
 
 
-## Сообщение на пару секунд
+## Отказ правки контура: тост сверху (ATTN_17 §17.6.10, T2). Подсказка у курсора остаётся только для живого драга (_show)
 func _flash(msg: String) -> void:
-	_show(msg)
-	_flash_stamp += 1
-	var stamp := _flash_stamp
-	get_tree().create_timer(FLASH_TIME).timeout.connect(func():
-		if _flash_stamp == stamp and _kind == KIND_NONE:
-			_hide_note())
+	_hide_note()
+	Toasts.say(msg, Toasts.BAD, Toasts.DEFAULT_SECONDS, &"contour")

@@ -241,8 +241,8 @@ func _on_embankment_pressed() -> void:
 
 
 func _on_bed_pressed() -> void:
-	if is_instance_valid(current_target) and _tool_controller != null:
-		Embankment.bake_bed(current_target, _tool_controller)
+	if is_instance_valid(current_target):
+		Embankment.bake_bed(current_target)
 
 
 func _on_zones_pressed() -> void:
