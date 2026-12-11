@@ -169,7 +169,7 @@ func _undo() -> void:
 			_say("Налив отменён")
 			_dirty = true
 			return
-	_say("Отменять нечего")
+	Toasts.nothing_to_undo()
 
 
 func _say(text: String) -> void:

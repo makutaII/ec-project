@@ -277,6 +277,7 @@ func _undo() -> void:
 		if is_instance_valid(e) and not e.is_queued_for_deletion():
 			e.kill_me()
 			return
+	Toasts.nothing_to_undo()
 
 
 func _say(text: String) -> void:

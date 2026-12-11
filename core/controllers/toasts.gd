@@ -8,8 +8,8 @@ extends Node
 ## в слое Toasts (ui/hud/toast_host.gd), он сам регистрируется в _ready.
 ##
 ##   Toasts.say("Насыпь зафиксирована, узлов поля: 12", Toasts.OK)
-##   Toasts.say("Нечего отменять", Toasts.INFO, 3.0, &"undo")   # повтор с тем же ключом обновляет живой тост
-##   Toasts.say("Авария: ...", Toasts.BAD, 5.0, &"crash:12:15")
+##   Toasts.say("Авария: ...", Toasts.BAD, 5.0, &"crash:12:15")   # повтор с тем же ключом обновляет живой тост
+##   Toasts.nothing_to_undo()   # Ctrl+Z, когда отменять нечего: одно сообщение для всех инструментов
 ##   Toasts.clear(&"undo")   # снять тост по ключу; clear() без ключа снимает все
 ##
 ## Виды: INFO (без знака), OK (● зелёный), WARN (! на PanelWarn), BAD (× красный). Неизвестный вид это INFO.
@@ -23,6 +23,10 @@ const WARN := &"warn"
 const BAD := &"bad"
 const DEFAULT_SECONDS := 3.0
 const MAX_PENDING := 8
+## Ctrl+Z при пустой истории (инструменты рельефа, терморезак, вода, гипс, кисть, секции, выбор): один тост на всех
+const NOTHING_TO_UNDO := "Нечего отменять"
+const NOTHING_TO_UNDO_SECONDS := 2.0
+const KEY_UNDO := &"undo"
 
 var _host: ToastHost
 var _pending: Array[Dictionary] = []
@@ -39,6 +43,11 @@ func say(text: String, kind: StringName = INFO, seconds: float = DEFAULT_SECONDS
 	if _pending.size() >= MAX_PENDING:
 		_pending.pop_front()
 	_pending.append({"text": text, "kind": kind, "seconds": seconds, "key": key})
+
+
+## Ctrl+Z, когда отменять нечего. Ключ общий: частые нажатия обновляют один тост
+func nothing_to_undo() -> void:
+	say(NOTHING_TO_UNDO, INFO, NOTHING_TO_UNDO_SECONDS, KEY_UNDO)
 
 
 ## Снять тост по ключу; пустой ключ снимает все

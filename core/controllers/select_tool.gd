@@ -210,9 +210,13 @@ func handle_input(event: InputEvent):
 	if selected_entity and Actions.pressed(event, &"bed_fix") and selected_entity.has_comp(C_Path):
 		Embankment.bake_bed(selected_entity)
 		return
-	if Global.current_mode != &'sections' and Actions.pressed(event, &"tool_undo") and TGM.field_bake_undo():
-		if selected_entity:
-			Embankment.say("Фиксация отменена", true)
+	# Ctrl+Z в выборе отменяет только фиксацию ложа; нет такой правки: тост «Нечего отменять» (в секциях отмену ведёт TableTool)
+	if Global.current_mode != &'sections' and Actions.pressed(event, &"tool_undo"):
+		if TGM.field_bake_undo():
+			if selected_entity:
+				Embankment.say("Фиксация отменена", true)
+		else:
+			Toasts.nothing_to_undo()
 		return
 
 		

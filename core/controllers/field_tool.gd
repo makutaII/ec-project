@@ -165,7 +165,7 @@ func _undo_edit() -> void:
 		TGM.field_reclip()
 		_say("Правка отменена")
 	else:
-		_say("Отменять нечего")
+		Toasts.nothing_to_undo()
 
 
 ## --- Укладка ---

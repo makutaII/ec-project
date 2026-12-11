@@ -148,7 +148,7 @@ func _undo() -> void:
 	if _painting:
 		return
 	if _history.is_empty():
-		_say("Отменять нечего")
+		Toasts.nothing_to_undo()
 		return
 	TGM.paint.restore(_history.pop_back())
 	TGM.plaster_dirty()

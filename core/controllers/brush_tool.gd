@@ -430,7 +430,7 @@ func _undo() -> void:
 		_prev_key = ""
 		_say("Правка отменена")
 	else:
-		_say("Отменять нечего")
+		Toasts.nothing_to_undo()
 
 
 ## --- Подъём и яма ---

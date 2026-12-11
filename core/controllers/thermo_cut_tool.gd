@@ -231,7 +231,7 @@ func _undo_vertex() -> void:
 
 func _undo_cut() -> void:
 	if _history.is_empty():
-		_say("Отменять нечего")
+		Toasts.nothing_to_undo()
 		return
 	var recs: Array[Dictionary] = _history.pop_back()
 	var n := FoamCutter.revert(recs)

@@ -3,7 +3,7 @@ extends Node
 # T1 (ATTN_17 §17.6.10): новый файл
 ## Тест Toast без игры: свой ToastHost в слое 30, сервис Toasts, обе темы.
 ## Запуск: tests/toast_test.tscn, F6. Сначала автопроверки (Output: PASS / FAIL и итог), потом окно остаётся для глаз.
-## Клавиши: 1 info, 2 ok, 3 warn, 4 bad, 5 пять разных подряд (стек до 3), 6 один ключ (обновляется на месте),
+## Клавиши: 1 info, 2 ok, 3 warn, 4 bad, 5 пять разных подряд (стек до 3), 6 «Нечего отменять» (один ключ, обновляется на месте),
 ## 7 длинный текст (перенос), 8 висящий тост (снять клавишей 9), 9 снять все, T тема тёмная или светлая.
 
 const DARK := "res://ui/themes/theme_hud_dark.tres"
@@ -13,7 +13,6 @@ var _host: ToastHost
 var _fails := 0
 var _light := false
 var _spam := 0
-var _counter := 0
 
 
 func _ready() -> void:
@@ -26,7 +25,7 @@ func _ready() -> void:
 	back.add_child(bg)
 	var help := Label.new()
 	help.position = Vector2(16, 120)
-	help.text = "1 info   2 ok   3 warn   4 bad   5 стек   6 один ключ   7 длинный   8 висящий   9 снять   T тема"
+	help.text = "1 info   2 ok   3 warn   4 bad   5 стек   6 нечего отменять   7 длинный   8 висящий   9 снять   T тема"
 	back.add_child(help)
 	_host = _make_host()
 	_run_checks()
@@ -82,6 +81,13 @@ func _run_checks() -> void:
 	_check("неизвестный вид становится info", _host.live_kind(&"unk") == Toasts.INFO)
 	_host.clear()
 
+	# «Нечего отменять»: частые нажатия обновляют один тост
+	Toasts.nothing_to_undo()
+	Toasts.nothing_to_undo()
+	_check("отмена: два вызова дают один тост «Нечего отменять»",
+			_host.live_count() == 1 and _host.live_texts() == PackedStringArray([Toasts.NOTHING_TO_UNDO]))
+	_host.clear()
+
 	# нет хоста: сообщение ждёт в очереди и показывается, когда хост появился
 	_host.get_parent().free()
 	Toasts.say("в очереди", Toasts.OK, 30.0)
@@ -108,8 +114,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_spam += 1
 				Toasts.say("Сообщение %d" % _spam, k, 4.0)
 		KEY_6:
-			_counter += 1
-			Toasts.say("Нечего отменять (нажато %d)" % _counter, Toasts.INFO, 3.0, &"undo")
+			Toasts.nothing_to_undo()
 		KEY_7:
 			Toasts.say("Длинное сообщение: итог по насыпи, узлов поля 128, пропущено 4, причина первого пропуска выше трака слишком большая высота, вторая часть текста нужна для проверки переноса строк в тосте", Toasts.WARN, 6.0)
 		KEY_8:
