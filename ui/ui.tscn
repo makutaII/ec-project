@@ -14,6 +14,7 @@
 [ext_resource type="PackedScene" uid="uid://d4ie00ua648m3" path="res://ui/hud/tool_dock.tscn" id="19_tooldock"]
 [ext_resource type="Script" uid="uid://bspdnixkkk6mt" path="res://ui/hud/dc_panel_host.gd" id="20_dchost"]
 [ext_resource type="PackedScene" path="res://ui/hud/indicator_dock.tscn" id="21_inddock"]
+[ext_resource type="Script" path="res://ui/hud/toast_host.gd" id="22_toasthost"]
 [ext_resource type="Script" uid="uid://b1a08tultjehh" path="res://ui/ui.gd" id="99_uigd"]
 
 [node name="UI" type="CanvasLayer" unique_id=1965858759]
@@ -124,6 +125,16 @@ unique_name_in_owner = true
 
 [node name="Toasts" type="CanvasLayer" parent="." unique_id=1311200803]
 layer = 30
+
+[node name="ToastHost" type="Control" parent="Toasts" unique_id=1311200804]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("22_toasthost")
 
 [node name="SystemMenu" type="Node" parent="." unique_id=1311200822]
 script = ExtResource("16_sysmenu")
