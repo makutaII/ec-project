@@ -23,9 +23,18 @@ func _mk(plate := {}, color := Color.BLACK) -> Dictionary:
 
 
 func _test_data() -> void:
-	_check("sanitize_plate: не словарь это нет таблички; пустой словарь даёт табличку по умолчанию (белый фон, чёрная рамка 3 мм, поля 1.5, радиус 1)",
+	_check("sanitize_plate: не словарь это нет таблички; пустой словарь даёт табличку по умолчанию (белый фон, чёрная рамка 1 см, поля 3 см, радиус 2 см)",
 		InscriptionData.sanitize_plate(null).is_empty() and InscriptionData.sanitize_plate("x").is_empty()
-		and InscriptionData.sanitize_plate({}) == {"bg": "#ffffff", "frame": "#000000", "frame_mm": 3.0, "pad_cm": 1.5, "radius_cm": 1.0})
+		and InscriptionData.sanitize_plate({}) == {"bg": "#ffffff", "frame": "#000000", "frame_mm": 10.0, "pad_cm": 3.0, "radius_cm": 2.0}
+		and InscriptionData.DEFAULT_CAP_CM == 10.0)
+	var nofill := InscriptionData.sanitize_plate({"bg": "", "frame": "#ff0000"})
+	_check("табличка без фона: bg пустая строка (или none, transparent) означает «только рамка»; отсутствие bg это белый фон; plate_has_fill различает",
+		nofill["bg"] == "" and InscriptionData.sanitize_plate({"bg": "none"})["bg"] == "" and InscriptionData.sanitize_plate({"bg": "Transparent"})["bg"] == ""
+		and InscriptionData.sanitize_plate({"frame": "#ff0000"})["bg"] == "#ffffff" and not InscriptionData.plate_has_fill(nofill)
+		and InscriptionData.plate_has_fill(InscriptionData.sanitize_plate({})) and not InscriptionData.plate_has_fill({}))
+	_check("запись с табличкой без фона проходит повторную проверку (как после JSON), ключ картинки отличается от таблички с фоном",
+		InscriptionData.sanitize_one(JSON.parse_string(JSON.stringify(_mk(nofill, Color.BLACK)))) == _mk(nofill, Color.BLACK)
+		and InscriptionData.key_of("ЕСТ", "", 0.1, 1.5, nofill, Color.BLACK) != InscriptionData.key_of("ЕСТ", "", 0.1, 1.5, InscriptionData.sanitize_plate({"frame": "#ff0000"}), Color.BLACK))
 	var wild := InscriptionData.sanitize_plate({"bg": "#ff0000", "frame": "мусор", "frame_mm": 999.0, "pad_cm": -5.0, "radius_cm": "строка"})
 	_check("sanitize_plate: числа зажимаются (рамка не больше 50 мм, поля не меньше 0, не число даёт значение по умолчанию), плохой цвет даёт цвет по умолчанию",
 		wild["bg"] == "#ff0000" and wild["frame"] == "#000000" and wild["frame_mm"] == InscriptionData.FRAME_MM_MAX and wild["pad_cm"] == 0.0 and wild["radius_cm"] == InscriptionData.DEFAULT_RADIUS_CM)
@@ -97,8 +106,8 @@ func _test_render() -> void:
 	var dark := InscriptionData.plate_from_preset("dark", 3.0, 1.5, 1.0)
 	var plain: Dictionary = await PaintInscriptions.render_text(self, "ЕСТ 12345", "", 0.1, 1.5)
 	var d: Dictionary = await PaintInscriptions.render_plate(self, "ЕСТ 12345", "", 0.1, 1.5, Color.BLACK, light)
-	_check("табличка построена: текстура, размеры, признак plate; больше картинки того же текста без таблички (поля и рамка)",
-		not d.is_empty() and d["tex"] is ImageTexture and bool(d["plate"]) and int(d["w"]) > int(plain["w"]) and int(d["h"]) > int(plain["h"]))
+	_check("табличка построена: текстура, размеры, признак plate; шире картинки того же текста без таблички (поля и рамка; по высоте не сравниваем: поля считаются от букв, а у обычной надписи в кадре высота строки шрифта)",
+		not d.is_empty() and d["tex"] is ImageTexture and bool(d["plate"]) and int(d["w"]) > int(plain["w"]))
 	var mpp := PaintInscriptions.meters_per_px(0.1, int(d["font_px"]))
 	var frame_px := maxi(roundi(0.003 / mpp), 1)
 	var w := int(d["w"])
@@ -134,6 +143,28 @@ func _test_render() -> void:
 	var huge: Dictionary = await PaintInscriptions.render_plate(self, "ЕСТ 12345", "", 0.3, 0.5, Color.BLACK, InscriptionData.plate_from_preset("light", 50.0, 50.0, 30.0))
 	_check("огромные поля и рамка не рвут размер картинки (картинка строится и не шире %d px с запасом на поля)" % (PaintInscriptions.MAX_TEX_W + 2 * PaintInscriptions.PLATE_MARGIN_MAX),
 		not huge.is_empty() and int(huge["w"]) <= PaintInscriptions.MAX_TEX_W + 2 * PaintInscriptions.PLATE_MARGIN_MAX)
+	# поля от букв: без фона и рамки картинка это сами буквы (используемый прямоугольник = весь кадр), с полями отступы со всех сторон равны
+	var bare: Dictionary = await PaintInscriptions.render_plate(self, "ЕСТ 12345", "", 0.1, 1.5, Color.BLACK, InscriptionData.sanitize_plate({"bg": "", "frame_mm": 0.0, "pad_cm": 0.0, "radius_cm": 0.0}))
+	var bu := (bare["tex"] as ImageTexture).get_image().get_used_rect()
+	_check("поля 0 и без рамки: буквы вплотную к краям картинки со всех сторон (сверху и снизу нет лишних полей строки шрифта)",
+		not bare.is_empty() and bu.position.x <= 1 and bu.position.y <= 1 and int(bare["w"]) - bu.end.x <= 1 and int(bare["h"]) - bu.end.y <= 1)
+	var padded: Dictionary = await PaintInscriptions.render_plate(self, "ЕСТ 12345", "", 0.1, 1.5, Color.BLACK, InscriptionData.sanitize_plate({"bg": "", "frame_mm": 0.0, "pad_cm": 3.0, "radius_cm": 0.0}))
+	var pu := (padded["tex"] as ImageTexture).get_image().get_used_rect()
+	var ml := pu.position.x
+	var mr := int(padded["w"]) - pu.end.x
+	var mt := pu.position.y
+	var mb := int(padded["h"]) - pu.end.y
+	_check("поля 3 см: отступ от букв до края одинаков сверху, снизу, слева и справа (расхождение не больше 2 px) и равен 3 см в пикселях",
+		absi(ml - mr) <= 2 and absi(mt - mb) <= 2 and absi(ml - mt) <= 2 and absi(ml - roundi(0.03 / mpp)) <= 2)
+	# без фона: внутри прозрачно, рамка непрозрачна, буквы цветом текста
+	var nf: Dictionary = await PaintInscriptions.render_plate(self, "ЕСТ 12345", "", 0.1, 1.5, Color.RED, InscriptionData.sanitize_plate({"bg": "", "frame": "#0000ff", "frame_mm": 10.0, "pad_cm": 2.0, "radius_cm": 2.0}))
+	var nfi := (nf["tex"] as ImageTexture).get_image()
+	var nf_frame_px := maxi(roundi(0.01 / mpp), 1)
+	var inner := nfi.get_pixel(int(nf["w"]) / 2, nf_frame_px + 3)
+	var ring := nfi.get_pixel(int(nf["w"]) / 2, 0)
+	_check("табличка без фона: внутри рамки прозрачно (над и под буквами), рамка синяя непрозрачная, угол прозрачный",
+		not nf.is_empty() and inner.a < 0.05 and ring.a > 0.95 and ring.b > 0.9 and ring.r < 0.1 and nfi.get_pixel(0, 0).a < 0.05)
+	_check("табличка без фона: буквы красные (цвет текста), без каймы чужого цвета", _count_near(nf, int(round((0.01 + 0.02) / mpp)), Color.RED) >= 100)
 	# кэш
 	InscriptionApplier.clear_cache()
 	var a1: Dictionary = await InscriptionApplier.image_for(self, "ЕСТ", "", 0.1, 1.5, light, Color.BLACK)
@@ -161,7 +192,7 @@ func _test_node() -> void:
 	var d1 := InscriptionApplier.decal_of(body, 1)
 	_check("узлы построены: у таблички modulate белый (цвета в картинке), у обычной надписи цвет записи",
 		d0 != null and d1 != null and d0.modulate == Color.WHITE and d1.modulate.is_equal_approx(Color8(51, 102, 230)))
-	_check("размер узла таблички больше узла того же текста без таблички (поля и рамка)", d0 != null and d1 != null and d0.size.x > d1.size.x and d0.size.z > d1.size.z)
+	_check("ширина узла таблички больше узла того же текста без таблички (поля и рамка)", d0 != null and d1 != null and d0.size.x > d1.size.x)
 	var via := {"decals": [plated]}
 	VariantApplier.apply([body], via)
 	for i in 90:

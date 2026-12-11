@@ -36,8 +36,10 @@ const BUILTIN_PATHS := {"play": "res://ui/font/Play-Regular.ttf", "play_bold": "
 ## кладёт белый цвет как есть (а не умноженный на альфу)
 const SHADER_BG := "shader_type canvas_item;\nrender_mode blend_disabled;\nvoid fragment() {\n\tCOLOR = vec4(1.0, 1.0, 1.0, 0.0);\n}\n"
 ## Плашка таблички (I8): скруглённый прямоугольник с рамкой по расстоянию до края (сглаживание по пикселю). Вне плашки альфа 0, но цвет
-## рамки (в мипах нет тёмной каймы). Цвета как есть (без source_color): 2D-вьюпорт хранит значения sRGB. blend_disabled пишет COLOR точно
-const SHADER_PLATE := "shader_type canvas_item;\nrender_mode blend_disabled;\nuniform vec4 bg_color;\nuniform vec4 frame_color;\nuniform vec2 size_px;\nuniform float radius_px;\nuniform float frame_px;\nvoid fragment() {\n\tvec2 p = FRAGCOORD.xy - size_px * 0.5;\n\tvec2 q = abs(p) - (size_px * 0.5 - vec2(radius_px));\n\tfloat d = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - radius_px;\n\tfloat a_out = clamp(0.5 - d, 0.0, 1.0);\n\tfloat a_in = clamp(0.5 - (d + frame_px), 0.0, 1.0);\n\tCOLOR = vec4(mix(frame_color.rgb, bg_color.rgb, a_in), a_out);\n}\n"
+## рамки (в мипах нет тёмной каймы). Цвета как есть (без source_color): 2D-вьюпорт хранит значения sRGB. blend_disabled пишет COLOR точно.
+## bg_alpha 0 это табличка без фона: внутри альфа 0, а цвет внутри (bg_color) задаёт вызывающий цветом текста, чтобы края букв, дорисованные
+## поверх прозрачного, не получили чужой оттенок
+const SHADER_PLATE := "shader_type canvas_item;\nrender_mode blend_disabled;\nuniform vec4 bg_color;\nuniform float bg_alpha;\nuniform vec4 frame_color;\nuniform vec2 size_px;\nuniform float radius_px;\nuniform float frame_px;\nvoid fragment() {\n\tvec2 p = FRAGCOORD.xy - size_px * 0.5;\n\tvec2 q = abs(p) - (size_px * 0.5 - vec2(radius_px));\n\tfloat d = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - radius_px;\n\tfloat a_out = clamp(0.5 - d, 0.0, 1.0);\n\tfloat a_in = clamp(0.5 - (d + frame_px), 0.0, 1.0);\n\tCOLOR = vec4(mix(frame_color.rgb, bg_color.rgb, a_in), (a_out - a_in) + a_in * bg_alpha);\n}\n"
 const SHADER_TEXT := "shader_type canvas_item;\nrender_mode blend_premul_alpha;\nvoid fragment() {\n\tCOLOR = vec4(1.0, 1.0, 1.0, COLOR.a);\n}\n"
 
 static var _fonts := {}
@@ -215,7 +217,7 @@ static func render_plate(host: Node, text: String, font_id: String, cap_m: float
 	var pad_m := float(plate["pad_cm"]) / 100.0
 	var fpx := plan_font_px(cap_m, mm_per_px, w100)
 	for _i in 3:                          # поля съедают ширину картинки: кегль уточняется под них
-		var margin_est := mini(ceili((frame_m + pad_m) / meters_per_px(cap_m, fpx)) + 2, PLATE_MARGIN_MAX)
+		var margin_est := mini(ceili((frame_m + pad_m) / meters_per_px(cap_m, fpx)), PLATE_MARGIN_MAX)
 		var again := plan_font_px(cap_m, mm_per_px, w100, 16 + 2 * margin_est)
 		if again == fpx:
 			break
@@ -224,10 +226,14 @@ static func render_plate(host: Node, text: String, font_id: String, cap_m: float
 	var frame_px := roundi(frame_m / mpp)
 	if frame_m > 0.0:
 		frame_px = maxi(frame_px, 1)
-	var margin := mini(frame_px + roundi(pad_m / mpp) + 2, PLATE_MARGIN_MAX)
+	var margin := mini(frame_px + roundi(pad_m / mpp), PLATE_MARGIN_MAX)
 	var sz := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fpx)
-	var iw := int(ceil(sz.x)) + 2 * margin
-	var ih := int(ceil(sz.y)) + 2 * margin
+	# Поля считаются от самих букв: строка шрифта даёт лишнее место над заглавными и под строкой, поэтому сначала измеряем границы чернил
+	var ink := await _ink_rect(host, text, font, fpx, sz)
+	if ink.size.x <= 0 or ink.size.y <= 0:
+		return {}
+	var iw := ink.size.x + 2 * margin
+	var ih := ink.size.y + 2 * margin
 	var radius_px := mini(roundi(float(plate["radius_cm"]) / 100.0 / mpp), mini(iw, ih) / 2)
 	var vp := SubViewport.new()
 	vp.size = Vector2i(iw, ih)
@@ -238,23 +244,17 @@ static func render_plate(host: Node, text: String, font_id: String, cap_m: float
 	rect.size = Vector2(iw, ih)
 	var rect_mat := ShaderMaterial.new()
 	rect_mat.shader = _shader(SHADER_PLATE)
-	rect_mat.set_shader_parameter("bg_color", Color.from_string(str(plate["bg"]), Color.WHITE))
+	var has_fill := str(plate["bg"]) != ""
+	rect_mat.set_shader_parameter("bg_color", Color.from_string(str(plate["bg"]), Color.WHITE) if has_fill else Color(text_color.r, text_color.g, text_color.b, 1.0))
+	rect_mat.set_shader_parameter("bg_alpha", 1.0 if has_fill else 0.0)
 	rect_mat.set_shader_parameter("frame_color", Color.from_string(str(plate["frame"]), Color.BLACK))
 	rect_mat.set_shader_parameter("size_px", Vector2(iw, ih))
 	rect_mat.set_shader_parameter("radius_px", float(radius_px))
 	rect_mat.set_shader_parameter("frame_px", float(frame_px))
 	rect.material = rect_mat
 	vp.add_child(rect)
-	var label := Label.new()
-	label.text = text
-	label.position = Vector2(margin, margin)
-	label.custom_minimum_size = sz
-	label.size = sz
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_override("font", font)
-	label.add_theme_font_size_override("font_size", fpx)
-	label.add_theme_color_override("font_color", Color(text_color.r, text_color.g, text_color.b, 1.0))
-	label.add_theme_constant_override("line_spacing", 0)
+	var label := _plate_label(text, font, fpx, sz, Color(text_color.r, text_color.g, text_color.b, 1.0))
+	label.position = Vector2(margin - ink.position.x, margin - ink.position.y)
 	vp.add_child(label)
 	host.add_child(vp)
 	await host.get_tree().process_frame
@@ -294,6 +294,41 @@ static func render_plate(host: Node, text: String, font_id: String, cap_m: float
 	var out := Image.create_from_data(iw, ih, false, Image.FORMAT_RGBA8, data)
 	out.generate_mipmaps()
 	return {"tex": ImageTexture.create_from_image(out), "w": iw, "h": ih, "font_px": fpx, "cap_m": cap_m, "mm": mm_per_px, "font": font_id, "text": text, "plate": true}
+
+
+## Надпись таблички как Label: один и тот же вид для измерения чернил и для итоговой картинки (положение букв совпадает по пикселям)
+static func _plate_label(text: String, font: Font, fpx: int, sz: Vector2, color: Color) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.custom_minimum_size = sz
+	label.size = sz
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_override("font", font)
+	label.add_theme_font_size_override("font_size", fpx)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_constant_override("line_spacing", 0)
+	return label
+
+
+## Границы букв (чернил) внутри Label размера sz: рендер текста отдельно и Image.get_used_rect (рамка непрозрачных пикселей). Пустой
+## Rect2i, если ничего не нарисовано
+static func _ink_rect(host: Node, text: String, font: Font, fpx: int, sz: Vector2) -> Rect2i:
+	var vp := SubViewport.new()
+	vp.size = Vector2i(maxi(ceili(sz.x), 1), maxi(ceili(sz.y), 1))
+	vp.transparent_bg = true
+	vp.disable_3d = true
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	vp.add_child(_plate_label(text, font, fpx, sz, Color.WHITE))
+	host.add_child(vp)
+	await host.get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	if not is_instance_valid(vp):
+		return Rect2i()
+	var img := vp.get_texture().get_image()
+	vp.queue_free()
+	if img == null or img.is_empty():
+		return Rect2i()
+	return img.get_used_rect()
 
 
 # ==========================================

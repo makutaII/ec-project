@@ -10,7 +10,8 @@ class_name InscriptionData extends RefCounted
 ##   mesh (имя меша, в локальных координатах которого заданы pos и n), pos [x, y, z] и n [x, y, z] (нормаль поверхности, единичная).
 ## Табличка (ATTN_22 I8): у записи типа text может быть plate = {bg, frame, frame_mm, pad_cm, radius_cm}: текст на плашке с рамкой и
 ##   скруглением, всё рисуется в одну картинку узла Decal (цвета внутри картинки, modulate белый, треугольников нет). color записи при
-##   табличке это цвет текста; bg цвет фона, frame цвет рамки, frame_mm толщина рамки (0 без рамки), pad_cm поля между текстом и рамкой.
+##   табличке это цвет текста; bg цвет фона ("" без фона: только рамка и текст), frame цвет рамки, frame_mm толщина рамки (0 без рамки),
+##   pad_cm поля между текстом и рамкой: считаются от самих букв (по границам чернил), поэтому сверху, снизу и по бокам одинаковы.
 ## Запись-картинка (ATTN_22 I3, I4): type "image", decal (идентификатор: встроенная форма из PaintDecals, например "star"; файл
 ##   "f:<имя>" из папки игры res://data/library/paint_decals; или "h:<хэш>" картинка игрока, вложенная в исполнение (ModelVariant.pictures,
 ##   PictureStore: PNG не больше 64 КБ и 512 px, до 4 на исполнение). В записи только идентификатор),
@@ -30,7 +31,7 @@ const CAP_MIN_CM := 1.0
 const CAP_MAX_CM := 300.0
 const MM_MIN := 0.3
 const MM_MAX := 30.0
-const DEFAULT_CAP_CM := 30.0
+const DEFAULT_CAP_CM := 10.0
 const DEFAULT_MM := 1.5
 const WIDTH_MIN_CM := 2.0
 const WIDTH_MAX_CM := 600.0
@@ -40,9 +41,9 @@ const COORD_LIMIT := 100000.0
 const FRAME_MM_MAX := 50.0
 const PAD_CM_MAX := 50.0
 const RADIUS_CM_MAX := 30.0
-const DEFAULT_FRAME_MM := 3.0
-const DEFAULT_PAD_CM := 1.5
-const DEFAULT_RADIUS_CM := 1.0
+const DEFAULT_FRAME_MM := 10.0          ## рамка 1 см (в интерфейсе сантиметры, в записи миллиметры)
+const DEFAULT_PAD_CM := 3.0
+const DEFAULT_RADIUS_CM := 2.0
 ## Готовые таблички: id, название, цвета (text это цвет текста). Запись хранит конкретные цвета, а не id: пресеты можно менять и
 ## добавлять, старые записи не изменятся
 ## "custom" это не готовый набор, а «свои цвета»: фон, рамка и текст берутся из полей выбора цвета
@@ -122,8 +123,10 @@ static func sanitize_plate(raw: Variant) -> Dictionary:
 	if not (raw is Dictionary):
 		return {}
 	var d: Dictionary = raw
+	var bg_raw := str(d.get("bg", "#ffffff")).strip_edges().to_lower()
+	var no_fill := bg_raw in ["", "none", "transparent"] and d.has("bg")      # явно пустой фон: табличка только с рамкой
 	return {
-		"bg": "#" + Color.from_string(str(d.get("bg", "#ffffff")), Color.WHITE).to_html(false),
+		"bg": "" if no_fill else "#" + Color.from_string(bg_raw, Color.WHITE).to_html(false),
 		"frame": "#" + Color.from_string(str(d.get("frame", "#000000")), Color.BLACK).to_html(false),
 		"frame_mm": snappedf(clampf(_num(d.get("frame_mm"), DEFAULT_FRAME_MM), 0.0, FRAME_MM_MAX), 0.01),
 		"pad_cm": snappedf(clampf(_num(d.get("pad_cm"), DEFAULT_PAD_CM), 0.0, PAD_CM_MAX), 0.01),
@@ -176,6 +179,11 @@ static func luminance(c: Color) -> float:
 ## Читается ли текст на фоне: разница яркости не меньше LEGIBLE_MIN
 static func legible(bg: Color, text: Color) -> bool:
 	return absf(luminance(bg) - luminance(text)) >= LEGIBLE_MIN
+
+
+## Есть ли у таблички фон (иначе только рамка и текст)
+static func plate_has_fill(plate: Dictionary) -> bool:
+	return not plate.is_empty() and str(plate.get("bg", "")) != ""
 
 
 ## Табличка записи ({} если нет): уже проверенный словарь

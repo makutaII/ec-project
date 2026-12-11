@@ -42,7 +42,8 @@ var _mode_brush_btn: Button
 var _mode_ins_btn: Button
 var _ins_box: VBoxContainer            # панель режима «Надписи»
 var _ins_plate_opt: OptionButton       # табличка (I8): пресет цветов
-var _ins_frame_mm: SpinBox             # табличка: толщина рамки, мм (не путать с _ins_frame: рамка выбранной надписи)
+var _ins_frame_cm: SpinBox             # табличка: толщина рамки, см (в записи мм; не путать с _ins_frame: рамка выбранной надписи)
+var _ins_nofill_cb: CheckBox           # табличка без фона: только рамка и текст
 var _ins_pad: SpinBox                  # табличка: поля, см
 var _ins_bg_btn: ColorPickerButton     # табличка: цвет фона
 var _ins_frame_btn: ColorPickerButton  # табличка: цвет рамки
@@ -92,7 +93,8 @@ var _mask_note: Label
 var _mask_clear_btn: Button
 var _decal_info: Label
 var _decal_rows: Array = []            # строки декали (у остальных скрыты)
-var _ins_mode_opt: OptionButton        # поставить, выбрать, переставить выбранную
+var _ins_action_btns: Array[Button] = []   # три кнопки в ряд: поставить, выбрать, переставить
+var _ins_overlap_note := ""          # предупреждение о перекрытии с другими надписями после постановки
 var _ins_text: TextEdit
 var _ins_font_opt: OptionButton
 var _ins_font_ids: Array[String] = []
@@ -778,10 +780,22 @@ func _build_inscription_rows() -> void:
 	ins_note.text = "Надписи и картинки узлом Decal (не слой краски, UV2 не нужна). Клик по модели работает с надписями. Сохраняются в исполнении (до %d). Ctrl+Z убирает последнюю, Delete выбранную" % InscriptionData.MAX_PER_VARIANT
 	ins_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_ins_box.add_child(ins_note)
-	_ins_mode_opt = _option_row("Действие", ["Поставить", "Выбрать", "Переставить выбранную"],
-		"Поставить: клик ставит надпись. Выбрать: клик по надписи выбирает её (рамка), поля показывают её параметры. Переставить выбранную: клик переносит её в новое место")
-	_ins_mode_opt.item_selected.connect(func(_i: int) -> void:
-		_ins_update_info())
+	var action_row := HBoxContainer.new()
+	var action_group := ButtonGroup.new()
+	var action_titles := ["Поставить", "Выбрать", "Переставить"]
+	var action_tips := ["Клик ставит надпись", "Клик по надписи выбирает её (рамка), поля показывают её параметры", "Клик переносит выбранную надпись в новое место"]
+	for ai in 3:
+		var ab := Button.new()
+		ab.text = action_titles[ai]
+		ab.tooltip_text = action_tips[ai]
+		ab.toggle_mode = true
+		ab.button_group = action_group
+		ab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ab.pressed.connect(_ins_update_info)
+		action_row.add_child(ab)
+		_ins_action_btns.append(ab)
+	_ins_action_btns[0].button_pressed = true
+	_ins_box.add_child(action_row)
 	_ins_type_opt = _option_row("Тип", ["Текст", "Картинка"], "Текст строится в картинку; картинка берётся из списка декалей (встроенные формы и файлы папки игры data/library/paint_decals)")
 	_ins_type_opt.item_selected.connect(func(_i: int) -> void:
 		_ins_apply_type_rows()
@@ -810,6 +824,17 @@ func _build_inscription_rows() -> void:
 		if not _ins_silent:
 			_ins_rebuild())
 	_ins_bg_btn = _ins_color_row("Цвет фона", Color.WHITE, "Цвет плашки таблички")
+	_ins_nofill_cb = CheckBox.new()
+	_ins_nofill_cb.text = "Без фона (только рамка и текст)"
+	_ins_nofill_cb.tooltip_text = "Внутри рамки прозрачно: видна поверхность модели. Цвет фона не используется"
+	_ins_nofill_cb.toggled.connect(func(on: bool) -> void:
+		_ins_bg_btn.disabled = on
+		_ins_plate_sync_option()
+		if not _ins_silent:
+			_ins_rebuild())
+	var nofill_row := HBoxContainer.new()
+	nofill_row.add_child(_ins_nofill_cb)
+	_ins_box.add_child(nofill_row)
 	_ins_frame_btn = _ins_color_row("Цвет рамки", Color.BLACK, "Цвет рамки таблички (если рамка 0 мм, не виден)")
 	_ins_text_btn = _ins_color_row("Цвет текста", Color.BLACK, "Цвет текста на табличке (не цвет палитры)")
 	for cb in [_ins_bg_btn, _ins_frame_btn, _ins_text_btn]:
@@ -818,7 +843,7 @@ func _build_inscription_rows() -> void:
 		(cb as ColorPickerButton).popup_closed.connect(func() -> void:
 			if not _ins_silent:
 				_ins_rebuild())
-	_ins_frame_mm = _ins_spin_row("Рамка", 0.0, InscriptionData.FRAME_MM_MAX, 0.5, InscriptionData.DEFAULT_FRAME_MM, " мм", "Толщина рамки таблички; 0: без рамки")
+	_ins_frame_cm = _ins_spin_row("Рамка", 0.0, InscriptionData.FRAME_MM_MAX / 10.0, 0.1, InscriptionData.DEFAULT_FRAME_MM / 10.0, " см", "Толщина рамки таблички; 0: без рамки")
 	_ins_pad = _ins_spin_row("Поля", 0.0, InscriptionData.PAD_CM_MAX, 0.5, InscriptionData.DEFAULT_PAD_CM, " см", "Расстояние от текста до рамки таблички")
 	_ins_radius = _ins_spin_row("Скругление", 0.0, InscriptionData.RADIUS_CM_MAX, 0.5, InscriptionData.DEFAULT_RADIUS_CM, " см", "Радиус углов таблички")
 	_ins_pic_opt = _option_row("Картинка", [""], "Встроенные формы, картинки из папки игры data/library/paint_decals и из папки пользователя user://library/paint_decals. Файл пользователя при постановке вкладывается в исполнение (до %d КБ и %d px, не больше %d картинок на исполнение): он доедет до игры и другого ПК" % [int(PictureStore.MAX_BYTES / 1024.0), PictureStore.MAX_PX, PictureStore.MAX_PICTURES])
@@ -832,7 +857,7 @@ func _build_inscription_rows() -> void:
 	_fill_ins_pictures()
 	_ins_angle = _ins_spin_row("Поворот", 0.0, 359.0, 1.0, 0.0, " °", "")
 	_ins_apply_type_rows()
-	for sb in [_ins_cap, _ins_mm, _ins_frame_mm, _ins_pad, _ins_radius]:
+	for sb in [_ins_cap, _ins_mm, _ins_frame_cm, _ins_pad, _ins_radius]:
 		(sb as SpinBox).value_changed.connect(func(_v: float) -> void:
 			if not _ins_silent:
 				_ins_rebuild())
@@ -910,6 +935,8 @@ func _ins_plate_preset_colors(index: int) -> void:
 	var pr: Dictionary = InscriptionData.PLATE_PRESETS[id]
 	var was_silent := _ins_silent
 	_ins_silent = true            # программная смена цвета не должна переключать список на «Свои цвета»
+	_ins_nofill_cb.button_pressed = false
+	_ins_bg_btn.disabled = false
 	_ins_bg_btn.color = Color.from_string(str(pr["bg"]), Color.WHITE)
 	_ins_frame_btn.color = Color.from_string(str(pr["frame"]), Color.BLACK)
 	_ins_text_btn.color = Color.from_string(str(pr["text"]), Color.BLACK)
@@ -920,7 +947,7 @@ func _ins_plate_preset_colors(index: int) -> void:
 func _ins_plate_sync_option() -> void:
 	if _ins_plate_opt == null or _ins_plate_opt.selected <= 0 or _ins_silent:
 		return
-	var id := InscriptionData.preset_for_colors(_ins_bg_btn.color, _ins_frame_btn.color, _ins_text_btn.color)
+	var id := "custom" if _ins_nofill_cb.button_pressed else InscriptionData.preset_for_colors(_ins_bg_btn.color, _ins_frame_btn.color, _ins_text_btn.color)
 	_ins_plate_opt.select(maxi(InscriptionData.PLATE_PRESET_IDS.find(id), 1))
 
 
@@ -990,13 +1017,13 @@ func _ins_type() -> int:
 
 ## Показывает поля выбранного типа: у текста текст, шрифт, высота букв, чёткость; у картинки картинка и ширина
 func _ins_apply_type_rows() -> void:
-	if _ins_type_opt == null or _ins_width == null or _ins_cap == null or _ins_plate_opt == null or _ins_text_btn == null:
+	if _ins_type_opt == null or _ins_width == null or _ins_cap == null or _ins_plate_opt == null or _ins_text_btn == null or _ins_nofill_cb == null:
 		return
 	var image := _ins_type() == 1
 	for c in [_ins_text, _ins_font_opt.get_parent(), _ins_cap.get_parent(), _ins_mm.get_parent(), _ins_plate_opt.get_parent()]:
 		(c as Control).visible = not image
 	var plated := not image and _ins_plate_opt.selected > 0
-	for c in [_ins_frame_mm.get_parent(), _ins_pad.get_parent(), _ins_radius.get_parent(), _ins_bg_btn.get_parent(), _ins_frame_btn.get_parent(), _ins_text_btn.get_parent()]:
+	for c in [_ins_frame_cm.get_parent(), _ins_nofill_cb.get_parent(), _ins_pad.get_parent(), _ins_radius.get_parent(), _ins_bg_btn.get_parent(), _ins_frame_btn.get_parent(), _ins_text_btn.get_parent()]:
 		(c as Control).visible = plated
 	for c in [_ins_pic_opt.get_parent(), _ins_width.get_parent()]:
 		(c as Control).visible = image
@@ -1020,7 +1047,10 @@ func _ins_pick() -> ModelPick:
 
 ## Действие по клику: 0 поставить, 1 выбрать, 2 переставить выбранную
 func _ins_action() -> int:
-	return _ins_mode_opt.selected if _ins_mode_opt != null else 0
+	for i in _ins_action_btns.size():
+		if _ins_action_btns[i].button_pressed:
+			return i
+	return 0
 
 
 ## Записи надписей исполнения (буфер текущей модели)
@@ -1042,8 +1072,8 @@ func _ins_params() -> Dictionary:
 	var pic_id := _ins_pic_ids[_ins_pic_opt.selected] if _ins_pic_opt.selected >= 0 and _ins_pic_opt.selected < _ins_pic_ids.size() else ""
 	var plate := {}
 	if _ins_type() == 0 and _ins_text_btn != null and _ins_plate_opt != null and _ins_plate_opt.selected > 0:
-		plate = InscriptionData.sanitize_plate({"bg": "#" + _ins_bg_btn.color.to_html(false), "frame": "#" + _ins_frame_btn.color.to_html(false),
-			"frame_mm": _ins_frame_mm.value, "pad_cm": _ins_pad.value, "radius_cm": _ins_radius.value})
+		plate = InscriptionData.sanitize_plate({"bg": "" if _ins_nofill_cb.button_pressed else "#" + _ins_bg_btn.color.to_html(false), "frame": "#" + _ins_frame_btn.color.to_html(false),
+			"frame_mm": _ins_frame_cm.value * 10.0, "pad_cm": _ins_pad.value, "radius_cm": _ins_radius.value})
 	# табличка: цвет текста из поля (цвета внутри картинки), без таблички цвет палитры
 	var text_color: Color = _ins_text_btn.color if not plate.is_empty() else _color_btn.color
 	return {"type": _ins_type(), "text": _ins_text.text.strip_edges(), "font": font_id, "cap_m": _ins_cap.value / 100.0, "mm": _ins_mm.value, "angle": _ins_angle.value,
@@ -1142,8 +1172,10 @@ func _ins_update_info() -> void:
 			mem += _ins_mem_mb(int(pic["w"]), int(pic["h"]))
 	if not keys.is_empty():
 		lines.append("Разных картинок в исполнении: %d, память около %.1f МБ (с копией в атласе декалей)." % [keys.size(), mem])
-	if _ins_type() == 0 and _ins_plate_opt != null and _ins_plate_opt.selected > 0 and not InscriptionData.legible(_ins_bg_btn.color, _ins_text_btn.color):
+	if _ins_type() == 0 and _ins_plate_opt != null and _ins_plate_opt.selected > 0 and not _ins_nofill_cb.button_pressed and not InscriptionData.legible(_ins_bg_btn.color, _ins_text_btn.color):
 		lines.append("Цвет текста почти совпадает с цветом фона: надпись на табличке будет плохо читаться.")
+	if _ins_overlap_note != "":
+		lines.append(_ins_overlap_note)
 	if not _ins_pictures().is_empty():
 		lines.append(PictureStore.summary(_ins_pictures()))
 	if _ins_type() == 1 and InscriptionApplier.picture_is_user_file(str(_ins_params()["decal"])):
@@ -1158,6 +1190,7 @@ func _ins_click(pos: Vector2) -> void:
 	var eng: ModelPick = _ins_pick()
 	if eng == null or not eng.is_built:
 		return
+	_ins_overlap_note = ""
 	match _ins_action():
 		1:
 			var hit := eng.raycast(screen.world.camera, pos)
@@ -1216,9 +1249,27 @@ func _ins_place_at(pos: Vector2) -> bool:
 	if rec.is_empty():
 		PictureStore.prune(screen.variant.pictures, screen.variant.decals)
 		return false
+	# Порядок наложения перекрывающихся декалей в рендерере не задаётся (зависит от обхода сцены и камеры): предупреждаем о перекрытии
+	var covered := _ins_count_overlaps(eng.target, eng.target.to_global(hit["position"] as Vector3), _ins_size(_ins_data))
+	if covered > 0:
+		_ins_overlap_note = "Новая надпись перекрывает %d других. Порядок наложения перекрывающихся надписей не гарантируется (может меняться от положения камеры): разнесите их или делайте текст на плашке одной табличкой." % covered
 	_ins_records().append(rec)
 	_ins_commit()
 	return true
+
+
+## Сколько уже построенных надписей на меше перекрывает прямоугольник size (метры, ширина и высота) с центром в точке мира center
+## (грубо: по осям каждой декали, без учёта поворота новой надписи)
+func _ins_count_overlaps(mesh: MeshInstance3D, center: Vector3, size: Vector2) -> int:
+	var n := 0
+	for d in InscriptionApplier.decals_of(mesh):
+		var dec := d as Decal
+		if dec == null or not is_instance_valid(dec):
+			continue
+		var local := dec.to_local(center)
+		if absf(local.x) < (dec.size.x + size.x) * 0.5 and absf(local.z) < (dec.size.z + size.y) * 0.5 and absf(local.y) < maxf(dec.size.y, 0.05):
+			n += 1
+	return n
 
 
 ## Поля показывают параметры выбранной записи (картинку для курсора берём из общего кэша)
@@ -1246,11 +1297,15 @@ func _ins_load_fields(i: int) -> void:
 		if plate.is_empty():
 			_ins_plate_opt.select(0)
 		else:
-			_ins_bg_btn.color = Color.from_string(str(plate["bg"]), Color.WHITE)
+			var fill := InscriptionData.plate_has_fill(plate)
+			_ins_nofill_cb.button_pressed = not fill
+			_ins_bg_btn.disabled = not fill
+			if fill:
+				_ins_bg_btn.color = Color.from_string(str(plate["bg"]), Color.WHITE)
 			_ins_frame_btn.color = Color.from_string(str(plate["frame"]), Color.BLACK)
 			_ins_text_btn.color = InscriptionData.color_of(rec)
-			_ins_plate_opt.select(maxi(InscriptionData.PLATE_PRESET_IDS.find(InscriptionData.preset_for_colors(_ins_bg_btn.color, _ins_frame_btn.color, _ins_text_btn.color)), 1))
-		_ins_frame_mm.value = float(plate.get("frame_mm", InscriptionData.DEFAULT_FRAME_MM))
+			_ins_plate_opt.select(1 if not fill else maxi(InscriptionData.PLATE_PRESET_IDS.find(InscriptionData.preset_for_colors(_ins_bg_btn.color, _ins_frame_btn.color, _ins_text_btn.color)), 1))
+		_ins_frame_cm.value = float(plate.get("frame_mm", InscriptionData.DEFAULT_FRAME_MM)) / 10.0
 		_ins_pad.value = float(plate.get("pad_cm", InscriptionData.DEFAULT_PAD_CM))
 		_ins_radius.value = float(plate.get("radius_cm", InscriptionData.DEFAULT_RADIUS_CM))
 	_ins_angle.value = float(rec["angle"])
