@@ -132,29 +132,69 @@ func has_road_zones() -> bool:
 
 ## Индекс зоны, по которой едут машины: первая зона-полоса, нет её: первая зона. -1: зон нет
 func road_lane_index() -> int:
+	var l := road_lane_indices()
+	return l[0] if not l.is_empty() else -1
+
+
+## Индексы зон-полос слева направо. Нет полос: первая зона (так дорога из одних бордюров всё равно имеет ось). Зон нет: пусто
+func road_lane_indices() -> Array[int]:
+	var res: Array[int] = []
 	for i in road_zones.size():
 		if road_zones[i].kind == RoadZone.Kind.LANE:
-			return i
-	return 0 if not road_zones.is_empty() else -1
+			res.append(i)
+	if res.is_empty() and not road_zones.is_empty():
+		res.append(0)
+	return res
 
 
-## Границы зон поперёк пути слева направо: Vector2(от x, до x). Ось x = 0 по центру зоны-полосы, соседи слева идут влево, справа вправо
+## Границы зон поперёк пути слева направо: Vector2(от x, до x). Ось x = 0 по центру объединения зон-полос
+## (одна полоса: по её центру; две рядом: по границе между ними, R3). Зоны слева от первой полосы идут влево, справа от последней вправо
 func road_zone_spans() -> Array[Vector2]:
 	var spans: Array[Vector2] = []
 	var n := road_zones.size()
 	if n == 0:
 		return spans
 	spans.resize(n)
-	var lane := road_lane_index()
-	var half: float = road_zones[lane].width * 0.5
-	spans[lane] = Vector2(-half, half)
-	for i in range(lane - 1, -1, -1):
+	var lanes := road_lane_indices()
+	var first := lanes[0]
+	var last := lanes[lanes.size() - 1]
+	var total := 0.0
+	for i in range(first, last + 1):
+		total += road_zones[i].width
+	var x := -total * 0.5
+	for i in range(first, last + 1):
+		spans[i] = Vector2(x, x + road_zones[i].width)
+		x += road_zones[i].width
+	for i in range(first - 1, -1, -1):
 		var x1: float = spans[i + 1].x
 		spans[i] = Vector2(x1 - road_zones[i].width, x1)
-	for i in range(lane + 1, n):
+	for i in range(last + 1, n):
 		var x0: float = spans[i - 1].y
 		spans[i] = Vector2(x0, x0 + road_zones[i].width)
 	return spans
+
+
+## Смещения осей полос от оси пути слева направо (центры зон-полос). Одна полоса: [0]. R3: по ним строятся полосы машин (C_RoadLanes)
+func road_lane_offsets() -> Array[float]:
+	var res: Array[float] = []
+	var spans := road_zone_spans()
+	for i in road_lane_indices():
+		res.append((spans[i].x + spans[i].y) * 0.5)
+	return res
+
+
+## Направления полос слева направо: 1 вперёд, -1 назад, 0 любое (RoadZone.direction)
+func road_lane_dirs() -> Array[int]:
+	var res: Array[int] = []
+	for i in road_lane_indices():
+		match road_zones[i].direction:
+			RoadZone.Direction.FORWARD:
+				res.append(1)
+			RoadZone.Direction.BACKWARD:
+				res.append(-1)
+			_:
+				res.append(0)
+	return res
 
 
 ## Число поверхностей балласта в меше: по одной на зону, без зон одна (если балласт есть)

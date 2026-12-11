@@ -11,6 +11,7 @@ class_name RoadPanel extends VBoxContainer
 
 const KIND_NAMES := ["Полоса", "Бордюр", "Тротуар", "Обочина"]
 const MAT_NAMES := ["Шейдер дороги", "Обычный материал"]
+const DIR_NAMES := ["Любое", "Вперёд (A → B)", "Назад (B → A)"]
 
 var studio                      # track_studio.gd: get_style(), set_field(), say()
 
@@ -19,6 +20,8 @@ var _preset_opt: OptionButton
 var _list: ItemList
 var _editor: VBoxContainer
 var _kind_opt: OptionButton
+var _dir_row: HBoxContainer   # R3: направление движения по полосе
+var _dir_opt: OptionButton
 var _width: SpinBox
 var _height: SpinBox
 var _bevel: SpinBox
@@ -115,6 +118,13 @@ func _build_editor() -> void:
 		_kind_opt.add_item(n)
 	_kind_opt.item_selected.connect(_on_kind)
 	r.add_child(_kind_opt)
+	_dir_row = _row(_editor, "Направление")
+	_dir_opt = OptionButton.new()
+	_dir_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for n in DIR_NAMES:
+		_dir_opt.add_item(n)
+	_dir_opt.item_selected.connect(_on_direction)
+	_dir_row.add_child(_dir_opt)
 	_width = _spin(_editor, "Ширина, ю", 0.02, 30.0, 0.05, _on_width)
 	_height = _spin(_editor, "Высота верха, ю", 0.0, 5.0, 0.01, _on_height)
 	_bevel = _spin(_editor, "Скос, ю", 0.0, 2.0, 0.01, _on_bevel)
@@ -261,6 +271,8 @@ func _fill_editor() -> void:
 		return
 	_syncing = true
 	_kind_opt.select(int(z.kind))
+	_dir_row.visible = z.kind == RoadZone.Kind.LANE
+	_dir_opt.select(int(z.direction))
 	_width.set_value_no_signal(z.width)
 	_height.set_value_no_signal(z.height)
 	_bevel.set_value_no_signal(z.bevel)
@@ -415,6 +427,11 @@ func _edit(f: Callable) -> void:
 
 func _on_kind(i: int) -> void:
 	_edit(func(z: RoadZone): z.kind = i as RoadZone.Kind)
+	_fill_editor()
+
+
+func _on_direction(i: int) -> void:
+	_edit(func(z: RoadZone): z.direction = i as RoadZone.Direction)
 
 
 func _on_width(v: float) -> void:

@@ -39,6 +39,8 @@ var _groups_occupied: Dictionary = {}   # метка группы -> занят 
 var _controllers: Dictionary = {}   # номер -> C_RoadController (CS4f)
 ## XX claude-car CS4g: контроль дистанции между машинами (панель Sidedock). Выключен: машина не держит дистанцию и догнавшая врезается (Р7)
 var keep_distance := false
+## XX claude-car R3: левостороннее движение (опция настроек игры, по умолчанию правостороннее). Меняет местами направления полос двустороннего куска
+var left_hand := false
 var _next_controller_id := 1
 var _acc := 0.0
 var _step_usec := 0

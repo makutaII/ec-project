@@ -8,7 +8,7 @@ class_name RoadPresets extends RefCounted
 ## Все ширины и высоты в ю (1 ю = 1 см модели). Наборы зон возвращаются каждый раз новыми, их можно править.
 
 const ROAD_SHADER := "res://data/roads/shaders/road_surface.gdshader"
-const PRESETS := ["Одна полоса", "Полоса с бордюрами", "Бордюр и тротуар справа", "Тротуары с двух сторон"]
+const PRESETS := ["Одна полоса", "Полоса с бордюрами", "Бордюр и тротуар справа", "Тротуары с двух сторон", "Двусторонняя", "Двусторонняя с тротуарами"]
 
 const LANE_W := 5.0
 const LANE_H := 0.3
@@ -57,6 +57,20 @@ static func lane() -> RoadZone:
 	return make_zone(RoadZone.Kind.LANE, LANE_W, LANE_H)
 
 
+## Полоса двустороннего куска (R3). Левая идёт назад, правая вперёд (правостороннее движение, у левостороннего игра меняет направления).
+## Срединная пунктирная линия рисуется по внутреннему краю каждой полосы: левая полоса по своему правому краю (line_pos 1), правая по левому (0),
+## половинки встречаются на оси. Кромочная линия только по внешнему краю
+static func two_way_lane(left: bool) -> RoadZone:
+	var z := make_zone(RoadZone.Kind.LANE, LANE_W, LANE_H)
+	z.direction = RoadZone.Direction.BACKWARD if left else RoadZone.Direction.FORWARD
+	var m := z.material as ShaderMaterial
+	m.set_shader_parameter("line_enabled", true)
+	m.set_shader_parameter("line_pos", 1.0 if left else 0.0)
+	m.set_shader_parameter("edge_line_left", left)
+	m.set_shader_parameter("edge_line_right", not left)
+	return z
+
+
 static func curb() -> RoadZone:
 	return make_zone(RoadZone.Kind.CURB, CURB_W, CURB_H, 0.05)
 
@@ -77,6 +91,10 @@ static func preset(name: String) -> Array[RoadZone]:
 			res = [curb(), lane(), curb(), sidewalk()]
 		"Тротуары с двух сторон":
 			res = [sidewalk(), curb(), lane(), curb(), sidewalk()]
+		"Двусторонняя":
+			res = [curb(), two_way_lane(true), two_way_lane(false), curb()]
+		"Двусторонняя с тротуарами":
+			res = [sidewalk(), curb(), two_way_lane(true), two_way_lane(false), curb(), sidewalk()]
 	return res
 
 

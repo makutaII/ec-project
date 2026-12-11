@@ -12,7 +12,10 @@ class_name C_RoadPath extends C_Path
 
 
 ## Сеть из паспорта RoadConfig; без паспорта &"road"
+## XX claude-car R3: двусторонний кусок (есть полосы) это сеть road2: стыкуется только с двусторонними, до переходных сегментов
 func network_id() -> StringName:
+	if has_lanes():
+		return &"road2"
 	var idc := get_comp(C_Identity) as C_Identity
 	var cfg := idc.object_config as RoadConfig if idc else null
 	return cfg.network if cfg else &"road"

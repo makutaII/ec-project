@@ -235,7 +235,7 @@ func _tick_sensor(vehicles: Array) -> void:
 	var occ := false
 	var found := ""
 	if applies(active):
-		var by_vehicle := pc != null and pc.vehicle_routes
+		var by_vehicle := pc != null and pc.per_vehicle_route()
 		for v in vehicles:
 			if absf(float(v.state.dist) - s) > zone:
 				continue

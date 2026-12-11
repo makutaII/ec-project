@@ -38,7 +38,7 @@ func _ready() -> void:
 	print("== 1. Пресеты")
 	for p in RoadPresets.PRESETS:
 		var zs := RoadPresets.preset(p)
-		check("пресет «%s»: зоны есть, полоса одна" % p, not zs.is_empty() and _lanes(zs) == 1)
+		check("пресет «%s»: зоны есть, полос по названию" % p, not zs.is_empty() and _lanes(zs) == (2 if p.begins_with("Двусторонняя") else 1))
 	check("«Бордюр и тротуар справа»: четыре зоны", RoadPresets.preset("Бордюр и тротуар справа").size() == 4)
 	check("«Тротуары с двух сторон»: пять зон, полоса по центру", RoadPresets.preset("Тротуары с двух сторон").size() == 5 and RoadPresets.preset("Тротуары с двух сторон")[2].kind == RoadZone.Kind.LANE)
 	check("материал полосы шейдер с кромочными линиями", (RoadPresets.lane().material as ShaderMaterial).get_shader_parameter("edge_line_enabled") == true)

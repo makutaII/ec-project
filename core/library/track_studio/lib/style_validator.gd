@@ -198,7 +198,7 @@ static func _check_zones(r: Array[Dictionary], style: TrackStyle) -> void:
 	if lanes == 0:
 		_add(r, Level.WARN, "Нет зоны-полосы: осью пути станет первая зона, высота машин от её верха")
 	elif lanes > 1:
-		_add(r, Level.INFO, "Полос %d: осью пути служит первая, остальные зоны считаются от неё" % lanes)
+		_add(r, Level.INFO, "Полос %d: ось пути по центру полос, кусок двусторонний (C_RoadLanes, сеть road2); направление задаётся у зон-полос" % lanes)
 
 
 ## Бюджет геометрии на 10 ю прямого трака: {mesh, sleepers, sleeper_count, per_sleeper, total}.

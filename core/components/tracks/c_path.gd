@@ -694,6 +694,11 @@ var vehicle_routes := false
 ## XX claude-car CS4h: зоны слияния маршрутов куска (выезд из кармана остановки на главную). Каждая: {route, main, r_from, r_to, m_from, m_to}: ветка route сливается в маршрут main,
 ## расстояния по своей кривой (r_ у ветки, m_ у главной). Машина на ветке перед зоной уступает машинам главного маршрута (C_RoadVehicle._merge_limit)
 var merges: Array[Dictionary] = []
+## XX claude-car R3: полосы машин двустороннего куска слева направо (смещённые копии главной кривой, их строит C_RoadLanes по стилю дороги).
+## Главная кривая остаётся осью: меш, коллизия, опоры, сокеты. Номер маршрута машины это номер полосы, curve_of, entry_route и route_at работают по полосам.
+## lane_dirs: направление по полосе, 1 вперёд (A -> B), -1 назад, 0 любое. Меньше двух полос: кусок обычный
+var lanes: Array[Curve3D] = []
+var lane_dirs: Array[int] = []
 
 
 ## Задать маршруты стрелки. Маршрут 0 уже построен как базовая кривая (длина по прямой), его заменяем той же формой
@@ -749,6 +754,8 @@ func accepts_entry(gpos: Vector3, tol: float = 1.0) -> bool:
 ## Кривая для тележки с номером маршрута r. Кроссу (parallel_routes) отдает кривую этого маршрута,
 ## всем остальным активную (curve): номер игнорируется, поэтому обычные траки и стрелки работают как раньше
 func curve_of(r: int) -> Curve3D:
+	if lanes.size() > 1 and r >= 0 and r < lanes.size():
+		return lanes[r]
 	if (parallel_routes or vehicle_routes) and r >= 0 and r < routes.size():
 		return routes[r]
 	return curve
@@ -757,6 +764,11 @@ func curve_of(r: int) -> Curve3D:
 ## Маршрут, на который попадает тележка, въезжая в точку gpos (мир). -1 = въезд закрыт.
 ## Обычный трак: 0. Стрелка: 0, если gpos у конца активного маршрута. Кросс: маршрут, у конца которого gpos
 func entry_route(gpos: Vector3, tol: float = 1.0) -> int:
+	if has_lanes() and path_node != null:   # R3: въезд на полосу, у конца которой лежит точка
+		for i in lanes.size():
+			if _near_ends(lanes[i], gpos, tol):
+				return i
+		return -1
 	if routes.size() <= 1 or curve == null or path_node == null:
 		return 0
 	if parallel_routes or vehicle_routes:
@@ -769,6 +781,15 @@ func entry_route(gpos: Vector3, tol: float = 1.0) -> int:
 
 ## Маршрут, ближайший к точке (в системе path_node). Нужен при посадке вагона на кросс. Остальным 0
 func route_at(local_pos: Vector3) -> int:
+	if has_lanes():   # R3: ближайшая полоса
+		var bl := 0
+		var bd := INF
+		for i in lanes.size():
+			var dl := lanes[i].get_closest_point(local_pos).distance_to(local_pos)
+			if dl < bd:
+				bd = dl
+				bl = i
+		return bl
 	if not (parallel_routes or vehicle_routes) or routes.size() < 2:
 		return 0
 	var best := 0
@@ -779,6 +800,28 @@ func route_at(local_pos: Vector3) -> int:
 			best_d = d
 			best = i
 	return best
+
+
+## Двусторонний кусок: есть полосы машин (R3)
+func has_lanes() -> bool:
+	return lanes.size() > 1
+
+
+## Номер маршрута выбирает машина (развилка с приводом или полоса), а не стрелка за всех
+func per_vehicle_route() -> bool:
+	return vehicle_routes or has_lanes()
+
+
+## Направление движения по полосе r: 1 вперёд, -1 назад, 0 любое
+func lane_dir(r: int) -> int:
+	return lane_dirs[r] if r >= 0 and r < lane_dirs.size() else 0
+
+
+func set_lanes(list: Array[Curve3D], dirs: Array[int]) -> void:
+	lanes = list
+	lane_dirs = dirs
+	if entity != null:
+		entity.send_event("on_lanes_changed", {})
 
 
 ## Номера маршрутов, у концов которых лежит точка gpos (мир). У развилки на входе их несколько: маршруты начинаются в одной точке

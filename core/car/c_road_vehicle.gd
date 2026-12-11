@@ -195,6 +195,12 @@ func snap_to(track: Entity, route: int, dist: float, world_dir: Vector3) -> bool
 	var st := PathWalker.from_snap(track, route, dist, world_dir)
 	if st.is_empty():
 		return false
+	# XX claude-car R3: направление по полосе двустороннего куска задаёт полоса, машину разворачиваем по ней
+	var lpc := track.get_comp(C_Path) as C_Path
+	if lpc != null and lpc.has_lanes():
+		var ld := lpc.lane_dir(route)
+		if ld != 0 and int(st.dir) != ld:
+			st = PathWalker.from_snap(track, route, dist, -world_dir)
 	_clear_crash()
 	_set_state(st)
 	hold_device = null
@@ -262,7 +268,7 @@ func _physics_process(delta: float) -> void:
 	if not _road_valid():
 		_lose_road()
 		return
-	if _pc != null and _pc.curve != _crv and not _pc.parallel_routes and not _pc.vehicle_routes:
+	if _pc != null and _pc.curve != _crv and not _pc.parallel_routes and not _pc.per_vehicle_route():
 		_resync_curve()   # развилку переключили под машиной: другой активный маршрут
 	var a := accel() if target_speed > speed else brake()
 	speed = move_toward(speed, target_speed, a * delta)
@@ -425,7 +431,7 @@ func _control_dist(st: Dictionary) -> float:
 		return -1.0
 	var pc := (st.track as Entity).get_comp(C_Path) as C_Path
 	var active := pc.active_route if pc != null else 0
-	if pc != null and pc.vehicle_routes:
+	if pc != null and pc.per_vehicle_route():
 		active = int(st.route)   # развилка с выбором маршрута машиной: навес действует для тех, кто едет по его маршруту
 	var best := -1.0
 	for d in host.devices:
