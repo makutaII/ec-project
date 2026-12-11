@@ -102,13 +102,13 @@ static func preset(name: String) -> Array[RoadZone]:
 ## Пустой профиль даёт пустой список
 static func from_profile(style: TrackStyle) -> Array[RoadZone]:
 	var res: Array[RoadZone] = []
-	if style == null or style.ballast_profile.size() < 4:
+	if style == null or style.ballast_profile.size() < 2:
 		return res
 	var lo := INF
 	var hi := -INF
-	for i in range(0, style.ballast_profile.size(), 2):
-		lo = minf(lo, style.ballast_profile[i])
-		hi = maxf(hi, style.ballast_profile[i])
+	for p in style.ballast_profile:   # ballast_profile это точки Vector2 (x от оси, y от основания)
+		lo = minf(lo, p.x)
+		hi = maxf(hi, p.x)
 	var z := RoadZone.new()
 	z.kind = RoadZone.Kind.LANE
 	z.width = maxf(hi - lo, 0.02)

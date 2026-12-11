@@ -72,4 +72,15 @@ func _ready() -> void:
 	bus.snap_to(bay, 1, float(m.r_from) - 2.0, Vector3(0, 0, 1))
 	check("по ветке против хода слияния уступки нет (там не слияние)", bus._plan_speed() > 1.0 or float(bus.state.dir) <= 0.0)
 
+	print("== 7. Главная тормозит перед выезжающим автобусом (CS4h2)")
+	var busy_car := await _veh(CAR_PATH, bay, 0, float(m.m_from) - 1.0)
+	busy_car.speed = 4.0
+	var out_bus := await _veh(BUS_PATH, bay, 1, float(m.r_from) + 2.0)
+	out_bus.speed = 1.0
+	check("автобус в зоне слияния: машина на главной у зоны тормозит и не въезжает в него", busy_car._plan_speed() < 0.5)
+	out_bus.snap_to(bay, 1, float(m.r_from) - 12.0, Vector3(0, 0, -1))
+	check("автобус ещё далеко перед зоной: машина на главной едет", busy_car._plan_speed() > 1.0)
+	out_bus.snap_to(bay, 1, float(m.r_from) - 1.0, Vector3(0, 0, -1))
+	check("автобус вот-вот въедет (ближе запаса): главная уже учитывает его", busy_car._plan_speed() < 4.0)
+
 	print("ИТОГ: ", "OK" if _fails == 0 else "ОШИБОК %d" % _fails)

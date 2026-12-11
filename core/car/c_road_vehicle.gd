@@ -32,6 +32,8 @@ const FOLLOW_GAP := 0.8
 const MERGE_STOP_BEFORE := 1.5
 const MERGE_BACK_MIN := 8.0
 const MERGE_BACK_TIME := 2.5
+## Машина ветки, которая ещё не въехала, но ближе MERGE_ENTER_MARGIN к зоне, для главной уже препятствие (CS4h2)
+const MERGE_ENTER_MARGIN := 2.0
 const FOLLOW_HEADWAY := 0.25
 ## Насколько дальше за край смотрит луч при переходе на следующий кусок, ю, минимум (коллизия куска короче его на collision_end_inset стиля
 ## с торца, по умолчанию 0.2, PathWalker.advance). Реально берётся максимум из этого и отступа стиля плюс запас CROSS_MARGIN
@@ -358,21 +360,46 @@ func _plan_speed() -> float:
 	return best
 
 
-## Уступка при выезде на главную (CS4h): машина на ветке перед зоной слияния (C_Path.merges) не въезжает в неё, пока по главной маршруту рядом едет другая.
-## Останавливаемся за MERGE_STOP_BEFORE до зоны; уже въехавшая в зону не тормозит. Только для движения вперёд по ветке. Машины с соседнего куска не учитываются
+## Слияние (CS4h, CS4h2). Ветка перед зоной уступает главной: машина не въезжает, пока по главному маршруту рядом едет другая, встаёт за MERGE_STOP_BEFORE до зоны.
+## Главная в свою очередь тормозит перед машиной ветки, которая уже въехала в зону (или вот-вот въедет): без этого машина, которая «успевала», но не успела выехать,
+## получала удар сзади. Работает без общего контроля дистанции. Только для движения вперёд, учитываются машины этого же куска (соседний кусок нет)
 func _merge_limit(br: float) -> float:
 	if _pc == null or _pc.merges.is_empty() or float(state.dir) <= 0.0 or not state.has("track"):
 		return INF
 	var r := int(state.route)
 	var dist := float(state.dist)
+	var best := INF
 	for m in _pc.merges:
-		if int(m.route) != r or dist >= float(m.r_from):
+		if int(m.route) == r:
+			if dist >= float(m.r_from) or not _main_busy(m):
+				continue
+			var stop_at := float(m.r_from) - MERGE_STOP_BEFORE - body_length() * 0.5
+			best = minf(best, sqrt(2.0 * br * maxf(stop_at - dist, 0.0)))
+		elif int(m.main) == r:
+			best = minf(best, _branch_limit(m, dist, br))
+	return best
+
+
+## Допустимая скорость главной перед машинами ветки, которые в зоне слияния: такая машина считается стоящей впереди на главной в точке, соответствующей
+## её положению в зоне (линейно по длине зоны), едущей со своей скоростью
+func _branch_limit(m: Dictionary, dist: float, br: float) -> float:
+	var best := INF
+	var span := maxf(float(m.r_to) - float(m.r_from), 0.001)
+	for w in CSM.get_vehicles():
+		if w == self or w.mode == Mode.OFF_ROAD or not w.state.has("track") or w.state.track != state.track:
 			continue
-		if not _main_busy(m):
-			return INF
-		var stop_at := float(m.r_from) - MERGE_STOP_BEFORE - body_length() * 0.5
-		return sqrt(2.0 * br * maxf(stop_at - dist, 0.0))
-	return INF
+		if int(w.state.route) != int(m.route) or float(w.state.dir) <= 0.0:
+			continue
+		var wd := float(w.state.dist)
+		if wd < float(m.r_from) - MERGE_ENTER_MARGIN:
+			continue   # ждёт перед зоной: это ей надо уступать, не нам
+		var at := float(m.m_from) + clampf((wd - float(m.r_from)) / span, 0.0, 1.0) * (float(m.m_to) - float(m.m_from))
+		var ahead := at - dist
+		if ahead <= 0.0:
+			continue   # уже проехали эту точку
+		var gap := ahead - (body_length() + w.body_length()) * 0.5 - FOLLOW_GAP
+		best = minf(best, float(w.speed) + sqrt(2.0 * br * maxf(gap, 0.0)))
+	return best
 
 
 ## Есть ли на главной маршруте этого куска машина, которая попадёт в зону слияния или уже в ней

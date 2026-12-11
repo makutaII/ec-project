@@ -105,7 +105,7 @@ func _ready() -> void:
 	var old := TrackStyle.new()
 	old.rail_enabled = false
 	old.sleeper_enabled = false
-	old.ballast_profile = PackedVector2Array([-2.5, 0, -2.5, 0.3, 2.5, 0.3, 2.5, 0])
+	old.ballast_profile = PackedVector2Array([Vector2(-2.5, 0), Vector2(-2.5, 0.3), Vector2(2.5, 0.3), Vector2(2.5, 0)])
 	var om := TrackMeshBuilder.build_mesh(old, _curve(10.0), 10.0, false)
 	check("пустой список: одна поверхность и прежняя ширина", om.get_surface_count() == 1 and is_equal_approx(_aabb_x(om, 0).y, 2.5))
 	var rail := TrackStyle.new()
