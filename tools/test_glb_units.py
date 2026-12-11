@@ -57,7 +57,7 @@ def add_accessor(j, binb, values, comp_type, label):
     return len(j["accessors"]) - 1, binb
 
 
-def build(radius=0.9, with_radius=True, close_cycle=True, interp="LINEAR", pos_radius=None):
+def build(radius=0.9, with_radius=True, close_cycle=True, interp="LINEAR", pos_radius=None, unit_name="unit_1"):
     j, binb = load(SRC)
     nodes = j["nodes"]
     body = next(i for i, n in enumerate(nodes) if (n.get("extras") or {}).get("role") == "body")
@@ -70,7 +70,7 @@ def build(radius=0.9, with_radius=True, close_cycle=True, interp="LINEAR", pos_r
 
     w1 = add({"name": "wheel_a", "translation": [0, 0, -1.5], "extras": dict({"role": "wheel_1_1"}, **({"radius": radius} if with_radius else {}))})
     w2 = add({"name": "wheel_b", "translation": [0, 0, 1.5], "extras": {"role": "wheel_1_2", "radius": radius}})
-    u = add({"name": "unit_1", "translation": [0, y, 0], "children": [w1, w2], "extras": {"role": "unit_1"}})
+    u = add({"name": unit_name, "translation": [0, y, 0], "children": [w1, w2], "extras": {"role": unit_name}})
     rod = add({"name": "drv_rod", "translation": [0.5, 0, 0], "extras": {"role": "drv_rod", "ec_cycle": "drive"}})
     nodes[body].setdefault("children", []).extend([u, rod])
     n = 8
@@ -104,6 +104,14 @@ check("цикл: заготовка MechanismConfig", len(lines(good, "Цикл 
 check("цикл замкнутый: нет предупреждений о незамкнутости и интерполяции", not lines(good, "не замкнут") and not lines(good, "интерполяция не Linear"))
 check("цикл: нет шума про сдвиг и поворот или нулевое движение", not lines(good, "и сдвиг, и поворот") and not lines(good, "движения между первым"))
 check("исправный узел: нет ERROR по колёсам и узлам", not [l for l in lines(good, "[ERROR]") if "Колёсная" in l or "Узел" in l])
+
+# новое имя узла тележки unit_bogie_<n>: те же результаты; прежнее unit_<n> читается, но с предупреждением переименовать
+new_name = build(unit_name="unit_bogie_1")
+check("unit_bogie_1: узел принят, заготовка BogieConfig та же", len(lines(new_name, "Заготовка BogieConfig из узла 'unit_bogie_1'")) == 1 and "wheel_pair_position = Vector3(0, 0.900, 1.500)" in new_name, lines(new_name, "unit"))
+check("unit_bogie_1: нет предупреждения о прежнем имени и нет ERROR по узлам и колёсам",
+      not lines(new_name, "прежнее имя роли") and not [l for l in lines(new_name, "[ERROR]") if "Колёсная" in l or "Узел" in l])
+check("unit_1 (прежнее имя): читается, одно предупреждение «переименуйте в unit_bogie_<n>»", len(lines(good, "прежнее имя роли 'unit_1'")) == 1 and "unit_bogie_<n>" in "".join(lines(good, "прежнее имя роли")), lines(good, "прежнее"))
+check("unit_other_1 (другой вид узла) не считается узлом тележки: колёса остаются без родителя-узла", len(lines(build(unit_name="unit_other_1"), "Заготовка BogieConfig")) == 0)
 
 bad = build(close_cycle=False)
 check("цикл не замкнут: предупреждение", len(lines(bad, "не замкнут")) == 1, lines(bad, "Цикл"))

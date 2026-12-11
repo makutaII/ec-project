@@ -34,7 +34,8 @@ DEFAULT_BLENDER_NAMES = re.compile(r"^(Cube|Plane|Sphere|Cylinder|Cone|Torus|Cir
 DEBUG_NAMES = {"sphere", "frontmarker", "ax", "ay", "az", "marker"}
 DUP_SUFFIX = re.compile(r"[.]\d{3,}$")
 ROLE_RE = re.compile(r"^[a-z][a-z0-9_]*$")
-UNIT_RE = re.compile(r"^unit_(\d+)$")
+UNIT_RE = re.compile(r"^unit_(?:bogie_)?(\d+)$")      # unit_bogie_<n>; прежнее unit_<n> принимается (старые модели)
+UNIT_OLD_RE = re.compile(r"^unit_\d+$")
 WHEEL_ROLE_RE = re.compile(r"^wheel_(\d+)_(\d+)$")
 FLANGE_DEPTH = 0.05   # реборда колеса уходит ниже головки рельса (единицы = метры прототипа)
 # Префиксы материалов (см. ATTN_24 §24.4). Остальные материалы считаются «как есть», не красятся
@@ -46,7 +47,7 @@ INS_ATLAS_MAX = 2048
 LET_MATERIAL = "trim_lettering"
 LET_TRI_WARN = 2000
 LET_SHARE_WARN = 0.10
-ANCHOR_PREFIXES = ("anchor_", "light_", "lamp_", "headlight", "taillight", "cab_", "emit_")
+ANCHOR_PREFIXES = ("anchor_", "light_", "lamp_", "headlight", "taillight", "cab_", "emit_", "coupler_")
 # NEM 303 «Puffer» (обязательная норма, издание 2015), H0: высота середины буфера над головкой рельса 12.2 ±0.5 мм.
 # Проверяется только высота оси буфера. В единицах игры (1 единица = 1 м прототипа, масштаб 1:87): 12.2 мм = 1.061, ±0.5 мм = ±0.043
 BUFFER_H = 1.061
@@ -826,7 +827,7 @@ def main():
     for a in anims:
         aname = a.get("name", "?")
         if not aname.startswith("mech_"):
-            rep.add("WARN", "Анимация '%s': имя не mech_<id>. Для механизмов принято mech_door_left и т.п." % aname)
+            rep.add("WARN", "Анимация '%s': имя не mech_<id>. Для механизмов принято mech_door_l и т.п." % aname)
         by_node = {}
         cycle_nodes = []
         for ch in a.get("channels", []):
@@ -910,8 +911,11 @@ def main():
                             "source = WHEEL_PHASE (фаза колеса), в паспорте при необходимости phase_reverse. Детали: %s." %
                     (aname, len(cycle_nodes), steps, aname, ", ".join(role_of(ni) or node_name(g, ni) for ni, _ in cycle_nodes)))
 
-    # ---- Узлы тележек и колёсные пары: unit_<n> (пустышка) с детьми wheel_<n>_<k> и extras radius ----
+    # ---- Узлы тележек и колёсные пары: unit_bogie_<n> (пустышка; прежнее unit_<n> тоже принимается) с детьми wheel_<n>_<k> и extras radius ----
     unit_ids = [i for i in range(len(nodes)) if UNIT_RE.match(role_of(i) or "")]
+    for i in unit_ids:
+        if UNIT_OLD_RE.match(role_of(i) or ""):
+            rep.add("WARN", "Узел '%s': прежнее имя роли '%s'. Теперь узлы тележек называются unit_bogie_<n> (прежнее ещё читается): переименуйте роль в Blender." % (node_name(g, i), role_of(i)))
     wheel_ids = [i for i in range(len(nodes)) if WHEEL_ROLE_RE.match(role_of(i) or "")]
 
     def radius_of(i):
@@ -925,7 +929,7 @@ def main():
         if isinstance(ex_w, dict) and "driven" in ex_w and not isinstance(ex_w["driven"], (bool, int, float)):
             rep.add("WARN", "Колёсная пара '%s': extras driven должен быть 0 или 1 (сейчас %r), признак игнорируется." % (nm, ex_w["driven"]))
         if parent.get(i) not in unit_ids:
-            rep.add("ERROR", "Колёсная пара '%s' (role %s): родителем должен быть узел unit_<n>." % (nm, role_of(i)))
+            rep.add("ERROR", "Колёсная пара '%s' (role %s): родителем должен быть узел unit_bogie_<n>." % (nm, role_of(i)))
         rad = radius_of(i)
         if rad is None:
             rep.add("ERROR", "Колёсная пара '%s': нет extras radius (число больше 0: радиус круга катания)." % nm)
@@ -966,7 +970,7 @@ def main():
                 txt += " Больше двух осей: axle_offsets = [%s]. В игре BogieConfig строится из модели сам (ModelRig), паспорт тележек не нужен." % ", ".join("%.3f" % z for z in axles)
             rep.add("INFO", txt)
     if wheel_ids and not unit_ids:
-        rep.add("WARN", "Есть колёсные пары, но нет узлов unit_<n>: колёса должны быть детьми узлов.")
+        rep.add("WARN", "Есть колёсные пары, но нет узлов unit_bogie_<n>: колёса должны быть детьми узлов.")
     if wheel_ids:
         marked = [i for i in wheel_ids if isinstance(nodes[i].get("extras"), dict) and isinstance(nodes[i]["extras"].get("driven"), (bool, int, float))]
         rep.add("INFO", "Колёса: %d, extras driven задан у %d (1 ведущее, 0 без привода: бегунковые, поддерживающие). У остальных в игре "

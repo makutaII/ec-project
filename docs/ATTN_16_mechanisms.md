@@ -229,7 +229,7 @@ Entity
 
 | Группа | Поле | Смысл |
 |---|---|---|
-| Идентификация | `id`, `title` | ключ для команд (по умолчанию `door_left`, «Дверь») и подпись в инфопанели |
+| Идентификация | `id`, `title` | ключ для команд (по умолчанию `door_l`, «Дверь») и подпись в инфопанели |
 | Что и как двигается | `source` | `COMMAND` (по команде) или `WHEEL_PHASE` (с `ANIM`: состояние это фаза колеса за оборот); `SPEED`, `POWERED`, `DIRECTION` заготовки |
 | Что и как двигается | `actuator` | `SLIDE`, `ROTATE`, `ANIM` работают; `SPIN`, `CLIP`, `LIGHT`, `PARTICLES` заготовки или не используются |
 | Что и как двигается | `part_role`, `part_aliases` | роль подвижной части (Custom Property `role` либо имя узла); у `ANIM` не используется; у `WHEEL_PHASE` роль колеса `wheel_<n>_<k>`, по которому идёт фаза (пусто: самое большое колесо) |
@@ -254,7 +254,7 @@ Entity
 
 **Добавить источник света**
 
-1. Поставьте в Blender пустышку-якорь (`headlight_front`, `headlight_rear`, `cab_light`) и снимите числа `glb_preflight.py --offset-y <offset_mesh_y>` ([ATTN_24](ATTN_24_model_pipeline.md) §24.7).
+1. Поставьте в Blender пустышку-якорь (`headlight_f`, `headlight_r`, `cab_light`) и снимите числа `glb_preflight.py --offset-y <offset_mesh_y>` ([ATTN_24](ATTN_24_model_pipeline.md) §24.7).
 2. Добавьте `LightConfig` в `WagonConfig.lights`: `kind`, `rule`, `position`, `rotation_deg`, `color`, `energy`, `light_range`. Для фары `SPOT` с правилом `DIRECTION` и `dir_end`, для окна `OMNI` с `NIGHT`.
 3. Проверьте расстановку по меткам Shift+I (§16.9).
 4. Для линзы или окна задайте `glow_*` (§16.4).

@@ -77,13 +77,15 @@ ROLE_PRESETS = [
     ("pantograph_1", "pantograph_1: пантограф", ""),
     ("fan_1", "fan_1: вентилятор", ""),
     ("buffer_1", "buffer_1: ось буфера (высота)", ""),
-    ("headlight_front", "headlight_front: фара передняя (белая)", ""),
-    ("headlight_rear", "headlight_rear: фара задняя (красная)", ""),
+    ("coupler_f", "coupler_f: сцепка передняя (пустышка, точка сцепки)", ""),
+    ("coupler_r", "coupler_r: сцепка задняя (пустышка, точка сцепки)", ""),
+    ("headlight_f", "headlight_f: фара передняя (белая)", ""),
+    ("headlight_r", "headlight_r: фара задняя (красная)", ""),
     ("cab_light", "cab_light: свет кабины", ""),
     ("emit_chimney", "emit_chimney: дым трубы (пустышка)", ""),
     ("emit_cyl_l", "emit_cyl_l: пар цилиндра слева (пустышка)", ""),
     ("emit_cyl_r", "emit_cyl_r: пар цилиндра справа (пустышка)", ""),
-    ("unit_1", "unit_1: узел тележки (группа осей, пустышка)", ""),
+    ("unit_bogie_1", "unit_bogie_1: узел тележки (группа осей, пустышка)", ""),
     ("wheel_1_1", "wheel_1_1: колёсная пара узла 1", ""),
     ("frame_1", "frame_1: рама узла 1", ""),
 ]
@@ -312,14 +314,17 @@ def check_model(scene, buffer_h=BUFFER_H, kind="trains", brush=False):
         add("INFO", "Коллизия кузова (BoxShape3D): size = (%.3f, %.3f, %.3f), position = (%.3f, %.3f, %.3f) в осях Godot." %
             (width, height, length, cx, (hi[2] + lo[2]) / 2.0, -cy))
 
-    # ---- узлы тележек и колёсные пары: unit_<n> (пустышка) с детьми wheel_<n>_<k> и свойством radius ----
+    # ---- узлы тележек и колёсные пары: unit_bogie_<n> (пустышка; прежнее unit_<n> тоже принимается) с детьми wheel_<n>_<k> и свойством radius ----
     units = [o for o in objs if UNIT_RE.match(role_of(o) or "")]
+    for u in units:
+        if UNIT_OLD_RE.match(role_of(u) or ""):
+            add("WARN", "Узел '%s': прежнее имя роли '%s'. Теперь узлы тележек называются unit_bogie_<n> (прежнее ещё читается): переименуйте роль." % (u.name, role_of(u)), u)
     wheels = [o for o in objs if WHEEL_ROLE_RE.match(role_of(o) or "")]
     inv_b = body.matrix_world.inverted()
     for w in wheels:
         par = w.parent
         if par is None or not UNIT_RE.match(role_of(par) or ""):
-            add("ERROR", "Колёсная пара '%s' (role %s): родителем должен быть узел unit_<n>." % (w.name, role_of(w)), w)
+            add("ERROR", "Колёсная пара '%s' (role %s): родителем должен быть узел unit_bogie_<n>." % (w.name, role_of(w)), w)
         rad = w.get("radius")
         if isinstance(rad, bool) or not isinstance(rad, (int, float)) or rad <= 0:
             add("ERROR", "Колёсная пара '%s': нет свойства radius (число больше 0: радиус круга катания). Его ставит кнопка «Узел из выделенных колёс»." % w.name, w)
@@ -355,7 +360,7 @@ def check_model(scene, buffer_h=BUFFER_H, kind="trains", brush=False):
                 add("WARN", "Узел '%s': Z=%.3f, а по радиусу %.3f ось должна быть на Z=%.3f." % (u.name, up.z, r_mean, r_mean - buffer_h), u)
             add("INFO", unit_draft_text(u.name, unit_draft(c, ys, r_mean)), u)
     if wheels and not units:
-        add("WARN", "Есть колёсные пары, но нет узлов unit_<n>: колёса должны быть детьми узлов.")
+        add("WARN", "Есть колёсные пары, но нет узлов unit_bogie_<n>: колёса должны быть детьми узлов.")
 
     # ---- буфер (NEM 303): проверяется только высота оси ----
     # Ось буфера: у пустышки её положение, у меша центр габарита (origin меша не влияет). Если меш не симметричен
@@ -464,7 +469,7 @@ def check_model(scene, buffer_h=BUFFER_H, kind="trains", brush=False):
                 continue
             seen.add(act.name)
             if not act.name.startswith("mech_"):
-                add("WARN", "Действие '%s' (объект '%s'): имя не mech_<id>. Механизмы называются mech_door_left и т. п." % (act.name, o.name), o)
+                add("WARN", "Действие '%s' (объект '%s'): имя не mech_<id>. Механизмы называются mech_door_l и т. п." % (act.name, o.name), o)
             if role_of(o) is None:
                 add("ERROR", "Действие '%s' двигает '%s' без роли: игра найдёт часть только по роли." % (act.name, o.name), o)
             kinds = set()
@@ -796,7 +801,8 @@ def drive_role(name, prefix="drv_"):
 
 # >>> unit-math
 # Узлы тележек (чистая математика, без bpy; проверяется tools/test_drive_cycle.py).
-UNIT_RE = re.compile(r"^unit_(\d+)$")
+UNIT_RE = re.compile(r"^unit_(?:bogie_)?(\d+)$")      # unit_bogie_<n>; прежнее unit_<n> принимается (старые модели)
+UNIT_OLD_RE = re.compile(r"^unit_\d+$")
 WHEEL_ROLE_RE = re.compile(r"^wheel_(\d+)_(\d+)$")
 FLANGE_DEPTH = 0.05   # реборда колеса уходит ниже головки рельса (единицы = метры прототипа)
 
@@ -1817,7 +1823,7 @@ def compose_atlas(items, positions, atlas_w, atlas_h, gutter=INS_GUTTER):
 PLATE_FRAME_MM_MAX = 50.0
 PLATE_PAD_CM_MAX = 50.0
 PLATE_RADIUS_CM_MAX = 30.0
-PLATE_DEFAULTS = {"bg": (1.0, 1.0, 1.0), "frame": (0.0, 0.0, 0.0), "frame_mm": 3.0, "pad_cm": 1.5, "radius_cm": 1.0}
+PLATE_DEFAULTS = {"bg": (1.0, 1.0, 1.0), "frame": (0.0, 0.0, 0.0), "frame_mm": 10.0, "pad_cm": 3.0, "radius_cm": 2.0}   # как в игре: рамка 1 см, поля 3 см, радиус 2 см
 PLATE_PROP_KEYS = ("plate", "plate_bg", "plate_frame", "plate_frame_mm", "plate_pad_cm", "plate_radius_cm")
 
 
@@ -1851,11 +1857,13 @@ def _plate_num(v, default, hi):
 
 
 def sanitize_plate(raw):
-    """Проверенная табличка {bg, frame (r, g, b), frame_mm, pad_cm, radius_cm} или None (raw не словарь)"""
+    """Проверенная табличка {bg, frame (r, g, b), frame_mm, pad_cm, radius_cm} или None (raw не словарь). bg None: без фона (только рамка);
+    это явный пустой bg ("", "none", "transparent"), а отсутствие bg даёт белый фон"""
     if not isinstance(raw, dict):
         return None
     d = PLATE_DEFAULTS
-    return {"bg": parse_color(raw.get("bg"), d["bg"]), "frame": parse_color(raw.get("frame"), d["frame"]),
+    no_fill = "bg" in raw and isinstance(raw["bg"], str) and raw["bg"].strip().lower() in ("", "none", "transparent")
+    return {"bg": None if no_fill else parse_color(raw.get("bg"), d["bg"]), "frame": parse_color(raw.get("frame"), d["frame"]),
             "frame_mm": _plate_num(raw.get("frame_mm"), d["frame_mm"], PLATE_FRAME_MM_MAX),
             "pad_cm": _plate_num(raw.get("pad_cm"), d["pad_cm"], PLATE_PAD_CM_MAX),
             "radius_cm": _plate_num(raw.get("radius_cm"), d["radius_cm"], PLATE_RADIUS_CM_MAX)}
@@ -1865,22 +1873,42 @@ def plate_from_props(props):
     """Табличка из Custom Properties объекта (props: словарь или объект с .get) или None, если plate не включён"""
     if not props.get("plate"):
         return None
-    return sanitize_plate({"bg": props.get("plate_bg"), "frame": props.get("plate_frame"), "frame_mm": props.get("plate_frame_mm"),
-                           "pad_cm": props.get("plate_pad_cm"), "radius_cm": props.get("plate_radius_cm")})
+    raw = {"frame": props.get("plate_frame"), "frame_mm": props.get("plate_frame_mm"), "pad_cm": props.get("plate_pad_cm"), "radius_cm": props.get("plate_radius_cm")}
+    bg = props.get("plate_bg")
+    if bg is not None:        # нет ключа: белый фон; пустая строка: без фона
+        raw["bg"] = bg
+    return sanitize_plate(raw)
 
 
 def plate_props(plate):
     """Custom Properties для записи таблички на объект Text (обратное к plate_from_props)"""
-    return {"plate": 1, "plate_bg": rgb_hex(plate["bg"]), "plate_frame": rgb_hex(plate["frame"]), "plate_frame_mm": float(plate["frame_mm"]),
+    return {"plate": 1, "plate_bg": "" if plate["bg"] is None else rgb_hex(plate["bg"]), "plate_frame": rgb_hex(plate["frame"]), "plate_frame_mm": float(plate["frame_mm"]),
             "plate_pad_cm": float(plate["pad_cm"]), "plate_radius_cm": float(plate["radius_cm"])}
+
+
+def ink_bounds(alpha, threshold=0.02):
+    """(x0, y0, x1, y1) прямоугольник, где альфа выше порога (x1, y1 не включая); None, если пусто. Строка 0 внизу, как у картинок Blender"""
+    import numpy as np
+    ys, xs = np.nonzero(alpha > threshold)
+    if len(xs) == 0:
+        return None
+    return int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
 
 
 def compose_plate(alpha, text_rgb, plate, mm_px):
     """Табличка из альфы текста: плашка со скруглением и рамкой (расстояние до края, сглаживание по пикселю), текст цветом text_rgb поверх.
-    alpha: ndarray (h, w) 0..1, строка 0 внизу; plate: sanitize_plate. Возвращает {'rgb': (H, W, 3) 0..1, 'alpha': (H, W), 'w', 'h'}:
-    размер = текст плюс рамка и поля с каждой стороны (в пикселях по mm_px); вне плашки альфа 0 (цвет рамки хранит compose_atlas в поле)"""
+    alpha: ndarray (h, w) 0..1, строка 0 внизу; plate: sanitize_plate (bg None: без фона, только рамка). Поля считаются от самих букв
+    (границы чернил), поэтому сверху, снизу и по бокам одинаковы, как у таблички в игре. Размер = буквы плюс рамка и поля с каждой стороны
+    (пиксели по mm_px). Возвращает {'rgb': (H, W, 3) 0..1, 'alpha': (H, W), 'w', 'h', 'dx', 'dy'}: dx, dy смещение центра букв от центра
+    кадра alpha в пикселях (x вправо, y вверх): на столько сдвигается центр квадрата. Цвет под альфой 0 сохранён (внутри без фона цвет
+    текста, снаружи цвет рамки), поле ячейки атласа даёт compose_atlas. None, если букв нет"""
     import numpy as np
-    th, tw = alpha.shape
+    box = ink_bounds(alpha)
+    if box is None:
+        return None
+    x0, y0, x1, y1 = box
+    ink = alpha[y0:y1, x0:x1]
+    th, tw = ink.shape
     frame_px = int(round(plate["frame_mm"] / mm_px))
     if plate["frame_mm"] > 0.0:
         frame_px = max(frame_px, 1)
@@ -1895,13 +1923,22 @@ def compose_plate(alpha, text_rgb, plate, mm_px):
     d = np.hypot(np.maximum(qx, 0.0), np.maximum(qy, 0.0)) + np.minimum(np.maximum(qx, qy), 0.0) - r
     a_out = np.clip(0.5 - d, 0.0, 1.0)
     a_in = np.clip(0.5 - (d + frame_px), 0.0, 1.0)
-    bg = np.array(plate["bg"], dtype=np.float64)
     fr = np.array(plate["frame"], dtype=np.float64)
-    rgb = fr * (1.0 - a_in)[..., None] + bg * a_in[..., None]
+    tcol = np.array(text_rgb, dtype=np.float64)
+    fill = plate["bg"] is not None
+    bgc = np.array(plate["bg"] if fill else text_rgb, dtype=np.float64)
+    ring = a_out - a_in                                   # доля рамки в пикселе
+    inner = a_in if fill else np.zeros_like(a_in)         # доля фона (без фона 0)
+    base_a = ring + inner
+    base_rgb = (fr * ring[..., None] + bgc * inner[..., None]) / np.maximum(base_a, 1e-6)[..., None]
     ta = np.zeros((h, w), dtype=np.float64)
-    ta[m:m + th, m:m + tw] = alpha
-    rgb = np.array(text_rgb, dtype=np.float64) * ta[..., None] + rgb * (1.0 - ta)[..., None]
-    return {"rgb": rgb, "alpha": np.maximum(a_out, ta), "w": w, "h": h}
+    ta[m:m + th, m:m + tw] = ink
+    out_a = ta + base_a * (1.0 - ta)
+    out_rgb = (tcol * ta[..., None] + base_rgb * (base_a * (1.0 - ta))[..., None]) / np.maximum(out_a, 1e-6)[..., None]
+    empty = out_a < 1e-4
+    inside = (a_in > 0.5)[..., None]
+    out_rgb = np.where(empty[..., None], np.where(inside, tcol, fr), out_rgb)
+    return {"rgb": out_rgb, "alpha": out_a, "w": w, "h": h, "dx": (x0 + x1) / 2.0 - alpha.shape[1] / 2.0, "dy": (y0 + y1) / 2.0 - alpha.shape[0] / 2.0}
 
 
 def png_bytes(rgba):
@@ -2165,8 +2202,13 @@ def bake_inscriptions(scene, texts, mm_px, offset_mm, atlas_path):
         if plate is not None:
             # табличка (I8c): плашка и рамка под текстом; квадрат растёт до размера плашки, цвет поля ячейки это цвет рамки
             comp = compose_plate(r["alpha"], r["color"], plate, mm_px)
+            if comp is None:
+                add("WARN", "Text '%s': с табличкой нет видимых букв, пропущен." % t.name, t)
+                continue
             r["plate"], r["alpha"], r["rgb"], r["color"] = plate, comp["alpha"], comp["rgb"], plate["frame"]
             r["w_m"], r["h_m"] = comp["w"] * mm_px / 1000.0, comp["h"] * mm_px / 1000.0
+            # центр квадрата в центре букв, а не кадра текста (кадр шире букв на поле и высоту строки)
+            r["center"] = r["center"] + r["u"] * (comp["dx"] * mm_px / 1000.0) + r["v"] * (comp["dy"] * mm_px / 1000.0)
         rendered.append(r)
     if any(lv == "ERROR" for lv, _, _ in items):
         return items
@@ -2212,7 +2254,7 @@ def bake_inscriptions(scene, texts, mm_px, offset_mm, atlas_path):
         body_txt = (t.data.body or "").replace("\n", " / ")
         pl = r.get("plate")
         add("INFO", "Надпись '%s' («%s»)%s: %.1f x %.1f см, %d x %d px (%.1f мм/px), поднята на %.1f мм над поверхностью%s." %
-            (t.name, body_txt[:40], (" на табличке фон %s, рамка %s %.1f мм" % (rgb_hex(pl["bg"]), rgb_hex(pl["frame"]), pl["frame_mm"])) if pl else "",
+            (t.name, body_txt[:40], (" на табличке фон %s, рамка %s %.1f см" % ("нет" if pl["bg"] is None else rgb_hex(pl["bg"]), rgb_hex(pl["frame"]), pl["frame_mm"] / 10.0)) if pl else "",
              r["w_m"] * 100.0, r["h_m"] * 100.0, a.shape[1], a.shape[0], mm_px,
              (lift or 0.0) * 1000.0 + offset_mm, "" if lift is not None or bvh is None else " (от плоскости Text)"), t)
     if offset_mm < INS_OFFSET_MIN_MM:
@@ -2481,7 +2523,7 @@ class ECSettings(bpy.types.PropertyGroup):
     wheel_ys: StringProperty(name="Колёсные пары по Y", description="Положения колёсных пар вдоль вагона через запятую (+Y нос)", default="-5, -3.5, 3.5, 5")
     role: StringProperty(name="Роль", description="Custom Property role для выделенных объектов", default="")
     role_preset: EnumProperty(name="Шаблон", items=ROLE_PRESETS, default="body")
-    mech_id: StringProperty(name="Id механизма", description="Имя действия станет mech_<id>", default="door_left")
+    mech_id: StringProperty(name="Id механизма", description="Имя действия станет mech_<id>", default="door_l")
     unit_frame: BoolProperty(name="Активный это рама узла", description="При создании узла активный объект становится рамой узла (role frame_<n>), остальные выделенные колёсными парами", default=False)
     copy_center: BoolProperty(name="Origin в центр габарита", description="Для копий колёсных пар: origin в центр оси (центр габарита)", default=True)
     cycle_id: StringProperty(name="Id цикла", description="Действие цикла привода станет mech_<id>", default="drive")
@@ -2504,9 +2546,10 @@ class ECSettings(bpy.types.PropertyGroup):
                                   description="Цвет плашки таблички (sRGB, как на экране)")
     plate_frame: FloatVectorProperty(name="Рамка", subtype="COLOR_GAMMA", size=3, min=0.0, max=1.0, default=(0.0, 0.0, 0.0),
                                      description="Цвет рамки таблички")
-    plate_frame_mm: FloatProperty(name="Рамка, мм", description="Толщина рамки; 0: без рамки", default=3.0, min=0.0, max=PLATE_FRAME_MM_MAX, precision=1)
-    plate_pad_cm: FloatProperty(name="Поля, см", description="Расстояние от текста до рамки", default=1.5, min=0.0, max=PLATE_PAD_CM_MAX, precision=1)
-    plate_radius_cm: FloatProperty(name="Скругление, см", description="Радиус углов таблички", default=1.0, min=0.0, max=PLATE_RADIUS_CM_MAX, precision=1)
+    plate_nofill: BoolProperty(name="Без фона", description="Только рамка и текст: внутри рамки прозрачно (цвет фона не используется)", default=False)
+    plate_frame_cm: FloatProperty(name="Рамка, см", description="Толщина рамки; 0: без рамки (в свойстве объекта plate_frame_mm хранятся мм)", default=1.0, min=0.0, max=PLATE_FRAME_MM_MAX / 10.0, precision=1)
+    plate_pad_cm: FloatProperty(name="Поля, см", description="Расстояние от букв до рамки: со всех сторон одинаково", default=3.0, min=0.0, max=PLATE_PAD_CM_MAX, precision=1)
+    plate_radius_cm: FloatProperty(name="Скругление, см", description="Радиус углов таблички", default=2.0, min=0.0, max=PLATE_RADIUS_CM_MAX, precision=1)
     ins_prefix: StringProperty(name="Префикс имени", description="Объекты Text с таким началом имени запекаются без выделения (вместе с выделенными и теми, что уже лежат в коллекции исходников)",
                                default="ins_")
     txm_prefix: StringProperty(name="Префикс имени", description="Text с таким началом имени превращаются в меш без выделения (вместе с выделенными и теми, что уже лежат в коллекции EC_text3d_src)", default="txm_")
@@ -2821,7 +2864,7 @@ class EC_OT_clean_copy(bpy.types.Operator):
 class EC_OT_make_unit(bpy.types.Operator):
     bl_idname = "ec.make_unit"
     bl_label = "Узел из выделенных колёс"
-    bl_description = ("Выделенные колёсные пары (меши, origin в центре оси, детьми body) собираются в узел тележки: создаётся пустышка unit_<n> "
+    bl_description = ("Выделенные колёсные пары (меши, origin в центре оси, детьми body) собираются в узел тележки: создаётся пустышка unit_bogie_<n> "
                       "посередине между крайними осями на высоте оси, колёса становятся её детьми с ролями wheel_<n>_<k> и свойством radius "
                       "(из высоты оси). Если включена галка, активный объект это рама узла (role frame_<n>). Один узел это один радиус колёс")
 
@@ -2870,14 +2913,14 @@ class EC_OT_make_unit(bpy.types.Operator):
         r_mean = sum(rads) / len(rads)
         c, offs, _ = unit_layout([t[0] for t in rows])
         z_mean = sum(t[1].z for t in rows) / len(rows)
-        unit = bpy.data.objects.new("unit_%d" % n, None)
+        unit = bpy.data.objects.new("unit_bogie_%d" % n, None)
         unit.empty_display_type = "PLAIN_AXES"
         unit.empty_display_size = 0.5
         coll = body.users_collection[0] if body.users_collection else scene.collection
         coll.objects.link(unit)
         unit.parent = body
         unit.location = (0.0, c, z_mean)
-        unit["role"] = "unit_%d" % n
+        unit["role"] = "unit_bogie_%d" % n
         for k, (y, loc, half, w) in enumerate(rows):
             _adopt(w, unit)
             w["role"] = "wheel_%d_%d" % (n, k + 1)
@@ -3066,12 +3109,12 @@ class EC_OT_text_plate(bpy.types.Operator):
         if not texts:
             self.report({"WARNING"}, "Выделите объекты Text")
             return {"CANCELLED"}
-        plate = sanitize_plate({"bg": tuple(s.plate_bg), "frame": tuple(s.plate_frame), "frame_mm": s.plate_frame_mm,
+        plate = sanitize_plate({"bg": "" if s.plate_nofill else tuple(s.plate_bg), "frame": tuple(s.plate_frame), "frame_mm": s.plate_frame_cm * 10.0,
                                 "pad_cm": s.plate_pad_cm, "radius_cm": s.plate_radius_cm})
         for o in texts:
             for k, v in plate_props(plate).items():
                 o[k] = v
-        self.report({"INFO"}, "Табличка записана в %d Text: фон %s, рамка %s. Нажмите «Текст в текстуру»" % (len(texts), rgb_hex(plate["bg"]), rgb_hex(plate["frame"])))
+        self.report({"INFO"}, "Табличка записана в %d Text: фон %s, рамка %s. Нажмите «Текст в текстуру»" % (len(texts), "нет" if plate["bg"] is None else rgb_hex(plate["bg"]), rgb_hex(plate["frame"])))
         return {"FINISHED"}
 
 
@@ -3260,9 +3303,12 @@ class EC_PT_text(_ECSub):
         pb = box.box()
         pb.label(text="Табличка для выделенных Text")
         pcol = pb.column(align=True)
-        pcol.prop(s, "plate_bg")
+        pcol.prop(s, "plate_nofill")
+        row_bg = pcol.row()
+        row_bg.enabled = not s.plate_nofill
+        row_bg.prop(s, "plate_bg")
         pcol.prop(s, "plate_frame")
-        pcol.prop(s, "plate_frame_mm")
+        pcol.prop(s, "plate_frame_cm")
         pcol.prop(s, "plate_pad_cm")
         pcol.prop(s, "plate_radius_cm")
         prow = pb.row(align=True)

@@ -1,7 +1,7 @@
 class_name ModelRig extends RefCounted
 
 ###################################
-## Тележки и колёса из модели (.glb): узлы unit_<n> с колёсными парами wheel_<n>_<k> (0_ATTN_24, паровоз)
+## Тележки и колёса из модели (.glb): узлы unit_bogie_<n> (прежнее имя unit_<n> тоже читается) с колёсными парами wheel_<n>_<k> (0_ATTN_24, паровоз)
 ###################################
 ## Модель сама задаёт тележки: сколько узлов, где они по длине, сколько осей и какого радиуса колёса.
 ## Паспорт тележек (WagonConfig.bogie_configs) такой модели не нужен: ModelRig строит BogieConfig по модели.
@@ -65,7 +65,7 @@ static func parse_wheel(role: String) -> Array[int]:
 
 static func _init_re() -> void:
 	if _unit_re == null:
-		_unit_re = RegEx.create_from_string("^unit_(\\d+)$")
+		_unit_re = RegEx.create_from_string("^unit_(?:bogie_)?(\\d+)$")
 		_wheel_re = RegEx.create_from_string("^wheel_(\\d+)_(\\d+)$")
 
 

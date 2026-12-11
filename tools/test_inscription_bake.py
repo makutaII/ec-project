@@ -390,7 +390,7 @@ if loaded:
           len([ln for ln in lines(many, "[WARN]") if "Объёмные надписи занимают 2200" in ln and "Текст в текстуру" in ln]) == 1, lines(many, "Объёмные"))
     check("объёмные надписи: у обычного меша с UV и не trim_lettering замечание про UV0 остаётся", len(lines(build(quads=2, uv=False), "UV0")) >= 1)
 
-# ---------------------------------------------------------------- 4. I8c: табличка в атласе
+# ---------------------------------------------------------------- 4. I8c: табличка в атласе (с I8d: без фона, поля от букв, значения в см)
 
 if loaded:
     import numpy as np
@@ -399,42 +399,69 @@ if loaded:
     check("parse_color: '#rrggbb', '#rrggbbaa', последовательность 3 и 4 чисел; мусор, короткая запись, пустое дают значение по умолчанию",
           mod.parse_color("#ff8000", d0) == (1.0, 128 / 255.0, 0.0) and mod.parse_color("#ff800080", d0)[0] == 1.0 and mod.parse_color((0.5, 0.25, 1.0, 1.0), d0) == (0.5, 0.25, 1.0)
           and mod.parse_color("мусор", d0) == d0 and mod.parse_color("#abc", d0) == d0 and mod.parse_color(None, d0) == d0 and mod.parse_color((1, 2), d0) == d0 and mod.parse_color("#gg0000", d0) == d0)
-    check("sanitize_plate: не словарь это None; пустой словарь даёт значения по умолчанию (как в игре: белый фон, чёрная рамка 3 мм, поля 1.5, радиус 1)",
+    check("sanitize_plate: не словарь это None; пустой словарь даёт значения по умолчанию, как в игре (белый фон, чёрная рамка 1 см, поля 3 см, радиус 2 см)",
           mod.sanitize_plate(None) is None and mod.sanitize_plate("x") is None
-          and mod.sanitize_plate({}) == {"bg": (1.0, 1.0, 1.0), "frame": (0.0, 0.0, 0.0), "frame_mm": 3.0, "pad_cm": 1.5, "radius_cm": 1.0})
+          and mod.sanitize_plate({}) == {"bg": (1.0, 1.0, 1.0), "frame": (0.0, 0.0, 0.0), "frame_mm": 10.0, "pad_cm": 3.0, "radius_cm": 2.0})
     wild = mod.sanitize_plate({"bg": "#ff0000", "frame_mm": 999, "pad_cm": -5, "radius_cm": "строка"})
     check("sanitize_plate: числа зажимаются теми же границами, что в игре (рамка до 50 мм, поля от 0, не число даёт значение по умолчанию)",
-          wild["bg"] == (1.0, 0.0, 0.0) and wild["frame_mm"] == 50.0 and wild["pad_cm"] == 0.0 and wild["radius_cm"] == 1.0)
+          wild["bg"] == (1.0, 0.0, 0.0) and wild["frame_mm"] == 50.0 and wild["pad_cm"] == 0.0 and wild["radius_cm"] == 2.0)
+    check("без фона: пустой bg, none или transparent это None (только рамка); отсутствие bg это белый фон",
+          mod.sanitize_plate({"bg": ""})["bg"] is None and mod.sanitize_plate({"bg": "none"})["bg"] is None and mod.sanitize_plate({"bg": "Transparent"})["bg"] is None
+          and mod.sanitize_plate({"frame": "#ff0000"})["bg"] == (1.0, 1.0, 1.0))
     check("plate_from_props: без plate или с plate = 0 это None; со свойствами табличка; обратное plate_props совпадает",
           mod.plate_from_props({}) is None and mod.plate_from_props({"plate": 0, "plate_bg": "#ff0000"}) is None
           and mod.plate_from_props({"plate": 1}) == mod.sanitize_plate({})
           and mod.plate_from_props(mod.plate_props(mod.sanitize_plate({"bg": "#2255aa", "frame": "#ffd400", "frame_mm": 4.0, "pad_cm": 2.0, "radius_cm": 1.5})))
           == mod.sanitize_plate({"bg": "#2255aa", "frame": "#ffd400", "frame_mm": 4.0, "pad_cm": 2.0, "radius_cm": 1.5}))
+    check("без фона через свойства: plate_bg пустой это None, ключа plate_bg нет это белый; plate_props пишет пустую строку для None и читает обратно",
+          mod.plate_from_props({"plate": 1, "plate_bg": ""})["bg"] is None and mod.plate_from_props({"plate": 1})["bg"] == (1.0, 1.0, 1.0)
+          and mod.plate_props(mod.sanitize_plate({"bg": ""}))["plate_bg"] == "" and mod.plate_from_props(mod.plate_props(mod.sanitize_plate({"bg": ""})))["bg"] is None)
     check("plate_props: все ключи Custom Properties (plate, plate_bg, plate_frame, мм и см), цвета строками",
           set(mod.plate_props(mod.sanitize_plate({}))) == set(mod.PLATE_PROP_KEYS) and mod.plate_props(mod.sanitize_plate({}))["plate_bg"] == "#ffffff")
-    # плашка: текст 10 x 20 px из единиц; 5 мм/px: рамка 3 мм это 1 px (не меньше 1), поля 1.5 см это 3 px, радиус 3 см это 6 px
+    check("ink_bounds: границы букв (x1, y1 не включая); пустая альфа это None",
+          mod.ink_bounds(np.pad(np.ones((4, 10)), ((3, 3), (5, 5)))) == (5, 3, 15, 7) and mod.ink_bounds(np.zeros((5, 5))) is None)
+    # плашка: буквы 4 x 10 px из единиц в кадре 10 x 20 (кадр шире букв: поля строки). 5 мм/px: рамка 3 мм это 1 px, поля 1.5 см это 3 px, радиус 3 см это 6 px
     txt = np.zeros((10, 20))
     txt[3:7, 5:15] = 1.0
     plate = mod.sanitize_plate({"bg": (0.0, 0.0, 1.0), "frame": (1.0, 1.0, 0.0), "frame_mm": 3.0, "pad_cm": 1.5, "radius_cm": 3.0})
     cp = mod.compose_plate(txt, (1.0, 1.0, 1.0), plate, 5.0)
     m = 1 + 3
-    check("compose_plate: размер = текст плюс по рамке и полям с каждой стороны (28 x 18), массивы согласованы",
-          cp["w"] == 20 + 2 * m and cp["h"] == 10 + 2 * m and cp["rgb"].shape == (cp["h"], cp["w"], 3) and cp["alpha"].shape == (cp["h"], cp["w"]))
+    check("compose_plate: размер = буквы плюс по рамке и полям с каждой стороны (поля от букв, а не от кадра: 18 x 12), центр букв совпадает с центром кадра",
+          cp["w"] == 10 + 2 * m and cp["h"] == 4 + 2 * m and cp["rgb"].shape == (cp["h"], cp["w"], 3) and cp["alpha"].shape == (cp["h"], cp["w"]) and cp["dx"] == 0.0 and cp["dy"] == 0.0)
+    shifted = np.zeros((10, 20))
+    shifted[0:4, 0:10] = 1.0
+    sc = mod.compose_plate(shifted, (1.0, 1.0, 1.0), plate, 5.0)
+    check("compose_plate: буквы в углу кадра: сдвиг центра квадрата от центра кадра (dx = -5, dy = -3 px), размер тот же", sc["dx"] == -5.0 and sc["dy"] == -3.0 and sc["w"] == cp["w"] and sc["h"] == cp["h"])
     check("compose_plate: скруглённый угол прозрачный; верхний край плашки это цвет рамки, непрозрачный",
           cp["alpha"][0, 0] == 0.0 and cp["alpha"][0, cp["w"] // 2] == 1.0 and tuple(np.rint(cp["rgb"][0, cp["w"] // 2])) == (1.0, 1.0, 0.0))
-    check("compose_plate: под рамкой поле цвета фона (синее), центр текста белый, фон между текстом и рамкой синий",
-          tuple(np.rint(cp["rgb"][2, cp["w"] // 2])) == (0.0, 0.0, 1.0) and tuple(np.rint(cp["rgb"][m + 5, m + 10])) == (1.0, 1.0, 1.0) and tuple(np.rint(cp["rgb"][m + 1, m + 1])) == (0.0, 0.0, 1.0))
-    check("compose_plate: вся плашка непрозрачна внутри (углы не считаем): alpha центра и текста 1", cp["alpha"][cp["h"] // 2, cp["w"] // 2] == 1.0 and cp["alpha"][m + 5, m + 10] == 1.0)
+    check("compose_plate: под рамкой поле цвета фона (синее), буквы белые, между рамкой и буквами фон",
+          tuple(np.rint(cp["rgb"][2, cp["w"] // 2])) == (0.0, 0.0, 1.0) and tuple(np.rint(cp["rgb"][m + 2, m + 5])) == (1.0, 1.0, 1.0) and tuple(np.rint(cp["rgb"][m - 1, m + 5])) == (0.0, 0.0, 1.0))
+    check("compose_plate: поля равны со всех сторон: ряд сразу над буквами и сразу под ними, колонка слева и справа лежат на фоне, а на расстоянии поля внутри кадра",
+          all(tuple(np.rint(cp["rgb"][ry, cx])) == (0.0, 0.0, 1.0) for ry, cx in ((m - 1, m + 5), (m + 4, m + 5))) and all(tuple(np.rint(cp["rgb"][ry, cx])) == (0.0, 0.0, 1.0) for ry, cx in ((m + 2, m - 1), (m + 2, m + 10))))
+    check("compose_plate: непрозрачна внутри (углы не считаем): alpha центра и букв 1", cp["alpha"][cp["h"] // 2, cp["w"] // 2] == 1.0 and cp["alpha"][m + 2, m + 5] == 1.0)
     flat = mod.compose_plate(txt, (0.0, 0.0, 0.0), mod.sanitize_plate({"frame_mm": 0, "pad_cm": 0, "radius_cm": 0}), 5.0)
-    check("compose_plate: без рамки, полей и скругления плашка равна кадру текста, угол непрозрачный цвета фона",
-          flat["w"] == 20 and flat["h"] == 10 and flat["alpha"][0, 0] == 1.0 and tuple(np.rint(flat["rgb"][0, 0])) == (1.0, 1.0, 1.0))
+    check("compose_plate: без рамки, полей и скругления плашка равна рамке букв (10 x 4), поля нет: край кадра занят буквой (чёрной), непрозрачный",
+          flat["w"] == 10 and flat["h"] == 4 and flat["alpha"][0, 0] == 1.0 and tuple(np.rint(flat["rgb"][0, 0])) == (0.0, 0.0, 0.0))
+    half = np.zeros((10, 20))
+    half[3:7, 5:15] = 0.5
+    hf = mod.compose_plate(half, (0.0, 0.0, 0.0), mod.sanitize_plate({"frame_mm": 0, "pad_cm": 0, "radius_cm": 0}), 5.0)
+    check("compose_plate: полупрозрачная буква на белом фоне даёт серый, альфа 1 (текст поверх плашки)", abs(hf["rgb"][1, 1][0] - 0.5) < 1e-6 and hf["alpha"][1, 1] == 1.0)
+    check("compose_plate: без букв (пустая альфа) это None", mod.compose_plate(np.zeros((6, 6)), (0, 0, 0), plate, 5.0) is None)
+    # без фона: внутри прозрачно, рамка непрозрачна, буквы цветом текста; цвет под нулевой альфой (мипы)
+    nf_plate = mod.sanitize_plate({"bg": "", "frame": (1.0, 1.0, 0.0), "frame_mm": 3.0, "pad_cm": 1.5, "radius_cm": 3.0})
+    nf = mod.compose_plate(txt, (1.0, 0.0, 0.0), nf_plate, 5.0)
+    check("без фона: внутри рамки прозрачно (между рамкой и буквами), рамка жёлтая непрозрачная, буквы красные непрозрачные",
+          nf["alpha"][m - 1, m + 5] == 0.0 and nf["alpha"][0, nf["w"] // 2] == 1.0 and tuple(np.rint(nf["rgb"][0, nf["w"] // 2])) == (1.0, 1.0, 0.0)
+          and nf["alpha"][m + 2, m + 5] == 1.0 and tuple(np.rint(nf["rgb"][m + 2, m + 5])) == (1.0, 0.0, 0.0))
+    check("без фона: цвет под нулевой альфой сохранён (внутри цвет букв, снаружи цвет рамки): в мипах нет чёрной каймы",
+          tuple(np.rint(nf["rgb"][m - 1, m + 5])) == (1.0, 0.0, 0.0) and tuple(np.rint(nf["rgb"][0, 0])) == (1.0, 1.0, 0.0))
     # сборка атласа: цвет по пикселям, поле ячейки цвета рамки
     items = [{"alpha": cp["alpha"], "rgb": cp["rgb"], "color": plate["frame"]}]
     pk = mod.pack_rects([(cp["w"] + 16, cp["h"] + 16)])
     atl = mod.compose_atlas(items, pk[0], pk[1], pk[2], 8)
     x0, y0 = pk[0][0]
-    check("compose_atlas с rgb: пиксели таблички на месте (рамка жёлтая, поле синее, текст белый), угол ячейки прозрачный",
-          tuple(atl[y0 + 8 + m + 5, x0 + 8 + m + 10, :3]) == (255, 255, 255) and tuple(atl[y0 + 8, x0 + 8 + cp["w"] // 2, :3]) == (255, 255, 0)
+    check("compose_atlas с rgb: пиксели таблички на месте (рамка жёлтая, поле синее, буквы белые), угол ячейки прозрачный",
+          tuple(atl[y0 + 8 + m + 2, x0 + 8 + m + 5, :3]) == (255, 255, 255) and tuple(atl[y0 + 8, x0 + 8 + cp["w"] // 2, :3]) == (255, 255, 0)
           and tuple(atl[y0 + 8 + 2, x0 + 8 + cp["w"] // 2, :3]) == (0, 0, 255) and atl[y0 + 8, x0 + 8, 3] == 0)
     check("compose_atlas с rgb: поле ячейки хранит цвет рамки (мипы без тёмной каймы), альфа поля 0",
           tuple(atl[y0, x0, :3]) == (255, 255, 0) and atl[y0, x0, 3] == 0 and tuple(atl[y0 + 3, x0 + 3, :3]) == (255, 255, 0))
@@ -443,6 +470,19 @@ if loaded:
     pa = mod.compose_atlas(plain_items, pp[0], pp[1], pp[2], 8)
     check("compose_atlas без rgb (обычная надпись I5) работает как раньше: цвет надписи на всю ячейку, альфа в буквах",
           tuple(pa[pp[0][0][1] + 8 + 4, pp[0][0][0] + 8 + 6, :3]) == (255, 0, 0) and pa[pp[0][0][1] + 8 + 4, pp[0][0][0] + 8 + 6, 3] == 255 and pa[pp[0][0][1] + 8, pp[0][0][0] + 8, 3] == 0)
+
+# ---------------------------------------------------------------- 5. шаблоны ролей и имена (I8d)
+
+if loaded:
+    ids = [r[0] for r in mod.ROLE_PRESETS]
+    check("шаблоны ролей: добавлены coupler_f и coupler_r (сцепки), фары headlight_f и headlight_r, узел тележки unit_bogie_1",
+          all(i in ids for i in ("coupler_f", "coupler_r", "headlight_f", "headlight_r", "unit_bogie_1")))
+    check("шаблоны ролей: слова front, rear, left, right в именах заменены буквами; прежних headlight_front, headlight_rear, unit_1 нет",
+          not any(w in i for i in ids for w in ("front", "rear", "left", "right")) and "unit_1" not in ids and "headlight_front" not in ids)
+    check("UNIT_RE: unit_bogie_<n> и прежнее unit_<n> это узлы тележки, другое (unit_other_1, unit_) нет; номер читается",
+          all(mod.UNIT_RE.match(n) for n in ("unit_1", "unit_bogie_1", "unit_bogie_12")) and not any(mod.UNIT_RE.match(n) for n in ("unit_other_1", "unit_", "unit_bogie_", "unit_bogie_1a"))
+          and mod.UNIT_RE.match("unit_bogie_7").group(1) == "7" and mod.UNIT_OLD_RE.match("unit_3") and not mod.UNIT_OLD_RE.match("unit_bogie_3"))
+    check("next_unit_number: следующий номер считается по обоим написаниям (unit_1 и unit_bogie_3 дают 4)", mod.next_unit_number(["unit_1", "unit_bogie_3", "body"]) == 4)
 
 print()
 if fails:
