@@ -2,7 +2,7 @@ class_name SideDock extends SlidePanel
 
 # U12 (ATTN_17 §17.4, §17.13): новый файл, забирает переключатели из TopBar
 ## Боковая панель слева поверх DC. Состав: стиль траков и «Ко всем», шаг поворота, привязка
-## (сокеты работают, сетка пока серая), лимиты flex (L), тени траков, слой питания, клеммы на объектах, тема,
+## (сокеты и сетка), лимиты flex (L), тени траков, слой питания, клеммы на объектах, тема,
 ## подсказки вкл/выкл (H). Значения читаются и пишутся в Global.build_options,
 ## GFX, PGM, TSM; сама панель ничего не хранит. Автозакрытие и закрепление в SlidePanel.
 
@@ -24,6 +24,8 @@ var _style_option: OptionButton
 var _style_apply: Button
 var _rot_row: OptionRow
 var _socket_row: ToggleRow
+var _grid_row: ToggleRow
+var _grid_step_row: SpinRow
 var _flex_row: ToggleRow
 var _shadows_row: ToggleRow
 var _power_row: ToggleRow
@@ -50,16 +52,22 @@ func _ready() -> void:
 	_socket_row.value_changed.connect(func(v: Variant) -> void:
 		_opts.socket_snap = bool(v)
 		note_action())
-	var grid := _add_toggle("Привязка к сетке", false)
-	grid.set_value(false)
-	grid.set_available(false, "Скоро")
-	var grid_step: SpinRow = ROW_SPIN.instantiate()
-	_items.add_child(grid_step)
-	grid_step.configure(0.1, 10.0, 0.1)
-	grid_step.set_slider_min_width(60.0)
-	grid_step.setup("Шаг сетки", 1.0, CAPTION_W, false)
-	grid_step.set_value(1.0)
-	grid_step.set_available(false, "Скоро")
+	_grid_row = _add_toggle("Привязка к сетке", false)
+	_grid_row.value_changed.connect(func(v: Variant) -> void:
+		_opts.grid_snap = bool(v)
+		note_action())
+	# Ползунок идёт по индексам списка GridSnap.STEPS (0.1 … 5 и междупутья), подпись показывает сам шаг
+	_grid_step_row = ROW_SPIN.instantiate()
+	_items.add_child(_grid_step_row)
+	_grid_step_row.configure(0.0, float(GridSnap.STEPS.size() - 1), 1.0)
+	_grid_step_row.set_slider_min_width(60.0)
+	_grid_step_row.setup("Шаг сетки", float(GridSnap.index_of(GridSnap.DEFAULT_STEP)), CAPTION_W, false)
+	_grid_step_row.set_formatter(func(i: float) -> String: return GridSnap.short_label(GridSnap.STEPS[clampi(int(i), 0, GridSnap.STEPS.size() - 1)]))
+	_grid_step_row.tooltip_text = "Шаг сетки, ю (1 ю = 1 см модели). 4.0, 4.6, 5.2: междупутья (NEM 112)"
+	_grid_step_row.value_changed.connect(func(v: Variant) -> void:
+		_opts.grid_step = GridSnap.STEPS[clampi(int(v), 0, GridSnap.STEPS.size() - 1)]
+		_update_grid_tip()
+		note_action())
 	_flex_row = _add_toggle("Лимиты flex (L)", false)
 	_flex_row.value_changed.connect(func(v: Variant) -> void:
 		_opts.flex_limits = bool(v)
@@ -130,6 +138,9 @@ func _add_option(title: String, ids: Array, titles: Array, default: Variant) -> 
 func _refresh() -> void:
 	_rot_row.set_value(_opts.rot_step_deg)
 	_socket_row.set_value(_opts.socket_snap)
+	_grid_row.set_value(_opts.grid_snap)
+	_grid_step_row.set_value(float(GridSnap.index_of(_opts.grid_step)))
+	_update_grid_tip()
 	_flex_row.set_value(_opts.flex_limits)
 	_shadows_row.set_value(GFX.is_track_shadows())
 	_power_row.set_value(PGM.is_power_layer_active)
@@ -138,6 +149,11 @@ func _refresh() -> void:
 	_theme_row.set_value(&"light" if String(Settings.get_value("ui", "theme", "dark")) == "light" else &"dark")
 	_hints_row.set_value(Hints.enabled)
 	_sync_style(TSM.current_id)
+
+
+## Подсказка строки шага: полное название выбранного шага (у междупутий с ссылкой на норму)
+func _update_grid_tip() -> void:
+	_grid_step_row.tooltip_text = "Шаг сетки: %s ю. Сетка мировая, начало в (0, 0). Сокеты траков важнее сетки" % GridSnap.label(_opts.grid_step)
 
 
 func _apply_theme(id: StringName) -> void:

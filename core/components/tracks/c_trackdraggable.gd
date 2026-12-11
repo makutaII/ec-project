@@ -118,6 +118,13 @@ func _apply_regular_movement(target_pos: Vector3) -> void:
 	# XX claude-terra 13.14 H5: на поле высот трак встаёт на уровень, кратный слою (ложе подровняет землю под ним)
 	var gy := TGM.field_track_level(target_pos.x, target_pos.z, target_pos.y)
 	var pos := Vector3(target_pos.x, gy + elevation * T + _anchor_offset(), target_pos.z)
+	# Сетка (SideDock): мировая решётка по XZ. Свободный сокет в радиусе магнита важнее сетки: рядом с ним позиция остаётся
+	# как под курсором, дальше работают сокеты (Area и вертикальный магнит). Сорванный снап тоже идёт сюда: трак встаёт
+	# в узел решётки у курсора, а не возвращается к прежнему узлу
+	if Global.build_options.grid_snap and _find_magnet(pos).is_empty():
+		var g := Global.build_options.grid_xz(pos)
+		gy = TGM.field_track_level(g.x, g.z, target_pos.y)
+		pos = Vector3(g.x, gy + elevation * T + _anchor_offset(), g.z)
 	pos = _apply_vertical_magnet(pos)
 	entity.global_transform = Transform3D(Basis(Vector3.UP, rotation_euler.y), pos)
 
@@ -133,15 +140,25 @@ func _anchor_offset() -> float:
 ## Вертикальный магнит: если мой сокет рядом (по горизонтали) со свободным чужим сокетом на другой высоте,
 ## поднимаем/опускаем трак на разницу, чтобы сокеты перекрылись и сработал снап
 func _apply_vertical_magnet(pos: Vector3) -> Vector3:
+	var m := _find_magnet(pos)
+	if not m.is_empty():
+		pos.y += float(m.dy)
+	return pos
+
+
+## Ближайший свободный чужой сокет в радиусе магнита и разница высот до него: {dy} или пусто (нет сокета, снап выключен,
+## трак уже в снапе). Общий для вертикального магнита и для сетки: рядом с сокетом сетка не работает
+func _find_magnet(pos: Vector3) -> Dictionary:
 	if is_snapped_locked or not Global.build_options.socket_snap:
-		return pos
+		return {}
 	var mine := entity.get_comp(C_Socket) as C_Socket
 	if not mine:
-		return pos
+		return {}
 	var gs = Global.settings
 	var yaw := Basis(Vector3.UP, rotation_euler.y)
 	var best_d: float = gs.magnet_radius
 	var best_dy := 0.0
+	var found := false
 	var path := entity.get_comp(C_Path) as C_Path
 	var net := mine.network()   # XX claude-car CS1: магнит тянет только к сокетам своей сети
 	for node in get_tree().get_nodes_in_group(&"track_socket"):
@@ -166,8 +183,8 @@ func _apply_vertical_magnet(pos: Vector3) -> Vector3:
 						continue
 					best_d = d
 					best_dy = dy
-	pos.y += best_dy
-	return pos
+					found = true
+	return {"dy": best_dy} if found else {}
 
 
 

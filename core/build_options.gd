@@ -29,7 +29,7 @@ var socket_snap := true:
 		socket_snap = v
 		_commit(&"socket_snap", v)
 
-## Привязка к сетке. Поле есть, логики пока нет (в панели серая строка)
+## Привязка к сетке: траки и концы flex ставятся и тащатся по мировой решётке (GridSnap), сокеты важнее сетки
 var grid_snap := false:
 	set(v):
 		if grid_snap == v:
@@ -37,9 +37,10 @@ var grid_snap := false:
 		grid_snap = v
 		_commit(&"grid_snap", v)
 
-## Шаг сетки, единицы мира. Пока не используется
-var grid_step := 1.0:
+## Шаг сетки, ю. Только значения из GridSnap.STEPS: чужое число приводится к ближайшему
+var grid_step := GridSnap.DEFAULT_STEP:
 	set(v):
+		v = GridSnap.nearest_step(v)
 		if is_equal_approx(grid_step, v):
 			return
 		grid_step = v
@@ -54,6 +55,11 @@ var flex_limits := false:
 		_commit(&"flex_limits", v)
 
 var _persist := false
+
+
+## Точка на решётке по XZ, если привязка к сетке включена, иначе та же точка. Y не меняется
+func grid_xz(p: Vector3) -> Vector3:
+	return GridSnap.snap_xz(p, grid_step) if grid_snap else p
 
 
 func _commit(key: StringName, value: Variant) -> void:

@@ -130,8 +130,7 @@ func on_stretch_moved(data: Dictionary) -> void:
 	if sock.is_empty():
 		snapped_end = false
 		_snap_id = 0
-		var p: Vector3 = entity.to_local(world)
-		target = Vector2(p.x, -p.z)
+		target = _grid_plane(entity.to_local(world))   # сетка (SideDock): только без сокета рядом, сокет важнее
 	else:
 		_snap_to(sock)
 	_apply()
@@ -597,6 +596,16 @@ func _find_end_socket(world: Vector3) -> Dictionary:
 	return best
 
 
+## Точка плоскости начала (локальные координаты Entity, y не важен) -> та же точка на мировой решётке (если сетка включена),
+## обратно в плоскость начала: Vector2(x, -z). Выключенная сетка отдаёт точку как есть
+func _grid_plane(local: Vector3) -> Vector2:
+	var opts := Global.build_options
+	if opts.grid_snap:
+		var g := opts.grid_xz(entity.to_global(local))
+		local = entity.to_local(g)
+	return Vector2(local.x, -local.z)
+
+
 func _snap_to(sock: Dictionary) -> void:
 	var o: Vector3 = sock.out
 	var oh := Vector2(o.x, o.z)
@@ -779,7 +788,7 @@ func on_bend_moved(d: Dictionary) -> void:
 	var i: int = d.get("index", -1)
 	if not editing or i < 0 or i >= bends.size():
 		return
-	var p: Vector2 = d.pos
+	var p: Vector2 = _grid_plane(Vector3(d.pos.x, 0.0, -d.pos.y))   # сетка (SideDock): изгиб в узле мировой решётки
 	if p.length() < BEND_MIN_GAP or p.distance_to(_end_plane()) < BEND_MIN_GAP:
 		return
 	bends[i] = p
@@ -846,6 +855,7 @@ func on_end_moved(d: Dictionary) -> void:
 		_snap_to(sock)
 		snapped_now = snapped_end   # _snap_to не привязывает к вертикальному сокету
 	if not snapped_now:
+		p = _grid_plane(Vector3(p.x, 0.0, -p.y))   # сетка (SideDock): конец без сокета встаёт в узел мировой решётки
 		if not end_gap_ok(p, prev):
 			snapped_end = was_snapped
 			return
