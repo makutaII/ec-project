@@ -48,6 +48,8 @@ func _on_body_resized() -> void:
 
 ## Прямоугольник язычка в координатах окна (соседние панели держатся от него на расстоянии)
 func tab_rect() -> Rect2:
+	if _tab == null:
+		return Rect2()   # панель ещё не готова: её _ready идёт после соседей, язычка нет
 	return _tab.get_global_rect()
 
 

@@ -63,6 +63,7 @@ func process_tick(_delta):
 	else:
 		_update_hover()
 		_update_handle_hover()   # XX claude-coaster C9.3
+		_update_wire_hover()     # XX claude-wire W9g: клемма и свободный конец провода подсвечиваются и без кнопки «Провод»
 
 
 
@@ -553,20 +554,68 @@ func _try_handle_press() -> bool:
 ## XX claude-wire W9d: клик по клемме в Operate начинает провод без кнопки «Провод»: включается WireTool, провод идёт от этой клеммы.
 ## Клемма важнее объекта под ней (пульта или блока). Когда провод кончится или его отменят, WireTool вернёт SelectTool
 func _try_start_wire() -> bool:
-	if Global.current_mode != &"operate" or UIPointer.is_over_ui(get_viewport()):
-		return false
 	var wt: WireTool = controller.wire_tool
-	if wt == null:
+	var target := _wire_target()
+	if target.is_empty():
 		return false
-	var hit := controller.get_mouse_ray(Global.active_layers(["power"]))
-	var t := hit.get("collider") as PowerTerminal if not hit.is_empty() else null
-	if t == null or not t.is_shown():
-		return false   # скрытая опцией «Клеммы» клемма провод не начинает
 	controller.switch_tool(wt)
 	if controller.active_tool != wt:
 		return false   # инструмент не включился (стройка закрыта в «Заезде»)
-	wt.start_from_terminal(t)
+	if target.has("terminal"):
+		wt.start_from_terminal(target["terminal"])
+	else:
+		wt.start_from_end(target["end"])   # свободный конец провода: продолжить провод
 	return true
+
+
+## XX claude-wire W9g: что под курсором для провода в Operate: {"terminal": PowerTerminal} или {"end": WireEnd}, иначе пусто.
+## Скрытые (опция «Клеммы», вид Operate) мышь не ловит
+func _wire_target() -> Dictionary:
+	if Global.current_mode != &"operate" or controller.wire_tool == null or UIPointer.is_over_ui(get_viewport()):
+		return {}
+	var hit := controller.get_mouse_ray(Global.active_layers(["power"]))
+	if hit.is_empty():
+		return {}
+	var c: Object = hit.get("collider")
+	var t := c as PowerTerminal
+	if t != null:
+		return {"terminal": t} if t.is_shown() else {}
+	var h := c as WireEnd
+	if h != null:
+		return {"end": h}
+	return {}
+
+
+var _wire_hover_t: PowerTerminal
+var _wire_hover_end: WireEnd
+
+
+## Жёлтая подсветка клеммы или свободного конца под курсором в Operate, как у инструмента «Провод»: клик начнёт провод
+func _update_wire_hover() -> void:
+	var target := _wire_target()
+	var t: PowerTerminal = target.get("terminal")
+	var h: WireEnd = target.get("end")
+	if t != _wire_hover_t:
+		if is_instance_valid(_wire_hover_t):
+			_wire_hover_t.set_highlight(false)
+		_wire_hover_t = t
+		if t != null:
+			t.set_highlight(true)
+	if h != _wire_hover_end:
+		if is_instance_valid(_wire_hover_end):
+			_wire_hover_end.set_highlight(false)
+		_wire_hover_end = h
+		if h != null:
+			h.set_highlight(true)
+
+
+func _clear_wire_hover() -> void:
+	if is_instance_valid(_wire_hover_t):
+		_wire_hover_t.set_highlight(false)
+	if is_instance_valid(_wire_hover_end):
+		_wire_hover_end.set_highlight(false)
+	_wire_hover_t = null
+	_wire_hover_end = null
 
 
 func _try_press_lever() -> bool:
@@ -641,6 +690,7 @@ func clear_group() -> void:
 
 # при выходе из селекта чистим 
 func exit(_to_drag : bool = false):
+	_clear_wire_hover()
 	# XX claude-switch: рамка и группа при выходе из выбора снимаются (в драг группа уходит с инструментом, ее тащат)
 	if not _to_drag:
 		_group.clear()

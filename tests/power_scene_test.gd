@@ -60,6 +60,7 @@ func _make(path: String, scene: PackedScene) -> Entity:
 
 
 func _ready() -> void:
+	print("### power_scene_test")
 	print("== 1. Устройство без сцены (как раньше)")
 	var d0 := _make("res://data/power/objects/fuse_01.tres", null)
 	var dev0 := d0.get_comp(C_PowerDevice) as C_PowerDevice
@@ -104,7 +105,7 @@ func _ready() -> void:
 	var w3: float = (bus._body_shape.shape as BoxShape3D).size.x
 	check("отказа нет, выводов 8", bus.set_outputs(8) == "" and bus.outputs == 8 and bus.term(&"t8") != null)
 	var w8: float = (bus._body_shape.shape as BoxShape3D).size.x
-	check("корпус стал шире под 8 выводов", w8 > w3 and w8 >= 8.0 * C_BusSource.SPACING + 1.9, "%.2f -> %.2f" % [w3, w8])
+	check("корпус стал шире под 8 выводов", w8 > w3 and w8 >= 8.0 * C_BusSource.SPACING + 1.9 - 0.01, "%.2f -> %.2f" % [w3, w8])   # BoxShape3D хранит float32
 	check("выводы по порядку слева направо", bus.term(&"t1").position.x < bus.term(&"t8").position.x)
 	check("9 выводов зажимается до 8", bus.set_outputs(9) == "" and bus.outputs == 8)
 	check("можно вернуть 3 без проводов", bus.set_outputs(3) == "" and bus.outputs == 3 and bus.term(&"t4") == null)

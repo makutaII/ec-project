@@ -124,6 +124,14 @@ func start_from_terminal(t: PowerTerminal) -> void:
 	_begin_terminal(t)
 
 
+## Клик по свободному концу провода в SelectTool: провод продолжается с этого конца, после него возврат в SelectTool
+func start_from_end(h: WireEnd) -> void:
+	if not is_instance_valid(h):
+		return
+	_from_select = true
+	_begin_resume(h)
+
+
 ## Провод закончен или отменён: начатый из SelectTool возвращает управление ему
 func _after_wire() -> void:
 	if _from_select:

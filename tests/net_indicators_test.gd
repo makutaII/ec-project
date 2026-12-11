@@ -16,6 +16,7 @@ func check(label: String, cond: bool, detail: String = "") -> void:
 
 
 func _ready() -> void:
+	print("### net_indicators_test")
 	print("== 1. Панель без 2D-контроллера")
 	var dock := (load("res://ui/hud/indicator_dock.tscn") as PackedScene).instantiate() as IndicatorDock
 	add_child(dock)

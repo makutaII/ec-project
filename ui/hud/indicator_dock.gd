@@ -77,7 +77,9 @@ func available_span() -> Vector2:
 	var top := GAP
 	var side := get_tree().get_first_node_in_group(&"side_dock") as SlidePanel
 	if side != null:
-		top = side.tab_rect().end.y + GAP
+		var tab := side.tab_rect()
+		if tab.size != Vector2.ZERO:
+			top = tab.end.y + GAP
 	var bottom := vp.y - MIN_BOTTOM
 	var dock := get_tree().get_first_node_in_group(&"tool_dock_view") as ToolDockView
 	if dock != null and dock.occupied_height() > 0.0:

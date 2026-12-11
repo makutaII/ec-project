@@ -61,6 +61,7 @@ func _ready() -> void:
 	ghost.add_component(C_Ghost.new())
 	var group := GroupSelection.new()
 
+	print("### operate_group_test")
 	print("== 1. Ключи группы")
 	Global.current_mode = &"operate"
 	check("блок в Operate: ключ block", GroupSelection.key_of(block) == &"block")

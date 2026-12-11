@@ -16,6 +16,7 @@ func check(label: String, cond: bool, detail: String = "") -> void:
 
 
 func _ready() -> void:
+	print("### operate_catalog_test")
 	print("== 1. Категории Operate")
 	var provider := EntityCatalogProvider.new(&"operate")
 	var cats := provider.get_categories()
