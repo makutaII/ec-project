@@ -24,6 +24,7 @@
 [ext_resource type="Script" uid="uid://0kotdjt5iv43" path="res://core/components/comp_settings/sound_setting.gd" id="23_4mrme"]
 [ext_resource type="Texture2D" uid="uid://c7opn7g5dyq4d" path="res://ui/icons/transport/coal-wagon.svg" id="24_cusam"]
 [ext_resource type="Script" uid="uid://do5hjkm3r2pdg" path="res://core/entity_setting.gd" id="25_u2fai"]
+[ext_resource type="Script" uid="uid://kjzde8gxd6nc" path="res://setting/coupler_visual_config.gd" id="26_cvcfg"]
 
 [sub_resource type="Resource" id="Resource_hmiqr"]
 script = ExtResource("6_3pu0v")
@@ -65,6 +66,9 @@ metadata/_custom_type_script = "uid://gv2lrhu17dtf"
 script = ExtResource("10_lytl1")
 metadata/_custom_type_script = "uid://bwaluvayi2o8k"
 
+[sub_resource type="Resource" id="Resource_cvc01"]
+script = ExtResource("26_cvcfg")
+
 [sub_resource type="Resource" id="Resource_pgcyc"]
 script = ExtResource("9_hgjvg")
 min_curve_radius = 10.0
@@ -72,6 +76,7 @@ suspension = SubResource("Resource_yrtcf")
 scene = ExtResource("8_i2upw")
 offset_mesh_y = 1.15
 coupler_offset = 8.07
+coupler_visual = SubResource("Resource_cvc01")
 mechanisms = Array[ExtResource("7_mrefc")]([SubResource("Resource_c2b1p"), SubResource("Resource_m4bxq")])
 lights = Array[ExtResource("6_3pu0v")]([SubResource("Resource_hmiqr"), SubResource("Resource_idww4")])
 metadata/_custom_type_script = "uid://bicjny5dv1h3s"

@@ -22,4 +22,11 @@ func create_component(entity) -> Component:
 	comp.name = 'C_Coupler_с'
 	entity.add_component(comp) # Добавили комп к объекту
 
+	# Процедурная сцепка (визуал): только если в паспорте задан CouplerVisualConfig
+	if cfg != null and cfg.coupler_visual != null:
+		var cv := C_CouplerVisual.new()
+		cv.config = cfg.coupler_visual
+		cv.name = 'C_CouplerVisual'
+		entity.add_component(cv)
+
 	return comp

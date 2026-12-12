@@ -85,6 +85,9 @@ const BUFFER_HEIGHT := 1.061
 @export var coupler_front: StringName = &"nem"
 @export var coupler_rear: StringName = &"nem"
 @export var coupler_slack: float = 0.15			# свободный ход сцепки, м
+## Процедурная сцепка (бокс, рычаг на шарнире, головка), рисуется кодом и совмещает головки соседних вагонов на радиусах (ATTN_24 §24.15).
+## null: сцепки нет (или она в модели). Включение прячет меш coupler_f и coupler_r из модели
+@export var coupler_visual: CouplerVisualConfig
 @export var coupler_travel: float = 0.10           # ход буфера до упора, м
 @export var coupler_strength: float = 600.0                # сила разрыва сцепки, Н
 @export var couple_speed_max: float = 50.0    # макс. скорость, при которой сцепляемся, м/с
