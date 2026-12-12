@@ -19,6 +19,7 @@ var style_override: TrackStyle
 
 
 func on_entity_ready() -> void:
+	add_to_group(&"road_lanes")   # R3d: смена стороны движения пересобирает полосы всех двусторонних кусков
 	rebuild()
 
 

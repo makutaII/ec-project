@@ -3,7 +3,7 @@ class_name SettingsWindow extends ModalWindow
 # U11 (ATTN_17 §17.3.1): новый файл
 ## Окно настроек: слева страницы, справа строки (подпись, элемент, «Сброс»). Применяется сразу,
 ## пишет через Settings (graphics, ui) и Actions (клавиши).
-## Страницы: Графика, Звук (серая: звука в проекте нет), Клавиши, Интерфейс.
+## Страницы: Графика, Звук (серая: звука в проекте нет), Клавиши, Игра (R3d: сторона движения), Интерфейс.
 ## Серые строки «Скоро»: язык (после U7), анимации (U19), масштаб интерфейса (roadmap).
 ## Полноэкранный режим и V-Sync при старте применяет это окно (_ready): оно создаётся вместе с UI.
 
@@ -33,6 +33,7 @@ var _hints_row: ToggleRow
 var _hints_pos_row: OptionRow
 var _hover_row: ToggleRow
 var _hover_delay_row: OptionRow
+var _hand_row: ToggleRow   # XX claude-car R3d: сторона движения машин
 
 var _keys_msg: Label
 var _key_buttons: Dictionary = {}
@@ -46,6 +47,7 @@ func _ready() -> void:
 	_build_graphics()
 	_build_sound()
 	_build_keys()
+	_build_game()
 	_build_interface()
 	_show_page(&"graphics")
 	_apply_saved_display()
@@ -294,6 +296,16 @@ func _input(event: InputEvent) -> void:
 	super._input(event)
 
 
+# ---------------- Игра ----------------
+
+## XX claude-car R3d: настройки игровой логики. Сторона движения машин на двусторонних дорогах (по умолчанию правостороннее), меняется на лету
+func _build_game() -> void:
+	var box := _add_page(&"game", "Игра")
+	_hand_row = _add_toggle(box, "Левостороннее движение", false)
+	_hand_row.value_changed.connect(func(v: Variant) -> void: CSM.set_left_hand(bool(v)))
+	_add_note(box, "Машины на двусторонних дорогах едут по левой полосе. Стоящие на них машины развернутся. Односторонние дороги не затрагиваются.")
+
+
 # ---------------- Интерфейс ----------------
 
 func _build_interface() -> void:
@@ -342,6 +354,7 @@ func _refresh_values() -> void:
 	_hints_row.set_value(Hints.enabled)
 	_hints_pos_row.set_value(Hints.position_mode)
 	_hover_row.set_value(InfoTips.hover_enabled)
+	_hand_row.set_value(CSM.left_hand)
 	_hover_delay_row.set_value(InfoTips.hover_delay)
 	for id in _key_buttons:
 		_refresh_key_button(id)

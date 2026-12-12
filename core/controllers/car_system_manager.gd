@@ -41,6 +41,40 @@ var _controllers: Dictionary = {}   # номер -> C_RoadController (CS4f)
 var keep_distance := false
 ## XX claude-car R3: левостороннее движение (опция настроек игры, по умолчанию правостороннее). Меняет местами направления полос двустороннего куска
 var left_hand := false
+
+
+## XX claude-car R3d: значение настройки игры «Левостороннее движение» читается при старте (Settings грузится раньше CSM)
+func _ready() -> void:
+	left_hand = bool(Settings.get_value("game", "left_hand", false))
+
+
+## Сменить сторону движения (окно настроек, R3d): пишет настройку, пересобирает полосы всех двусторонних кусков (C_RoadLanes, группа road_lanes) и
+## разворачивает машины, стоящие на двусторонних кусках, по новому направлению их полос (посадка сбрасывает скорость). Односторонние куски не затронуты.
+## notify: показать тост (при старте и в тестах не нужен)
+func set_left_hand(on: bool, notify := true) -> void:
+	if on == left_hand:
+		return
+	left_hand = on
+	Settings.set_value("game", "left_hand", on)
+	for c in get_tree().get_nodes_in_group(&"road_lanes"):
+		if c is C_RoadLanes:
+			(c as C_RoadLanes).rebuild()
+	var turned := 0
+	for v in get_vehicles():
+		if v.mode == C_RoadVehicle.Mode.OFF_ROAD or not v.state.has("track"):
+			continue
+		var track := v.state.track as Entity
+		var pc := track.get_comp(C_Path) as C_Path if track != null else null
+		if pc == null or not pc.has_lanes():
+			continue
+		var old := float(v.state.dir)
+		if v.snap_to(track, int(v.state.route), float(v.state.dist), Vector3.FORWARD) and float(v.state.dir) != old:
+			turned += 1
+	if notify:
+		var text := "Левостороннее движение" if on else "Правостороннее движение"
+		if turned > 0:
+			text += ". Машины на двусторонних дорогах развёрнуты: %d" % turned
+		Toasts.say(text, Toasts.INFO, Toasts.DEFAULT_SECONDS, &"hand")
 var _next_controller_id := 1
 var _acc := 0.0
 var _step_usec := 0
