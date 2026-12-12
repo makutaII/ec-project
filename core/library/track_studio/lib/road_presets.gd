@@ -8,7 +8,7 @@ class_name RoadPresets extends RefCounted
 ## Все ширины и высоты в ю (1 ю = 1 см модели). Наборы зон возвращаются каждый раз новыми, их можно править.
 
 const ROAD_SHADER := "res://data/roads/shaders/road_surface.gdshader"
-const PRESETS := ["Одна полоса", "Полоса с бордюрами", "Бордюр и тротуар справа", "Тротуары с двух сторон", "Двусторонняя", "Двусторонняя с тротуарами"]
+const PRESETS := ["Одна полоса", "Полоса с бордюрами", "Бордюр и тротуар справа", "Тротуары с двух сторон", "Двусторонняя", "Двусторонняя с тротуарами", "Двусторонняя Faller (шаг 3 ю)"]
 
 const LANE_W := 5.0
 const LANE_H := 0.3
@@ -53,6 +53,15 @@ static func make_zone(kind: RoadZone.Kind, width: float, height: float, bevel :=
 	return z
 
 
+## Обочина того же асфальта без разметки (P1): края двусторонней дороги за полосами
+static func shoulder(width := 2.0) -> RoadZone:
+	var z := make_zone(RoadZone.Kind.SHOULDER, width, LANE_H)
+	var m := lane_material()
+	m.set_shader_parameter("edge_line_enabled", false)
+	z.material = m
+	return z
+
+
 static func lane() -> RoadZone:
 	return make_zone(RoadZone.Kind.LANE, LANE_W, LANE_H)
 
@@ -93,6 +102,12 @@ static func preset(name: String) -> Array[RoadZone]:
 			res = [sidewalk(), curb(), lane(), curb(), sidewalk()]
 		"Двусторонняя":
 			res = [curb(), two_way_lane(true), two_way_lane(false), curb()]
+		"Двусторонняя Faller (шаг 3 ю)":   # полосы по 3 ю: оси на расстоянии 30 мм, как радиусы 120 и 150 кольца Faller; обочины по 2 ю
+			var l := two_way_lane(true)
+			var r := two_way_lane(false)
+			l.width = 3.0
+			r.width = 3.0
+			res = [shoulder(), l, r, shoulder()]
 		"Двусторонняя с тротуарами":
 			res = [sidewalk(), curb(), two_way_lane(true), two_way_lane(false), curb(), sidewalk()]
 	return res
