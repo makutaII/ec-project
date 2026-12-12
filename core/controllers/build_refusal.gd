@@ -4,7 +4,7 @@ class_name BuildRefusal extends RefCounted
 ## BuildRefusal. Почему призрак красный (ATTN_17 §17.6.10, §17.16.2, T4)
 ###########################
 ## BuildTool зовёт на клик по красному призраку и показывает причину тостом (строка у призрака остаётся).
-## Причину знают сами компоненты: лимиты и земля flex (C_FlexShape), отказ стыка (C_Socked), место для блока
+## Причину знают сами компоненты: лимиты и земля flex (C_FlexShape), отказ стыка (C_Socket), место для блока
 ## монтажа (C_MountDraggable); остальное разбирается по меткам призрака: чужой лист (C_TerrainLayer), пересечение (C_Blocked).
 ## Первая найденная причина выигрывает. Текст нужен всегда, поэтому есть запасной.
 
@@ -21,9 +21,9 @@ static func reason(ghost: Entity) -> String:
 		var t := flex.refusal_text()
 		if t != "":
 			return t
-	var socked = ghost.get_comp(C_Socked) as C_Socked
-	if socked != null:
-		var t = socked.reject_text()
+	var socket := ghost.get_comp(C_Socket) as C_Socket
+	if socket != null:
+		var t := socket.reject_text()
 		if t != "":
 			return t
 	var mount := ghost.get_comp(C_MountDraggable) as C_MountDraggable
