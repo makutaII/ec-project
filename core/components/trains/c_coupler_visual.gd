@@ -2,6 +2,8 @@ class_name C_CouplerVisual extends ICapability
 
 ## Процедурная сцепка вагона (ATTN_24 §24.15). Бокс на торце, рычаг на шарнире внутри кузова, на конце рычага головка-цилиндр.
 ## Рисуется кодом из CouplerVisualConfig (WagonConfig.coupler_visual), общие меши и материал у всех вагонов с одинаковым конфигом.
+## Нагрузка: на вагон 12 узлов, 6 мешей (общие меши и материал, около 130 треугольников), расчёт не чаще 30 раз в секунду
+## и только у сцепленной пары, которая движется или ещё не дошла до цели; стоящий состав и расцепленные рычаги не считаются.
 ## Чисто визуальная: физику сцепки (C_Coupler) не трогает и ничего не сохраняет.
 ##
 ## Зачем. Кузов стоит на хорде между тележками, на радиусе оси соседних вагонов расходятся, и головки с жёсткой сцепкой не
@@ -10,7 +12,7 @@ class_name C_CouplerVisual extends ICapability
 ## сам из своих данных и данных партнёра, поэтому оба рычага приходят в одну точку без обмена состоянием.
 ## Допуски (CouplerVisualConfig): предельный угол, наклон, ход внутрь и наружу, дальность встречи. За допуском головки не
 ## доходят друг до друга: это допустимый люфт, а не ошибка.
-## Рычаги тянутся друг к другу только при сцеплении (Link.coupled), иначе стоят в покое. Меш с ролью coupler_f и coupler_r
+## На торце без сцепки или с вечной сцепкой (FIXED) головки нет. Рычаги тянутся друг к другу только при сцеплении (Link.coupled), иначе стоят в покое. Меш с ролью coupler_f и coupler_r
 ## в модели прячется (если это меш; пустышку-точку не трогаем). Вдали (ярус детализации C_TrainVisual) позы не обновляются.
 
 class End extends RefCounted:
@@ -22,6 +24,10 @@ class End extends RefCounted:
 	var dir0: Vector3       # наружу вдоль вагона
 	var pivot: Vector3      # шарнир
 	var pose := Vector3.ZERO
+	var settled := false    # поза дошла до цели при положении вагонов last_mine и last_theirs
+	var last_other: C_Coupler
+	var last_mine := Transform3D.IDENTITY
+	var last_theirs := Transform3D.IDENTITY
 
 ## Из паспорта (CouplerSetting)
 var config: CouplerVisualConfig
@@ -33,6 +39,11 @@ var _tv: C_TrainVisual
 var _near := true
 var _swing := 0.0
 var _pitch := 0.0
+var _acc := randf() * UPDATE_PERIOD
+
+## Обновление поз не чаще UPDATE_HZ раз в секунду: плавность даёт сглаживание, на глаз разницы с каждым кадром нет
+const UPDATE_HZ := 30.0
+const UPDATE_PERIOD := 1.0 / UPDATE_HZ
 
 static var _meshes := {}      # shape_key -> {"head": Mesh, "lever": Mesh, "box": Mesh}
 static var _materials := {}   # color html -> Material
@@ -53,7 +64,9 @@ func on_entity_ready() -> void:
 	_swing = deg_to_rad(config.swing_max_deg)
 	_pitch = deg_to_rad(config.pitch_max_deg)
 	for end in [C_Coupler.FRONT, C_Coupler.REAR]:
-		if _cpl.can_couple(end):
+		# Вечная сцепка (сочленённый блок) это жёсткая тяга: процедурная головка не нужна
+		var t := _cpl.type_front if end == C_Coupler.FRONT else _cpl.type_rear
+		if _cpl.can_couple(end) and t != C_Coupler.FIXED:
 			ends[end] = _build_end(vis, end)
 	_tv = vis as C_TrainVisual
 	if _tv != null:
@@ -78,35 +91,67 @@ func rest_head_world(end: int) -> Vector3:
 func _process(delta: float) -> void:
 	if not _near or _root == null:
 		return
-	var k := 1.0 - exp(-config.follow_speed * delta)
+	# Не каждый кадр: частота обновления UPDATE_HZ, у вагонов фаза разная (нагрузка не копится в одном кадре)
+	_acc += delta
+	if _acc < UPDATE_PERIOD:
+		return
+	var k := 1.0 - exp(-config.follow_speed * _acc)
+	_acc = 0.0
 	for e in ends:
-		if e == null:
-			continue
-		var target := _target_pose(e)
-		if e.pose.is_equal_approx(target):
-			continue
-		e.pose = e.pose.lerp(target, k)
-		if e.pose.distance_to(target) < 0.0005:
-			e.pose = target
-		_apply(e)
+		if e != null:
+			_update_end(e, k)
 
 
-## Поза рычага торца: к общей точке встречи, если сцеплен и головки в допуске, иначе покой
-func _target_pose(e: End) -> Vector3:
+## Один торец: цель по сцепке, шаг позы. Покой без сцепки и сцепленная пара, которая не двигалась и уже на месте: ничего не считаем
+func _update_end(e: End, k: float) -> void:
 	var l: C_Coupler.Link = _cpl.links[e.end]
-	if l == null or not l.coupled:
-		return Vector3.ZERO
-	var other: C_Coupler = l.other(_cpl)
-	if other == null or other.entity == null or not is_instance_valid(other.entity):
-		return Vector3.ZERO
+	var other: C_Coupler = null
+	if l != null and l.coupled:
+		other = l.other(_cpl)
+		if other != null and (other.entity == null or not is_instance_valid(other.entity)):
+			other = null
+	if other == null:
+		e.last_other = null
+		if e.pose != Vector3.ZERO:
+			e.pose = e.pose.lerp(Vector3.ZERO, k)
+			if e.pose.length() < 0.0005:
+				e.pose = Vector3.ZERO
+			_apply(e)
+		return
 	var oend: int = l.b_end if l.a == _cpl else l.a_end
-	var root_t := _root.global_transform
-	var mine := root_t * e.head0
+	var my_xf := _root.global_transform
+	var their_xf := _partner_xform(other)
+	if e.settled and other == e.last_other and my_xf == e.last_mine and their_xf == e.last_theirs:
+		return
+	e.last_other = other
+	e.last_mine = my_xf
+	e.last_theirs = their_xf
+	var target := _target_pose(e, my_xf, other, oend)
+	e.pose = e.pose.lerp(target, k)
+	if e.pose.distance_to(target) < 0.0005:
+		e.pose = target
+		e.settled = true
+	else:
+		e.settled = false
+	_apply(e)
+
+
+## Общая точка встречи и поза рычага к ней; головки дальше meet_range в покое: рычаг в покое
+func _target_pose(e: End, my_xf: Transform3D, other: C_Coupler, oend: int) -> Vector3:
+	var mine := my_xf * e.head0
 	var theirs := _partner_head(other, oend, mine.y)
 	if mine.distance_to(theirs) > config.meet_range:
 		return Vector3.ZERO
-	var meet := root_t.affine_inverse() * ((mine + theirs) * 0.5)
+	var meet := my_xf.affine_inverse() * ((mine + theirs) * 0.5)
 	return CouplerArm.solve(e.pivot, e.dir0, config.arm_length, meet, _swing, _pitch, config.slide_in, config.slide_out)
+
+
+## Положение корня модели партнёра (у партнёра без процедурной сцепки: его тела, подвеска на кэш не влияет)
+func _partner_xform(other: C_Coupler) -> Transform3D:
+	var pv := other.get_comp(C_CouplerVisual) as C_CouplerVisual
+	if pv != null and pv._root != null and is_instance_valid(pv._root):
+		return pv._root.global_transform
+	return other.entity.global_transform
 
 
 ## Центр головки партнёра в покое. У партнёра без процедурной сцепки берём точку торца по паспорту на высоте нашей головки
@@ -177,6 +222,8 @@ func _part(mesh: Mesh, mat: Material) -> MeshInstance3D:
 	mi.mesh = mesh
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if config.visible_range > 0.0:
+		mi.visibility_range_end = config.visible_range   # издалека деталь не рисуется (мелочь, экономит вызовы отрисовки)
 	return mi
 
 
@@ -200,7 +247,7 @@ func _shared_meshes() -> Dictionary:
 	head.top_radius = config.head_radius
 	head.bottom_radius = config.head_radius
 	head.height = config.head_height
-	head.radial_segments = 14
+	head.radial_segments = 10
 	head.rings = 1
 	var box := BoxMesh.new()
 	box.size = config.box_size

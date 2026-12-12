@@ -28,6 +28,7 @@
 [ext_resource type="Script" path="res://core/entity_setting.gd" id="27_8tvvt"]
 [ext_resource type="Script" path="res://setting/emitter_config.gd" id="30_emcfg"]
 [ext_resource type="Script" path="res://core/components/comp_settings/emitters_setting.gd" id="31_emset"]
+[ext_resource type="Script" uid="uid://kjzde8gxd6nc" path="res://setting/coupler_visual_config.gd" id="90_cvcfg"]
 
 [sub_resource type="Resource" id="Resource_emt01"]
 script = ExtResource("30_emcfg")
@@ -132,6 +133,9 @@ unit = 3
 lateral_play = 0.2
 yaw_limit_deg = 45.0
 
+[sub_resource type="Resource" id="Resource_cvc01"]
+script = ExtResource("90_cvcfg")
+
 [sub_resource type="Resource" id="Resource_ybgll"]
 script = ExtResource("10_ua0d2")
 mass = 4.0
@@ -144,6 +148,7 @@ unit_tuning = Array[ExtResource("8_ewp7k")]([SubResource("Resource_mybpe")])
 spark_tuning = SubResource("Resource_aodhn")
 emitters = Array[ExtResource("30_emcfg")]([SubResource("Resource_emt01"), SubResource("Resource_emt02"), SubResource("Resource_emt03")])
 coupler_offset = 8.04
+coupler_visual = SubResource("Resource_cvc01")
 coupler_travel = 0.05
 coupler_strength = 120.0
 mechanisms = Array[ExtResource("8_70t6v")]([SubResource("Resource_ljdfc")])

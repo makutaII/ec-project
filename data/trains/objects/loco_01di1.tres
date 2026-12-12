@@ -27,6 +27,7 @@
 [ext_resource type="Script" uid="uid://daeylhso0elsx" path="res://setting/light_config.gd" id="30_lcfg"]
 [ext_resource type="Script" uid="uid://brbladjp7pfki" path="res://core/components/comp_settings/mechanisms_setting.gd" id="31_msetg"]
 [ext_resource type="Script" uid="uid://0kotdjt5iv43" path="res://core/components/comp_settings/sound_setting.gd" id="99_sndst"]
+[ext_resource type="Script" uid="uid://kjzde8gxd6nc" path="res://setting/coupler_visual_config.gd" id="90_cvcfg"]
 
 [sub_resource type="Resource" id="Resource_m448q"]
 script = ExtResource("2_xi8dl")
@@ -85,6 +86,9 @@ light_range = 8.0
 script = ExtResource("8_i4jyf")
 metadata/_custom_type_script = "uid://bwaluvayi2o8k"
 
+[sub_resource type="Resource" id="Resource_cvc01"]
+script = ExtResource("90_cvcfg")
+
 [sub_resource type="Resource" id="Resource_ybgll"]
 script = ExtResource("5_ufx6w")
 mass = 4.0
@@ -96,6 +100,7 @@ scene = ExtResource("4_1pi1k")
 offset_mesh_y = 1.815
 bogie_configs = Array[ExtResource("2_xi8dl")]([SubResource("Resource_m448q"), SubResource("Resource_ibl0p")])
 coupler_offset = 5.5
+coupler_visual = SubResource("Resource_cvc01")
 coupler_travel = 0.05
 coupler_strength = 120.0
 lights = Array[ExtResource("30_lcfg")]([SubResource("Resource_lt_front"), SubResource("Resource_lt_rear"), SubResource("Resource_lt_cab")])
