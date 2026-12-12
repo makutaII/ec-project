@@ -21,9 +21,9 @@ static func reason(ghost: Entity) -> String:
 		var t := flex.refusal_text()
 		if t != "":
 			return t
-	var socked := ghost.get_comp(C_Socked) as C_Socked
+	var socked = ghost.get_comp(C_Socked) as C_Socked
 	if socked != null:
-		var t := socked.reject_text()
+		var t = socked.reject_text()
 		if t != "":
 			return t
 	var mount := ghost.get_comp(C_MountDraggable) as C_MountDraggable
