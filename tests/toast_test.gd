@@ -88,6 +88,9 @@ func _run_checks() -> void:
 			_host.live_count() == 1 and _host.live_texts() == PackedStringArray([Toasts.NOTHING_TO_UNDO]))
 	_host.clear()
 
+	# BuildRefusal без призрака отдаёт запасной текст, а не пустую строку
+	_check("BuildRefusal: без призрака запасной текст", BuildRefusal.reason(null) == BuildRefusal.FALLBACK)
+
 	# нет хоста: сообщение ждёт в очереди и показывается, когда хост появился
 	_host.get_parent().free()
 	Toasts.say("в очереди", Toasts.OK, 30.0)

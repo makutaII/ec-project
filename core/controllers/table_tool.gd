@@ -258,6 +258,7 @@ func _place() -> void:
 		return
 	if _reason != "":
 		_say(_reason)
+		Toasts.say(_reason, Toasts.BAD, Toasts.DEFAULT_SECONDS, &"build")
 		return
 	var e := controller.entity_factory.create_from_setting(ghost_setting)
 	e.position = Vector3(_center.x, 0.0, _center.y)   # entities_root в нуле

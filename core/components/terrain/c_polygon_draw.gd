@@ -45,6 +45,7 @@ var cursor := Vector2.ZERO
 var vertex_reason := ""
 ## Почему нельзя закрыть контур ("" - можно). Только для замкнутого контура (курсор на первой вершине)
 var close_reason := ""
+var refusal := ""   # почему try_close не закрыл контур (для тоста BuildTool); пусто, если закрыл
 
 var _layer: C_TerrainLayer
 var _contour: C_Contour
@@ -140,7 +141,10 @@ func undo_vertex() -> void:
 
 ## Закрыть контур. true: контур годен, Origin перенесен в центр габарита, призрак можно ставить
 func try_close() -> bool:
+	refusal = ""
 	if not drawing or verts.size() < (2 if strip else 3) or _contour == null or _layer == null:
+		if drawing:
+			refusal = "Нужно минимум %d точки" % (2 if strip else 3)
 		return false
 	var shape := verts
 	if strip:
@@ -155,6 +159,7 @@ func try_close() -> bool:
 		_shown = PackedVector2Array()   # контур мог быть заменён на fin: пусть _refresh построит призму заново
 		_refresh()   # вернуть вид контура с курсором
 		_show_message(why)
+		refusal = why
 		return false
 	# Origin в центр габарита на сетке: локальные точки остаются целыми
 	var step: float = Global.settings.terrain_grid_step

@@ -498,6 +498,25 @@ func _set_invalid(v: bool) -> void:
 	_update_label()
 
 
+## Почему форму нельзя поставить (для тоста BuildTool). Пусто, если форма годна или контроль лимитов выключен
+func refusal_text() -> String:
+	if not invalid:
+		return ""
+	var real := _limits(true)
+	var parts: Array[String] = []
+	if _issues.has("R"):
+		parts.append("радиус меньше %.0f ю" % real.r_min)
+	if _issues.has("L"):
+		parts.append("короче %.0f ю" % real.l_min if length < real.l_min else "длиннее %.0f ю" % real.l_max)
+	if _issues.has("уклон"):
+		parts.append("уклон больше %.0f%%" % (real.max_grade * 100.0))
+	if _ground_bad:
+		parts.append("уходит под землю")
+	if parts.is_empty():
+		return ""
+	return "Нельзя: %s (%s: выключить контроль лимитов)" % [", ".join(PackedStringArray(parts)), Actions.key_text(&"flex_limits_toggle")]
+
+
 func _update_label() -> void:
 	if not _label:
 		return

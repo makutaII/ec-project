@@ -600,14 +600,20 @@ func _update_reject_hint() -> void:
 		_hint = TrackNote.line(entity, &"snap", 1)   # под строкой уровня, не поверх нее
 		_hint.modulate = Color(1.0, 0.35, 0.35)
 		_hint.position = Vector3(0.0, 6.0, 0.0)
+	_hint.text = reject_text()
+
+
+## Почему снап отклонён, человеческим текстом (метка над призраком и тост BuildTool). Пусто, если отказа нет
+func reject_text() -> String:
+	if _snap_rejected.is_empty() or snap_reject_reason == "":
+		return ""
 	if snap_reject_reason == "underground":
-		_hint.text = "Под землёй: разверни на 180° (Q/E ×4)"
-	elif snap_reject_reason == "bank":
-		_hint.text = "Крен не совпадает: больше %.0f°" % Global.settings.joint_bank_max_deg   # XX claude-coaster C5.4
-	elif snap_reject_reason == "network":
-		_hint.text = "Другая сеть: дорога не стыкуется с рельсом"   # XX claude-car CS1
-	else:
-		_hint.text = "Излом по вертикали больше %.0f°" % Global.settings.joint_kink_max_deg
+		return "Под землёй: разверни на 180° (Q/E ×4)"
+	if snap_reject_reason == "bank":
+		return "Крен не совпадает: больше %.0f°" % Global.settings.joint_bank_max_deg   # XX claude-coaster C5.4
+	if snap_reject_reason == "network":
+		return "Другая сеть: дорога не стыкуется с рельсом"   # XX claude-car CS1
+	return "Излом по вертикали больше %.0f°" % Global.settings.joint_kink_max_deg
 
 
 ## Есть ли отказ снапа (DragTool: на дропе такой трак возвращается на место)

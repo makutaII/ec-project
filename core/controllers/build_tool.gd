@@ -181,6 +181,7 @@ func handle_input(event: InputEvent):
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		
 		if ghost.has_comp(C_Blocked) or ghost.has_comp(C_Invalid):   # XX claude-terra
+			_refuse(BuildRefusal.reason(ghost))
 			return # Не строим, если гост красный (пересекается с чем-то / невалидная форма)
 
 		# XX claude-terra: flex ставится в две фазы, тул только шлет события
@@ -196,6 +197,7 @@ func handle_input(event: InputEvent):
 		# Состав: места частей считаем до постановки. Не помещается на путь: не ставим (призрак красный)
 		var consist_snap := _consist_snap()
 		if consist != null and ConsistPlacer.plan(consist, ghost, consist_snap).is_empty():
+			_refuse("Состав не помещается на путь")
 			return
 
 		# 1. Спавним реальный объект и получаем ссылку на него
@@ -213,6 +215,11 @@ func handle_input(event: InputEvent):
 		if not spawned_entity:
 			return
 
+
+
+## Отказ постановки: тост с причиной (строка у призрака остаётся). Ключ общий: повторные клики обновляют один тост
+func _refuse(why: String) -> void:
+	Toasts.say(why, Toasts.BAD, Toasts.DEFAULT_SECONDS, &"build")
 
 
 ## Клонирование госта по лкм
@@ -294,6 +301,7 @@ func _handle_draw_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		if not d.drawing:
 			if ghost.has_comp(C_Blocked) or ghost.has_comp(C_Invalid):
+				_refuse(BuildRefusal.reason(ghost))
 				return   # маркер на чужом листе того же уровня
 			d.begin()
 		elif d.is_closing():
@@ -337,7 +345,11 @@ func _handle_draw_input(event: InputEvent) -> void:
 ## Замкнуть контур и поставить лист. Следом новый призрак: можно рисовать следующий лист
 func _close_polygon() -> void:
 	var d := _poly()
-	if d == null or not d.try_close():
+	if d == null:
+		return
+	if not d.try_close():
+		if d.refusal != "":
+			_refuse(d.refusal)
 		return
 	if _place_real_object():
 		enter()

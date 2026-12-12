@@ -9,6 +9,7 @@ class_name C_MountDraggable extends IDraggable
 ## Невозможное место (близко к краю полки) метит C_Invalid: красный призрак, не ставится, при драге блок возвращается назад.
 
 var spin := 0.0                  # поворот вокруг вертикали, рад
+var reject_reason := ""          # почему место не подходит (пусто: подходит), для тоста BuildTool
 var elevation := 0               # уровней над плитой, только на плите сверху
 var drag_offset := Vector3.ZERO  # смещение хвата
 var initial_transform: Transform3D
@@ -45,6 +46,7 @@ func on_drag_ended(_data: Dictionary) -> void:
 
 ## C_Invalid стоит, пока место не подходит
 func _mark(why: String) -> void:
+	reject_reason = why
 	if why != "" and not entity.has_comp(C_Invalid):
 		entity.add_component(C_Invalid.new())
 	elif why == "" and entity.has_comp(C_Invalid):
