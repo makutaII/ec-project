@@ -277,6 +277,11 @@ func _ready() -> void:
 		check("причина rear_end, виновата догонявшая, пострадала стоявшая", crashes[0][2] == &"rear_end" and crashes[0][0] == vf and crashes[0][1] == vl)
 		check("обе машины в аварии (CRASHED) и стоят", vf.mode == C_RoadVehicle.Mode.CRASHED and vl.mode == C_RoadVehicle.Mode.CRASHED and vf.speed == 0.0)
 		check("причина видна игроку: у обеих есть текст аварии", vf.crash_text().begins_with("Авария") and vl.crash_text().begins_with("Авария") and vf.crash_text() != vl.crash_text())
+	check("тост об аварии: названия обеих машин, причина и скорость",
+			C_RoadVehicle.crash_message(&"rear_end", "Легковая", "Грузовик", 4.2) == "Авария: машина «Легковая» догнала машину «Грузовик» (4.2 ю/с)"
+			and C_RoadVehicle.crash_message(&"head_on", "А", "Б", 1.0).contains("встречные")
+			and C_RoadVehicle.crash_message(&"side", "А", "Б", 1.0).contains("пересеклись"))
+	check("название машины для тоста не пустое", vf.type_name() != "")
 	var n_after_a := crashes.size()
 	await frames(30)
 	check("повторных событий по той же паре нет", crashes.size() == n_after_a)

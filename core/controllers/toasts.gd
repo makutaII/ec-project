@@ -8,7 +8,7 @@ extends Node
 ## в слое Toasts (ui/hud/toast_host.gd), он сам регистрируется в _ready.
 ##
 ##   Toasts.say("Насыпь зафиксирована, узлов поля: 12", Toasts.OK)
-##   Toasts.say("Авария: ...", Toasts.BAD, 5.0, &"crash:12:15")   # повтор с тем же ключом обновляет живой тост
+##   Toasts.say("Авария: ...", Toasts.BAD, Toasts.DEFAULT_SECONDS, &"crash:12:15")   # повтор с тем же ключом обновляет живой тост
 ##   Toasts.nothing_to_undo()   # Ctrl+Z, когда отменять нечего: одно сообщение для всех инструментов
 ##   Toasts.clear(&"undo")   # снять тост по ключу; clear() без ключа снимает все
 ##

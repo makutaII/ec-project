@@ -9,7 +9,7 @@ class_name C_RoadVehicle extends Component
 ## как sqrt(v_огр^2 + 2 * brake * d). Конец дороги это ограничение 0: машина тормозит и встаёт у самого края (Р6).
 ## Фактическая скорость меняется не быстрее accel (разгон) и brake (торможение) из паспорта CarConfig.
 ## Дистанцию до машины впереди машина не держит (Р7): догнавшая машина врезается, это авария. Авария находится в тике CSM по
-## перекрытию кузовов, обе машины встают (CRASHED), над ними метка с причиной, CSM.crashed даёт событие.
+## перекрытию кузовов, обе машины встают (CRASHED), причина уходит тостом сверху (CSM, ATTN_28 P3), CSM.crashed даёт событие.
 ## Положение интегрируется каждый физический кадр, решения (целевая скорость, продолжить езду, потеря полосы) в тике CSM, 20 Гц.
 ## Вагоны машину не видят (слой cars), машина вагоны тоже: она только ходит по сплайну и не имеет физики.
 
@@ -76,7 +76,6 @@ var _cross := CROSS_PROBE    # проба за край для текущего 
 var _dist := 0.0
 var _dir := 1.0
 var _picker := Callable()   # выбор маршрута на развилке по флагам машины (CS4g)
-var _note: TrackNote.Line
 
 
 func on_entity_ready() -> void:
@@ -552,12 +551,6 @@ func set_crashed(reason: StringName, role: StringName, other: C_RoadVehicle, rel
 	speed = 0.0
 	target_speed = 0.0
 	crash = {"reason": reason, "role": role, "other": other, "speed": rel_speed}
-	if _note == null:
-		_note = TrackNote.line(entity, &"crash", 1)
-		_note.position = Vector3(0.0, 4.0, 0.0)
-	_note.modulate = Color(1.0, 0.35, 0.3)
-	_note.text = crash_text()
-	_note.visible = true
 
 
 ## Причина аварии, видимая игроку
@@ -573,11 +566,26 @@ func crash_text() -> String:
 	return "Авария: машины пересеклись (%s)" % v
 
 
+## Название машины для сообщений (тип из паспорта)
+func type_name() -> String:
+	var idc: C_Identity = entity.get_comp(C_Identity) as C_Identity if entity != null else null
+	var n: String = idc.get_name_e() if idc != null else ""
+	return n if n != "" and n != "Unknown" else "без названия"
+
+
+## Текст тоста об аварии пары (один на пару, для CSM). Слово «машина» в тексте, чтобы глагол не зависел от рода названия
+static func crash_message(reason: StringName, culprit_name: String, victim_name: String, rel_speed: float) -> String:
+	var v := "%.1f ю/с" % rel_speed
+	match reason:
+		&"rear_end":
+			return "Авария: машина «%s» догнала машину «%s» (%s)" % [culprit_name, victim_name, v]
+		&"head_on":
+			return "Авария: встречные машины «%s» и «%s» на одной полосе (%s)" % [culprit_name, victim_name, v]
+	return "Авария: машины «%s» и «%s» пересеклись (%s)" % [culprit_name, victim_name, v]
+
+
 func _clear_crash() -> void:
 	crash = {}
-	if _note != null:
-		_note.queue_free()
-		_note = null
 
 
 # ==========================================

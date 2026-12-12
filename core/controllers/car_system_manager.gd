@@ -291,6 +291,16 @@ func _check_pair(a: C_RoadVehicle, b: C_RoadVehicle) -> void:
 	victim.set_crashed(reason, &"victim", culprit, rel)
 	crash_count += 1
 	crashed.emit(culprit, victim, reason)
+	_toast_crash(culprit, victim, reason, rel)
+
+
+## Тост об аварии (ATTN_28 P3, ATTN_17 §17.6.10). Ключ по паре: пока тост жив, повтор той же пары обновляет его, а не плодит новый
+func _toast_crash(culprit: C_RoadVehicle, victim: C_RoadVehicle, reason: StringName, rel: float) -> void:
+	var ia := culprit.entity.get_instance_id()
+	var ib := victim.entity.get_instance_id()
+	var key := StringName("crash:%d:%d" % [mini(ia, ib), maxi(ia, ib)])
+	var text := C_RoadVehicle.crash_message(reason, culprit.type_name(), victim.type_name(), rel)
+	Toasts.say(text, Toasts.BAD, Toasts.DEFAULT_SECONDS, key)
 
 
 static func _flat(v: Vector3) -> Vector2:
