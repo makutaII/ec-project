@@ -5,7 +5,7 @@ class_name PaintBrushes extends RefCounted
 ## PaintBrushes. Пресеты инструментов кисти (ATTN_22 §22.7.2.1, шаги C2.1, C2.2)
 ########################
 ## Инструмент это набор параметров штампа, а не отдельный код: новый инструмент из списка автора добавляется записью.
-## Концы кисти (круг, щётка, губка, брызги, квадрат, TIPS) это не отдельные инструменты, а выбор «Конец кисти» у кисти,
+## Концы кисти (круг, губка, брызги, TIPS) это не отдельные инструменты, а выбор «Конец кисти» у кисти,
 ## аэрографа, ластика и сухой кисти (tips: true): конец задаёт форму штампа, поворот, разброс и шаг (apply_tip).
 ## Параметры (всё, чего нет в пресете, берётся из DEFAULTS):
 ##   size: доля наибольшего габарита модели; hardness: доля радиуса, где штамп полный (0 мягкий, как у аэрографа);
@@ -15,36 +15,31 @@ class_name PaintBrushes extends RefCounted
 ##   box: полуразмеры конца (вдоль штриха, поперёк) в долях радиуса; rotate: "none", "stroke" (по направлению мазка),
 ##   "random" (случайный угол на каждый штамп), "fixed" (по оси Y модели); scatter: разброс центра штампа в долях радиуса;
 ##   jitter: случайность размера и угла 0..1; spacing: шаг штампов вдоль мазка, пиксели экрана;
-##   decal_tool: инструмент «Декаль»: клик ставит картинку (decal, id из PaintDecals) с поворотом decal_angle (градусы),
-##   зеркалом decal_mirror и цветом палитры decal_tint; size это полуразмер большей стороны; single: один штамп на нажатие
-##   (decal_stroke включает цепочку: декаль повторяется вдоль мазка с шагом spacing, картинка повёрнута по направлению мазка);
 ##   mask_tool: инструмент «Маска» (пишет в карту маски, краска туда не ложится): mask_kind "tape" скотч мазком (с концом кисти
-##   и шагом, mask_close true закрывает, false открывает) или "stencil" трафарет картинкой decal (один клик, поворот и зеркало
-##   как у декали); stencil_cover "ink" закрывает рисунок, "bg" фон: у картинки с прозрачностью рисунок это непрозрачная
-##   часть, иначе тёмная (два «цвета» картинки, один накрывает);
+##   и шагом, mask_close true закрывает, false открывает) или "stencil" трафарет картинкой decal (id из PaintDecals, один клик,
+##   поворот decal_angle в градусах и зеркало decal_mirror); stencil_cover "ink" закрывает рисунок, "bg" фон: у картинки с
+##   прозрачностью рисунок это непрозрачная часть, иначе тёмная (два «цвета» картинки, один накрывает). Инструмента «Декаль»
+##   (штамп картинки в слой) нет с I7b: картинки на модель ставят надписи-картинки (ATTN_22 I3, I4), узел Decal, а не слой краски;
 ##   relief: 1 красить только по рельефу, выступы и светлые кромки (сухая кисть), -1 только впадины и тёмные тени (переключатель вида сухой кисти),
 ##   0 без рельефа; relief_sens: чувствительность к рельефу; relief_width: ширина перехода в пикселях слоя;
 ##   dry: сила «сухой щетины» 0..1 по запасу краски (0 выключена; пресеты не используют); dry_len: длина запаса, пиксели;
-##   sample: образец из PaintSamples ("" плоский цвет; с образцом цвет берётся из него); sample_size: размер повтора
+##   sample: образец из PaintSamples ("" плоский цвет; с образцом цвет берётся из него); sample_tint: образец умножается на цвет палитры
+##   (нужен светлый или серый образец: серые тона дают оттенки выбранного цвета); sample_size: размер повтора
 ##   образца в долях наибольшего габарита модели; sample_random: каждый мазок берёт свой участок образца (иначе рисунок
 ##   привязан к модели и при каждом мазке «проявляется» одним и тем же);
 ##   level: с какого уровня правил (paint.level) инструмент доступен.
 
-const ORDER := ["brush", "airbrush", "eraser", "dry", "mask", "decal"]
-const TIP_ORDER := ["round", "flat", "sponge", "splatter", "square"]
+const ORDER := ["brush", "airbrush", "eraser", "dry", "mask"]
+const TIP_ORDER := ["round", "sponge", "splatter"]
 ## Концы кисти: tip (текстура PaintTips), shape, box, rotate, scatter, jitter, spacing как у параметров инструмента;
 ## size_mul: во сколько раз размер штампа больше базового размера инструмента (брызги крупнее кисти); level правил
 const TIPS := {
 	"round": {"name": "Круг", "tip": "", "shape": "round", "box": Vector2(1.0, 1.0), "rotate": "none", "scatter": 0.0,
 		"jitter": 0.0, "spacing": 6.0, "size_mul": 1.0, "level": 2},
-	"flat": {"name": "Щётка", "tip": "bristle", "shape": "box", "box": Vector2(0.35, 1.0), "rotate": "stroke", "scatter": 0.0,
-		"jitter": 0.0, "spacing": 5.0, "size_mul": 1.5, "level": 3},
 	"sponge": {"name": "Губка", "tip": "sponge", "shape": "round", "box": Vector2(1.0, 1.0), "rotate": "random", "scatter": 0.0,
 		"jitter": 0.25, "spacing": 12.0, "size_mul": 1.5, "level": 3},
 	"splatter": {"name": "Брызги", "tip": "splatter", "shape": "round", "box": Vector2(1.0, 1.0), "rotate": "random",
 		"scatter": 0.8, "jitter": 0.5, "spacing": 14.0, "size_mul": 2.5, "level": 3},
-	"square": {"name": "Квадрат", "tip": "", "shape": "box", "box": Vector2(1.0, 1.0), "rotate": "stroke", "scatter": 0.0,
-		"jitter": 0.0, "spacing": 4.0, "size_mul": 1.0, "level": 2},
 }
 ## Куда ложится краска сухой кисти (знак relief): кромки и выступы или впадины и тени
 const RELIEF_KINDS := [[1.0, "Кромки и выступы"], [-1.0, "Впадины и тени"]]
@@ -52,9 +47,9 @@ const DEFAULTS := {
 	"name": "", "tips": false, "end": "round", "size": 0.04, "hardness": 0.8, "flow": 1.0, "accumulate": false, "erase": false,
 	"tip": "", "shape": "round", "box": Vector2(1.0, 1.0), "rotate": "none", "scatter": 0.0, "jitter": 0.0,
 	"spacing": 6.0, "dry": 0.0, "dry_len": 300.0, "relief": 0.0, "relief_sens": 1.0, "relief_width": 3.0,
-	"sample": "", "sample_size": 0.25, "sample_random": true,
-	"decal_tool": false, "single": false, "decal": "", "decal_angle": 0.0, "decal_mirror": false, "decal_tint": true,
-	"decal_stroke": false, "mask_tool": false, "mask_kind": "tape", "mask_close": true, "stencil_cover": "ink", "level": 2,
+	"sample": "", "sample_size": 0.25, "sample_random": true, "sample_tint": false,
+	"decal": "", "decal_angle": 0.0, "decal_mirror": false,
+	"mask_tool": false, "mask_kind": "tape", "mask_close": true, "stencil_cover": "ink", "level": 2,
 }
 const PRESETS := {
 	"brush": {"name": "Кисть", "tips": true, "size": 0.04, "hardness": 0.8, "flow": 1.0},
@@ -63,8 +58,6 @@ const PRESETS := {
 	"dry": {"name": "Сухая кисть", "tips": true, "size": 0.05, "hardness": 0.6, "flow": 0.9, "relief": 1.0, "spacing": 5.0, "level": 3},
 	"mask": {"name": "Маска", "tips": true, "size": 0.04, "hardness": 0.95, "flow": 1.0, "mask_tool": true, "decal": "star",
 		"spacing": 4.0, "level": 3},
-	"decal": {"name": "Декаль", "size": 0.08, "hardness": 0.99, "flow": 1.0, "decal_tool": true, "single": true, "decal": "star",
-		"spacing": 40.0, "level": 3},
 }
 
 
@@ -91,13 +84,9 @@ static func stamp_opts(p: Dictionary, tangent_dir: Vector3, reserve: float) -> D
 	var opts := {
 		"tip": str(p.get("tip", "")), "shape": str(p.get("shape", "round")), "box": p.get("box", Vector2.ONE),
 		"tan": tangent_dir, "load": reserve, "dry": float(p.get("dry", 0.0)),
-		"sample": str(p.get("sample", "")), "sample_size": float(p.get("sample_size", 0.25)),
+		"sample": str(p.get("sample", "")), "sample_size": float(p.get("sample_size", 0.25)), "sample_tint": bool(p.get("sample_tint", false)),
 		"relief": float(p.get("relief", 0.0)), "relief_sens": float(p.get("relief_sens", 1.0)),
 	}
-	if bool(p.get("decal_tool", false)):
-		opts["decal"] = str(p.get("decal", ""))
-		opts["decal_mirror"] = bool(p.get("decal_mirror", false))
-		opts["decal_tint"] = bool(p.get("decal_tint", true))
 	if bool(p.get("mask_tool", false)):
 		opts["mask"] = true
 		opts["sample"] = ""
@@ -111,7 +100,7 @@ static func stamp_opts(p: Dictionary, tangent_dir: Vector3, reserve: float) -> D
 	return opts
 
 
-## Направление «вправо» по картинке декали на поверхности с нормалью normal: «вверх» по картинке это ось Y модели
+## Направление «вправо» по картинке трафарета на поверхности с нормалью normal: «вверх» по картинке это ось Y модели
 ## (у горизонтальной поверхности ось X, см. _fixed_tangent), повёрнутая вокруг нормали на angle_deg против часовой
 ## стрелки (если смотреть на поверхность). Единичный вектор, перпендикулярный нормали
 static func decal_right(normal: Vector3, angle_deg: float) -> Vector3:

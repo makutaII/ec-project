@@ -233,7 +233,7 @@ func _test_engine() -> void:
 	var corner := eng.read_layer().get_pixel(57, 6)
 	_check("квадратный штамп того же радиуса красит угол", corner.a > 0.5 and corner.g > 0.8)
 
-	var dry_opts := {"tip": "bristle", "shape": "box", "box": Vector2.ONE, "tan": Vector3(0, 1, 0), "load": 1.0, "dry": 0.9}
+	var dry_opts := {"tip": "", "shape": "box", "box": Vector2.ONE, "tan": Vector3(0, 1, 0), "load": 1.0, "dry": 0.9}
 	eng.clear()
 	await _frames(6)
 	eng.begin_stroke()
@@ -249,7 +249,7 @@ func _test_engine() -> void:
 	eng.end_stroke()
 	await _frames(6)
 	var dried := _alpha_count(eng.read_layer(), Rect2i(half, 0, half, half))
-	_check("щетина с полным запасом красит (%d текселей), с почти пустым заметно меньше (%d)" % [full, dried], full > 200 and dried < full / 2)
+	_check("сухая кисть с полным запасом красит (%d текселей), с почти пустым заметно меньше (%d)" % [full, dried], full > 200 and dried < full / 2)
 
 	# C2.3: образец вместо плоского цвета. Синяя краска с образцом «Ржавчина» ложится рыжей (красный канал больше синего)
 	eng.clear()
@@ -270,6 +270,42 @@ func _test_engine() -> void:
 				red_sum += px.r
 				blue_sum += px.b
 	_check("образец ржавчины: краска легла (%d текселей) цветом образца, а не синим (красный %.1f, синий %.1f)" % [painted, red_sum, blue_sum], painted > 50 and red_sum > blue_sum * 1.5)
+
+	# I7b: образец, умноженный на цвет палитры. Белая краска оставляет образец как есть (рыжий), синяя убирает красный канал (рыжий на синем даёт тёмно-синий)
+	eng.clear()
+	await _frames(6)
+	eng.begin_stroke()
+	eng.stamp(pos, nrm, 0.45, Color(1, 1, 1), 1.0, 0.99, false, {"sample": "rust", "sample_size": 0.1, "sample_tint": true})
+	eng.end_stroke()
+	await _frames(6)
+	var white_img := eng.read_layer()
+	var white_red := 0.0
+	var white_blue := 0.0
+	for y in range(0, half):
+		for x in range(half, RES):
+			var wp := white_img.get_pixel(x, y)
+			if wp.a > 0.3:
+				white_red += wp.r
+				white_blue += wp.b
+	_check("образец с цветом палитры, белая краска: образец остаётся рыжим (красный %.1f, синий %.1f)" % [white_red, white_blue], white_red > white_blue * 1.5)
+	eng.clear()
+	await _frames(6)
+	eng.begin_stroke()
+	eng.stamp(pos, nrm, 0.45, Color(0, 0, 1), 1.0, 0.99, false, {"sample": "rust", "sample_size": 0.1, "sample_tint": true})
+	eng.end_stroke()
+	await _frames(6)
+	var tint_img := eng.read_layer()
+	var tint_painted := 0
+	var tint_red := 0.0
+	var tint_blue := 0.0
+	for y in range(0, half):
+		for x in range(half, RES):
+			var tp := tint_img.get_pixel(x, y)
+			if tp.a > 0.3:
+				tint_painted += 1
+				tint_red += tp.r
+				tint_blue += tp.b
+	_check("образец с цветом палитры, синяя краска: красный канал убран (%.2f), синий остался (%.1f), краска легла (%d текселей)" % [tint_red, tint_blue, tint_painted], tint_painted > 50 and tint_red < 0.05 * tint_blue + 0.5 and tint_blue > tint_red)
 
 	eng.queue_free()
 	a.queue_free()

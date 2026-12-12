@@ -424,7 +424,7 @@ func end_stroke() -> void:
 ## Поставить штамп в очередь (рисуется в ближайшем кадре, до 32 штампов с одинаковыми параметрами за проход).
 ## opts (PaintBrushes.stamp_opts): tip (id текстуры конца или ""), shape ("round" или "box"), box (Vector2, полуразмеры конца
 ## в долях радиуса), tan (направление конца в касательной плоскости), load (запас краски 0..1), dry (сила сухой кисти),
-## sample (id образца из PaintSamples или ""), sample_size (повтор образца в долях габарита группы мешей),
+## sample (id образца из PaintSamples или ""), sample_tint (умножить образец на цвет палитры), sample_size (повтор образца в долях габарита группы мешей),
 ## sample_shift (Vector2, сдвиг образца в тайлах: свой у каждого мазка),
 ## relief (0 нет, 1 красить выступы и светлые кромки, -1 впадины и тёмные тени), relief_sens (чувствительность);
 ## mask (true: штамп пишет в карту маски, а не в слой краски; erase снимает маску), stencil (картинка decal как трафарет:
@@ -457,7 +457,7 @@ func stamp(local_pos: Vector3, local_normal: Vector3, radius: float, color: Colo
 		"color": color, "flow": flow, "hardness": hardness, "erase": erase,
 		"tip": str(opts.get("tip", "")), "shape": 1 if str(opts.get("shape", "round")) == "box" else 0,
 		"box": opts.get("box", Vector2.ONE), "dry": float(opts.get("dry", 0.0)),
-		"sample": str(opts.get("sample", "")), "ssize": float(opts.get("sample_size", 0.25)),
+		"sample": str(opts.get("sample", "")), "ssize": float(opts.get("sample_size", 0.25)), "stint": bool(opts.get("sample_tint", false)),
 		"relief": relief_dir, "rsens": float(opts.get("relief_sens", 1.0)),
 		"sshift": opts.get("sample_shift", Vector2.ZERO),
 		"decal": str(opts.get("decal", "")), "dmirror": bool(opts.get("decal_mirror", false)),
@@ -531,6 +531,7 @@ func _flush() -> void:
 		mat.set_shader_parameter("sample_tex", PaintSamples.texture(sample_id))
 		mat.set_shader_parameter("sample_scale", 1.0 / maxf(size_ref * float(first["ssize"]), 0.0001))
 		mat.set_shader_parameter("sample_shift", first["sshift"])
+		mat.set_shader_parameter("sample_tint", first["stint"])
 		var decal_id: String = first["decal"]
 		var decal_tex: Texture2D = PaintDecals.texture(decal_id) if decal_id != "" else null
 		mat.set_shader_parameter("decal_on", decal_tex != null)
@@ -580,7 +581,7 @@ func _flush() -> void:
 func _same_params(a: Dictionary, b: Dictionary) -> bool:
 	return a["erase"] == b["erase"] and a["flow"] == b["flow"] and a["hardness"] == b["hardness"] and a["color"] == b["color"] \
 		and a["tip"] == b["tip"] and a["shape"] == b["shape"] and a["box"] == b["box"] and a["dry"] == b["dry"] \
-		and a["sample"] == b["sample"] and a["ssize"] == b["ssize"] and a["relief"] == b["relief"] and a["rsens"] == b["rsens"] and a["sshift"] == b["sshift"] \
+		and a["sample"] == b["sample"] and a["stint"] == b["stint"] and a["ssize"] == b["ssize"] and a["relief"] == b["relief"] and a["rsens"] == b["rsens"] and a["sshift"] == b["sshift"] \
 		and a["decal"] == "" and b["decal"] == "" and a["mask"] == b["mask"] and a["stencil"] == b["stencil"] and a["sink"] == b["sink"]
 
 

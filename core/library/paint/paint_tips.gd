@@ -6,11 +6,11 @@ class_name PaintTips extends RefCounted
 ########################
 ## Конец кисти это картинка плотности 128x128 (канал R, 0 нет краски, 1 полная). Рисуются кодом при первом обращении,
 ## одинаковы при каждом запуске (фиксированное зерно), файлов нет. Оси картинки: x вдоль направления штриха, y поперёк.
-## bristle: щетина, полосы вдоль штриха (плотность зависит почти только от y), поэтому штампы вдоль мазка сливаются
-## в сплошные полосы; sponge: пористое пятно; splatter: россыпь точек разной величины.
+## sponge: пористое пятно; splatter: россыпь точек разной величины. (Щетина bristle для концов «Щётка» убрана в I7b вместе с ними.)
 
 const SIZE := 128
-const ORDER := ["bristle", "sponge", "splatter"]
+const ORDER := ["sponge", "splatter"]
+const SEEDS := {"sponge": 20260117, "splatter": 20260118}     # зёрна прежние (до I7b было 20260116 + номер в списке): текстуры не изменились
 
 static var _cache := {}      # id -> {image, texture}
 
@@ -44,10 +44,8 @@ static func _build(id: String) -> Image:
 	var vals := PackedFloat32Array()
 	vals.resize(SIZE * SIZE)
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 20260116 + ORDER.find(id)
+	rng.seed = int(SEEDS[id])
 	match id:
-		"bristle":
-			_fill_bristle(vals, rng)
 		"sponge":
 			_fill_sponge(vals, rng)
 		"splatter":
@@ -58,26 +56,6 @@ static func _build(id: String) -> Image:
 			var v := clampf(vals[y * SIZE + x], 0.0, 1.0)
 			img.set_pixel(x, y, Color(v, v, v, 1.0))
 	return img
-
-
-## Полосы вдоль x: у каждого ряда своя плотность (группы щетинок), по x лёгкая неровность
-static func _fill_bristle(vals: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
-	var rows := PackedFloat32Array()
-	rows.resize(SIZE)
-	var y := 0
-	while y < SIZE:
-		var width := rng.randi_range(1, 3)                     # щетинка 1..3 ряда
-		var level := 0.25 + 0.75 * pow(rng.randf(), 0.6)       # большинство плотные, часть редкие
-		if rng.randf() < 0.12:
-			level = 0.0                                        # просвет между пучками
-		for k in width:
-			if y + k < SIZE:
-				rows[y + k] = level
-		y += width
-	for yy in SIZE:
-		for x in SIZE:
-			var wobble := 1.0 - 0.18 * rng.randf()
-			vals[yy * SIZE + x] = rows[yy] * wobble
 
 
 ## Пористое пятно: два масштаба шума значений, затем контраст

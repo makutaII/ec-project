@@ -82,17 +82,15 @@ var _decal_opt: OptionButton
 var _decal_ids: Array[String] = []
 var _decal_angle_slider: HSlider
 var _decal_mirror_cb: CheckBox
-var _decal_tint_cb: CheckBox
-var _decal_stroke_cb: CheckBox
-var _sample_rows: Array = []           # строки образца (у декали и маски скрыты)
+var _sample_tint_cb: CheckBox           # образец умножается на цвет палитры
+var _sample_rows: Array = []           # строки образца (у маски скрыты)
 var _decal_label: Label
 var _mask_kind_opt: OptionButton        # маска: скотч мазком или трафарет картинкой
 var _mask_action_opt: OptionButton      # скотч: закрыть или открыть (снять)
 var _stencil_cover_opt: OptionButton    # трафарет: что накрывает, рисунок или фон
 var _mask_note: Label
 var _mask_clear_btn: Button
-var _decal_info: Label
-var _decal_rows: Array = []            # строки декали (у остальных скрыты)
+var _decal_rows: Array = []            # строки картинки трафарета: список, поворот, зеркало (видны только у трафарета)
 var _ins_action_btns: Array[Button] = []   # три кнопки в ряд: поставить, выбрать, переставить
 var _ins_overlap_note := ""          # предупреждение о перекрытии с другими надписями после постановки
 var _ins_text: TextEdit
@@ -593,7 +591,7 @@ func _build_brush_box() -> void:
 	_build_decal_rows()
 	_build_mask_rows()
 	_build_inscription_rows()
-	_sample_rows = [_sample_opt.get_parent(), _sample_random_cb, _sample_size_slider.get_parent()]
+	_sample_rows = [_sample_opt.get_parent(), _sample_random_cb, _sample_tint_cb, _sample_size_slider.get_parent()]
 
 	var row := HBoxContainer.new()
 	_brush_box.add_child(row)
@@ -706,24 +704,23 @@ func _build_mask_rows() -> void:
 	_brush_box.add_child(_mask_clear_btn)
 
 
-## Строки инструмента «Декаль»: выбор картинки, поворот, зеркало, цвет палитры. Видны только у него
+## Строки картинки трафарета: выбор картинки, поворот, зеркало. Видны только у трафарета (маска, вид «Трафарет»). Инструмента
+## «Декаль» (штамп картинки в слой) с I7b нет: картинки на модель ставят надписи-картинки
 func _build_decal_rows() -> void:
 	var row := HBoxContainer.new()
 	_brush_box.add_child(row)
 	var l := Label.new()
-	l.text = "Декаль"
+	l.text = "Рисунок"
 	l.custom_minimum_size = Vector2(100, 0)
 	row.add_child(l)
 	_decal_label = l
 	_decal_opt = OptionButton.new()
 	_decal_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_decal_opt.tooltip_text = "Клик ставит картинку на модель. Свои декали: картинки png, jpg, webp в папке data/library/paint_decals или файл decal_*.png в data/library/paint_samples (форма по альфа-каналу)"
+	_decal_opt.tooltip_text = "Картинка трафарета: закрывает краску по своей форме. Свои картинки: png, jpg, webp в папке data/library/paint_decals или файл decal_*.png в data/library/paint_samples (форма по альфа-каналу)"
 	_decal_opt.item_selected.connect(func(i: int) -> void:
 		if _silent or i >= _decal_ids.size():
 			return
-		var id := _decal_ids[i]
-		_tool_params[_tool]["decal"] = id
-		_tool_params[_tool]["decal_tint"] = PaintDecals.is_builtin(id)      # белые формы красятся палитрой, свои картинки как есть
+		_tool_params[_tool]["decal"] = _decal_ids[i]
 		_sync_tool_sliders())
 	row.add_child(_decal_opt)
 	_decal_angle_slider = _add_slider("Поворот, °", 0.0, 359.0, 1.0, "decal_angle", 1.0)
@@ -733,26 +730,7 @@ func _build_decal_rows() -> void:
 		if not _silent:
 			_tool_params[_tool]["decal_mirror"] = on)
 	_brush_box.add_child(_decal_mirror_cb)
-	_decal_tint_cb = CheckBox.new()
-	_decal_tint_cb.text = "Цвет из палитры"
-	_decal_tint_cb.tooltip_text = "Включено: цвет картинки умножается на выбранный цвет, поэтому нужна белая (или светло-серая) форма на прозрачном фоне (PNG или WebP с альфой); цветная картинка исказится. Выключено: цвета самой картинки"
-	_decal_tint_cb.toggled.connect(func(on: bool) -> void:
-		if not _silent:
-			_tool_params[_tool]["decal_tint"] = on)
-	_brush_box.add_child(_decal_tint_cb)
-	_decal_stroke_cb = CheckBox.new()
-	_decal_stroke_cb.text = "Цепочка вдоль мазка"
-	_decal_stroke_cb.tooltip_text = "Включено: пока кнопка зажата, декаль повторяется вдоль мазка с шагом «Шаг, px», картинка повёрнута по направлению мазка (стрелки, звёзды, клейма). Выключено: один клик, одна декаль"
-	_decal_stroke_cb.toggled.connect(func(on: bool) -> void:
-		if not _silent:
-			_tool_params[_tool]["decal_stroke"] = on
-			_sync_tool_sliders())
-	_brush_box.add_child(_decal_stroke_cb)
-	_decal_info = Label.new()
-	_decal_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_decal_info.add_theme_color_override("font_color", Color(0.7, 0.8, 0.9))
-	_brush_box.add_child(_decal_info)
-	_decal_rows = [row, _decal_angle_slider.get_parent(), _decal_mirror_cb, _decal_tint_cb, _decal_stroke_cb, _decal_info]
+	_decal_rows = [row, _decal_angle_slider.get_parent(), _decal_mirror_cb]
 	_fill_decal_options()
 
 
@@ -1556,7 +1534,7 @@ func _build_sample_row() -> void:
 	row.add_child(l)
 	_sample_opt = OptionButton.new()
 	_sample_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_sample_opt.tooltip_text = "С образцом краска берёт цвет и пятнистость из образца (ржавчина, грязь и т. д.), а не выбранный цвет.\nСвои образцы: картинки png, jpg, webp в папке data/library/paint_samples (бесшовные, альфа это пятнистость)"
+	_sample_opt.tooltip_text = "С образцом краска берёт цвет и пятнистость из образца (ржавчина, грязь и т. д.), а не выбранный цвет (галка «Цвет из палитры» умножает образец на выбранный цвет).\nСвои образцы: картинки png, jpg, webp в папке data/library/paint_samples (бесшовные, альфа это пятнистость)"
 	_sample_opt.item_selected.connect(func(i: int) -> void:
 		if not _silent:
 			_tool_params[_tool]["sample"] = "" if i == 0 or i > _sample_ids.size() else _sample_ids[i - 1])
@@ -1569,6 +1547,13 @@ func _build_sample_row() -> void:
 		if not _silent:
 			_tool_params[_tool]["sample_random"] = on)
 	_brush_box.add_child(_sample_random_cb)
+	_sample_tint_cb = CheckBox.new()
+	_sample_tint_cb.text = "Цвет из палитры"
+	_sample_tint_cb.tooltip_text = "Включено: образец умножается на выбранный цвет, поэтому нужен светлый или серый образец (серые тона дают оттенки выбранного цвета; цветной образец исказится, чёрное остаётся чёрным). Выключено: цвета самого образца"
+	_sample_tint_cb.toggled.connect(func(on: bool) -> void:
+		if not _silent:
+			_tool_params[_tool]["sample_tint"] = on)
+	_brush_box.add_child(_sample_tint_cb)
 
 
 ## Список образцов: «Без образца», встроенные и файлы из папок со своими образцами (перечитываются)
@@ -1617,10 +1602,9 @@ func _sync_tool_sliders() -> void:
 	_sample_size_slider.value = float(p["sample_size"]) * 100.0
 	_relief_sens_slider.value = float(p["relief_sens"]) * 100.0
 	_relief_width_slider.value = float(p["relief_width"])
-	var is_decal := bool(p["decal_tool"])
 	var is_mask := bool(p["mask_tool"])
 	var stencil := is_mask and str(p["mask_kind"]) == "stencil"
-	var picture := is_decal or stencil                        # инструмент ставит картинку (декаль, трафарет)
+	var picture := stencil                                    # инструмент ставит картинку (трафарет)
 	var has_relief := float(p["relief"]) != 0.0 and not picture and not is_mask
 	_relief_sens_slider.get_parent().visible = has_relief
 	_relief_width_slider.get_parent().visible = has_relief
@@ -1631,22 +1615,15 @@ func _sync_tool_sliders() -> void:
 	_end_opt.select(maxi(PaintBrushes.TIP_ORDER.find(str(p["end"])), 0))
 	_hard_slider.get_parent().visible = not picture
 	_scatter_slider.get_parent().visible = not picture
-	_spacing_slider.get_parent().visible = not picture or (is_decal and bool(p["decal_stroke"]))      # у декали шаг нужен только цепочке
+	_spacing_slider.get_parent().visible = not picture
 	for c in _sample_rows:
-		c.visible = not is_decal and not is_mask
-	# картинка: список, поворот, зеркало (у декали ещё цвет палитры и цепочка)
-	_decal_rows[0].visible = picture
-	_decal_rows[1].visible = picture
-	_decal_rows[2].visible = picture
-	_decal_rows[3].visible = is_decal
-	_decal_rows[4].visible = is_decal
-	_decal_rows[5].visible = is_decal
-	_refresh_decal_info()
-	_decal_label.text = "Декаль" if is_decal else "Рисунок"
+		c.visible = not is_mask
+	# картинка трафарета: список, поворот, зеркало
+	for c in _decal_rows:
+		(c as Control).visible = picture
 	_decal_angle_slider.value = float(p["decal_angle"])
 	_decal_mirror_cb.button_pressed = bool(p["decal_mirror"])
-	_decal_tint_cb.button_pressed = bool(p["decal_tint"])
-	_decal_stroke_cb.button_pressed = bool(p["decal_stroke"])
+	_sample_tint_cb.button_pressed = bool(p["sample_tint"])
 	_decal_opt.select(maxi(_decal_ids.find(str(p["decal"])), 0))
 	_mask_kind_opt.get_parent().visible = is_mask
 	_mask_action_opt.get_parent().visible = is_mask and not stencil
@@ -1931,8 +1908,8 @@ func _update_cursor() -> void:
 	var mode := "stroke" if str(p["rotate"]) == "stroke" else "fixed"
 	var t_root := PaintBrushes.tangent(_preview_normal, mode, Vector3.ZERO, null, 0.0, _stroke_tan)
 	var stencil_preview := bool(p["mask_tool"]) and str(p["mask_kind"]) == "stencil"
-	if bool(p["decal_tool"]) or stencil_preview:
-		# декаль и трафарет: рамка по пропорциям картинки, сама картинка полупрозрачно, как ляжет с текущими поворотом и зеркалом
+	if stencil_preview:
+		# трафарет: рамка по пропорциям картинки, сама картинка полупрозрачно, как ляжет с текущими поворотом и зеркалом
 		var did := str(p["decal"])
 		p = p.duplicate()
 		p["shape"] = "box"
@@ -1940,7 +1917,7 @@ func _update_cursor() -> void:
 		p["hardness"] = 0.0
 		p["scatter"] = 0.0
 		p["decal_tex"] = PaintDecals.flipped_texture(did) if bool(p["decal_mirror"]) else PaintDecals.texture(did)
-		p["decal_color"] = Color(1.0, 0.35, 0.35) if stencil_preview else (_color_btn.color if bool(p["decal_tint"]) else Color.WHITE)
+		p["decal_color"] = Color(1.0, 0.35, 0.35)
 		t_root = PaintBrushes.decal_right(_preview_normal, float(p["decal_angle"]))
 	var sc := xf.basis.get_scale()
 	var radius := 0.0
@@ -2002,8 +1979,6 @@ func _stroke_begin(pos: Vector2) -> void:
 ## Штампы вдоль отрезка мыши с шагом spacing инструмента (остаток шага переносится на следующее движение)
 func _stroke_move(pos: Vector2) -> void:
 	var tp: Dictionary = _tool_params[_tool]
-	if bool(tp["single"]) and not bool(tp["decal_stroke"]):
-		return                                  # декаль: один штамп на нажатие (если не включена цепочка)
 	if bool(tp["mask_tool"]) and str(tp["mask_kind"]) == "stencil":
 		return                                  # трафарет: один штамп на нажатие
 	var dist := pos.distance_to(_last_pos)
@@ -2040,20 +2015,10 @@ func _stamp_at(pos: Vector2, step_px := 0.0) -> void:
 	var p: Dictionary = _tool_params[_tool]
 	var n: Vector3 = hit["normal"]
 	var at: Vector3 = hit["position"]
-	if bool(p["decal_tool"]) or (bool(p["mask_tool"]) and str(p["mask_kind"]) == "stencil"):
-		var angle := float(p["decal_angle"])
-		var right := PaintBrushes.decal_right(n, angle)
-		if bool(p["decal_stroke"]):
-			# цепочка: картинка смотрит вправо по направлению мазка (поворот добавляется к нему); у первой декали направления ещё нет
-			if _stroke_prev_ok and (at - _stroke_prev).length() > 0.00001:
-				_stroke_tan = PaintBrushes.tangent(n, "stroke", at - _stroke_prev, _rng, 0.0, _stroke_tan)
-			if _stroke_tan != Vector3.ZERO:
-				right = _stroke_tan.rotated(n.normalized(), deg_to_rad(angle))
-			_stroke_prev = at
-			_stroke_prev_ok = true
-		var d_opts := PaintBrushes.stamp_opts(p, right, 1.0)
+	if bool(p["mask_tool"]) and str(p["mask_kind"]) == "stencil":
+		# трафарет: один штамп картинки на нажатие, повёрнутой на decal_angle
+		var d_opts := PaintBrushes.stamp_opts(p, PaintBrushes.decal_right(n, float(p["decal_angle"])), 1.0)
 		eng.stamp(at, n, eng.radius_for(float(p["size"])), _color_btn.color, float(p["flow"]), 1.0, false, d_opts)
-		_refresh_decal_info()
 		return
 	var jit := float(p["jitter"])
 	var radius := eng.radius_for(float(p["size"])) * (1.0 + _rng.randf_range(-1.0, 1.0) * jit * 0.5)
@@ -2070,12 +2035,6 @@ func _stamp_at(pos: Vector2, step_px := 0.0) -> void:
 	opts["sample_shift"] = _sample_shift
 	var erase := bool(p["erase"]) or (bool(p["mask_tool"]) and not bool(p["mask_close"]))     # открыть скотч стирает маску
 	eng.stamp(center, n, radius, _color_btn.color, float(p["flow"]), float(p["hardness"]), erase, opts)
-
-
-## Подпись под декалью: разрешение слоя, тексель и размер последней декали в текселях
-func _refresh_decal_info() -> void:
-	var eng: PaintEngine = screen.paint_engine
-	_decal_info.text = eng.decal_info() if eng != null and eng.is_built else ""
 
 
 func _on_undo() -> void:
