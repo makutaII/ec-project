@@ -15,12 +15,12 @@ class_name PaintSamples extends RefCounted
 
 const SIZE := 256
 const LEVEL := 3          ## с какого уровня правил (paint.level) образцы доступны
-const ORDER := ["rust", "dirt", "soot", "wear", "streaks"]
+const ORDER := ["rust", "dirt", "soot", "wear", "streaks", "mottle"]       # новые id только в конец: зерно образца зависит от номера в списке
 const USER_DIRS := ["res://data/library/paint_samples", "user://library/paint_samples"]
 const FILE_PREFIX := "f:"
 const FILE_EXT := ["png", "jpg", "jpeg", "webp"]
 const NAMES := {
-	"rust": "Ржавчина", "dirt": "Грязь", "soot": "Копоть", "wear": "Потёртость", "streaks": "Подтёки",
+	"rust": "Ржавчина", "dirt": "Грязь", "soot": "Копоть", "wear": "Потёртость", "streaks": "Подтёки", "mottle": "Пятнистость (серая)",
 }
 
 static var dirs: Array = USER_DIRS.duplicate()   # где искать свои образцы (тест подменяет)
@@ -145,6 +145,8 @@ static func _build(id: String) -> Image:
 			_fill_wear(px, big, seed_base)
 		"streaks":
 			_fill_streaks(px, big, _noise(seed_base + 2, 0.15, 2))
+		"mottle":
+			_fill_mottle(px, big, fine)
 	return Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGBA8, px)
 
 
@@ -210,6 +212,16 @@ static func _fill_wear(px: PackedByteArray, big: PackedByteArray, seed_value: in
 			s += 0.5
 	for i in SIZE * SIZE:
 		_put(px, i, metal, alpha[i])
+
+
+## Пятнистость (I7b): серые светлые неровные пятна. Образец серый, чтобы красить им через «Цвет из палитры» (умножение на цвет палитры:
+## пятна получаются оттенками выбранного цвета, от светлого до тёмного); без галки это серая патина. Серый от 0.55 (тёмные пятна) до 1.0 (светлые)
+static func _fill_mottle(px: PackedByteArray, big: PackedByteArray, fine: PackedByteArray) -> void:
+	for i in SIZE * SIZE:
+		var f1 := big[i] / 255.0
+		var f2 := fine[i] / 255.0
+		var v := 0.55 + 0.45 * f2
+		_put(px, i, Color(v, v, v), smoothstep(0.36, 0.64, f1) * (0.75 + 0.25 * f2))
 
 
 ## Подтёки: вертикальные полосы разной плотности (ось v образца вдоль вертикали модели на боковых гранях)

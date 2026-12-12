@@ -11,10 +11,11 @@ var _all := 0
 
 
 func _ready() -> void:
-	_check("образцы: rust, dirt, soot, wear, streaks; у каждого есть название", PaintSamples.ORDER == ["rust", "dirt", "soot", "wear", "streaks"] and _titles_ok())
+	_check("образцы: rust, dirt, soot, wear, streaks, mottle; у каждого есть название", PaintSamples.ORDER == ["rust", "dirt", "soot", "wear", "streaks", "mottle"] and _titles_ok())
 	_check("образцы доступны с уровня 3, пустой id и неизвестный id это «без образца»", PaintSamples.LEVEL == 3 and not PaintSamples.has("") and PaintSamples.image("nope") == null and PaintSamples.texture("") == null)
 	for id in PaintSamples.ORDER:
 		_test_sample(id)
+	_test_mottle()
 	_test_files()
 	print("Library paint samples: %d/%d" % [_ok, _all])
 	get_tree().quit(0 if _ok == _all else 1)
@@ -61,6 +62,30 @@ func _test_sample(id: String) -> void:
 	inner_x /= float(size) * (size - 1)       # средний перепад между соседними столбцами и строками по всей картинке
 	inner_y /= float(size) * (size - 1)
 	_check("%s: бесшовно по обеим осям (шов %.3f и %.3f, средний перепад соседних %.3f и %.3f)" % [id, seam_x, seam_y, inner_x, inner_y], seam_x <= inner_x * 3.0 + 0.02 and seam_y <= inner_y * 3.0 + 0.02)
+
+
+## Серая пятнистость (I7b): все цвета серые (r = g = b), яркость от светлой до тёмной, пятна неровные; существующие образцы не изменились
+func _test_mottle() -> void:
+	var img := PaintSamples.image("mottle")
+	var grey := true
+	var vmin := 1.0
+	var vmax := 0.0
+	var covered := 0
+	for y in img.get_height():
+		for x in img.get_width():
+			var c := img.get_pixel(x, y)
+			if c.a < 0.05:
+				continue
+			covered += 1
+			if absf(c.r - c.g) > 0.004 or absf(c.g - c.b) > 0.004:
+				grey = false
+			vmin = minf(vmin, c.r)
+			vmax = maxf(vmax, c.r)
+	var share := float(covered) / (img.get_width() * img.get_height())
+	_check("mottle: серый образец (r = g = b у всех непрозрачных пикселей), для тонирования палитрой", grey and covered > 1000)
+	_check("mottle: яркость серого от тёмного до светлого (%.2f ... %.2f): после умножения на цвет палитры получаются оттенки цвета" % [vmin, vmax], vmin >= 0.5 and vmin < 0.72 and vmax > 0.88 and vmax <= 1.0)
+	_check("mottle: пятна занимают заметную часть, но не всё (%.0f%% площади)" % (share * 100.0), share > 0.25 and share < 0.85)
+	_check("mottle: id в списке последний, зёрна прежних образцов не сдвинулись (rust по-прежнему первый, порядок 0)", PaintSamples.ORDER[0] == "rust" and PaintSamples.ORDER[PaintSamples.ORDER.size() - 1] == "mottle")
 
 
 ## Свои образцы из файлов: папка подменяется временной, файл появляется и исчезает вместе с папкой
