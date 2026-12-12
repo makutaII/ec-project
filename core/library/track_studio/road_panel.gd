@@ -233,7 +233,7 @@ func selected_index() -> int:
 
 func _selected_zone() -> RoadZone:
 	var i := selected_index()
-	var zs := _style_zones()
+	var zs = _style_zones()
 	return zs[i] if i >= 0 and i < zs.size() else null
 
 
@@ -251,7 +251,7 @@ func refresh_from_style() -> void:
 	var keep := selected_index()
 	_syncing = true
 	_list.clear()
-	var zs := _style_zones()
+	var zs = _style_zones()
 	for z in zs:
 		_list.add_item(RoadPresets.zone_title(z))
 	if zs.is_empty():
