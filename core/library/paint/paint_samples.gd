@@ -7,7 +7,10 @@ class_name PaintSamples extends RefCounted
 ## Образец это бесшовная текстура 256x256 RGBA: цвет и «пятнистость» (альфа). Кисть с образцом красит не плоским цветом,
 ## а цветом образца, который берётся по позиции на модели (triplanar в шейдере штампа), поэтому рисунок не рвётся на
 ## швах UV2 и не растягивается. Образец запекается в слой краски при штампе, формат слоя не меняется.
-## Встроенные образцы рисуются кодом при первом обращении с фиксированным зерном (FastNoiseLite и линии с заворотом).
+## Встроенные образцы рисуются кодом при первом обращении с фиксированным зерном (FastNoiseLite и линии с заворотом). С I7b все
+## встроенные образцы **серые** (цвет пикселей r = g = b, яркость от 0.5 до 1.0, альфа это пятнистость): цвет даёт палитра (кисть умножает
+## образец на выбранный цвет, галка «Цвет из палитры» у кисти включена по умолчанию), поэтому одним образцом красится любым цветом.
+## HINT_COLORS это типовые цвета образцов (рыжий для ржавчины и т. п.): при выборе образца в панели кисти палитра переключается на такой цвет.
 ## Свои образцы это картинки (png, jpg, webp) в папках USER_DIRS: каждый файл становится образцом с id "f:<имя файла>"
 ## и названием из имени. Файлы на «decal» из этих же папок видны и как декали (PaintDecals): одну картинку можно
 ## использовать и как образец любой кисти (заливка текстурой), и как декаль (один отпечаток). Картинка должна быть бесшовной (края стыкуются), альфа-канал это пятнистость (без альфы
@@ -19,6 +22,11 @@ const ORDER := ["rust", "dirt", "soot", "wear", "streaks", "mottle"]       # н�
 const USER_DIRS := ["res://data/library/paint_samples", "user://library/paint_samples"]
 const FILE_PREFIX := "f:"
 const FILE_EXT := ["png", "jpg", "jpeg", "webp"]
+## Типовой цвет образца (для подстановки в палитру при выборе образца); у серой «Пятнистости» его нет
+const HINT_COLORS := {
+	"rust": Color(0.70, 0.33, 0.12), "dirt": Color(0.32, 0.25, 0.18), "soot": Color(0.08, 0.08, 0.09),
+	"wear": Color(0.78, 0.78, 0.74), "streaks": Color(0.20, 0.17, 0.13),
+}
 const NAMES := {
 	"rust": "Ржавчина", "dirt": "Грязь", "soot": "Копоть", "wear": "Потёртость", "streaks": "Подтёки", "mottle": "Пятнистость (серая)",
 }
@@ -157,39 +165,39 @@ static func _put(px: PackedByteArray, i: int, c: Color, a: float) -> void:
 	px[i * 4 + 3] = int(clampf(a, 0.0, 1.0) * 255.0 + 0.5)
 
 
-## Ржавчина: рыжие и бурые зёрна, неровными пятнами
+## Серый тон образца: t от 0 (тёмный) до 1 (светлый) в серый от 0.5 до 1.0 (цвет потом даёт палитра умножением)
+static func _grey(t: float) -> Color:
+	var v := 0.5 + 0.5 * clampf(t, 0.0, 1.0)
+	return Color(v, v, v)
+
+
+## Ржавчина: зёрна разной яркости, неровными пятнами (рыжий цвет даёт палитра, HINT_COLORS)
 static func _fill_rust(px: PackedByteArray, big: PackedByteArray, fine: PackedByteArray) -> void:
-	var dark := Color(0.30, 0.12, 0.06)
-	var warm := Color(0.74, 0.36, 0.13)
 	for i in SIZE * SIZE:
 		var f1 := big[i] / 255.0
 		var f2 := fine[i] / 255.0
-		var c := dark.lerp(warm, f2) * (0.75 + 0.25 * f1)
-		_put(px, i, c, smoothstep(0.42, 0.62, f1) * (0.65 + 0.35 * f2))
+		_put(px, i, _grey(f2 * (0.75 + 0.25 * f1)), smoothstep(0.42, 0.62, f1) * (0.65 + 0.35 * f2))
 
 
-## Грязь: коричнево-серая, плотная по большей части площади
+## Грязь: плотная по большей части площади, зерно разной яркости (коричневый цвет даёт палитра)
 static func _fill_dirt(px: PackedByteArray, big: PackedByteArray, fine: PackedByteArray) -> void:
-	var light := Color(0.36, 0.29, 0.21)
-	var dark := Color(0.19, 0.15, 0.11)
 	for i in SIZE * SIZE:
 		var f1 := big[i] / 255.0
 		var f2 := fine[i] / 255.0
-		_put(px, i, light.lerp(dark, f2), 0.4 + 0.6 * smoothstep(0.3, 0.7, f1))
+		_put(px, i, _grey(1.0 - f2), 0.4 + 0.6 * smoothstep(0.3, 0.7, f1))
 
 
-## Копоть: почти чёрная, мягкими облаками
+## Копоть: мягкие облака, почти однотонные (тёмный цвет даёт палитра)
 static func _fill_soot(px: PackedByteArray, big: PackedByteArray, fine: PackedByteArray) -> void:
 	for i in SIZE * SIZE:
 		var f1 := big[i] / 255.0
 		var f2 := fine[i] / 255.0
-		var v := 0.05 + 0.03 * f2
-		_put(px, i, Color(v, v, v + 0.005), 0.9 * smoothstep(0.3, 0.7, f1))
+		_put(px, i, _grey(0.6 + 0.4 * f2), 0.9 * smoothstep(0.3, 0.7, f1))
 
 
-## Потёртость: светлый металл, тонкие царапины (линии с заворотом через край) и слабое общее пятно
+## Потёртость: тонкие царапины (линии с заворотом через край) и слабое общее пятно; тон светлый однородный (цвет металла даёт палитра)
 static func _fill_wear(px: PackedByteArray, big: PackedByteArray, seed_value: int) -> void:
-	var metal := Color(0.78, 0.78, 0.74)
+	var metal := Color(1.0, 1.0, 1.0)
 	var alpha := PackedFloat32Array()
 	alpha.resize(SIZE * SIZE)
 	for i in SIZE * SIZE:
@@ -224,13 +232,11 @@ static func _fill_mottle(px: PackedByteArray, big: PackedByteArray, fine: Packed
 		_put(px, i, Color(v, v, v), smoothstep(0.36, 0.64, f1) * (0.75 + 0.25 * f2))
 
 
-## Подтёки: вертикальные полосы разной плотности (ось v образца вдоль вертикали модели на боковых гранях)
+## Подтёки: вертикальные полосы разной плотности (ось v образца вдоль вертикали модели на боковых гранях); тёмный цвет даёт палитра
 static func _fill_streaks(px: PackedByteArray, big: PackedByteArray, streak: PackedByteArray) -> void:
-	var light := Color(0.24, 0.21, 0.17)
-	var dark := Color(0.12, 0.10, 0.08)
 	for y in SIZE:
 		for x in SIZE:
 			var i := y * SIZE + x
 			var s := smoothstep(0.5, 0.78, streak[x] / 255.0)      # полоса задана колонкой x
 			var f1 := big[i] / 255.0
-			_put(px, i, light.lerp(dark, f1), s * (0.3 + 0.7 * f1))
+			_put(px, i, _grey(1.0 - f1), s * (0.3 + 0.7 * f1))

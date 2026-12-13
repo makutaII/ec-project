@@ -66,7 +66,7 @@ func _test_presets() -> void:
 		all_ok = all_ok and str(p["name"]) != "" and PaintBrushes.PRESETS.has(id)
 		levels_ok = levels_ok and int(p["level"]) >= 2 and int(p["level"]) <= 3
 		tips_ok = tips_ok and (str(p["tip"]) == "" or PaintTips.has(str(p["tip"]))) and (str(p["shape"]) == "round" or str(p["shape"]) == "box")
-	_check("инструменты по порядку: кисть, аэрограф, ластик, сухая кисть, маска (инструмента «Декаль» нет с I7b, концы кисти это не инструменты)", PaintBrushes.ORDER == ["brush", "airbrush", "eraser", "dry", "mask"] and not PaintBrushes.PRESETS.has("decal"))
+	_check("инструменты по порядку: кисть, ластик, сухая кисть, маска (инструментов «Декаль» и «Аэрограф» нет с I7b: аэрограф это кисть с нарастанием, концы кисти это не инструменты)", PaintBrushes.ORDER == ["brush", "eraser", "dry", "mask"] and not PaintBrushes.PRESETS.has("decal") and not PaintBrushes.PRESETS.has("airbrush"))
 	_check("концы кисти по порядку: круг, губка, брызги (щётка и квадрат убраны в I7b)", PaintBrushes.TIP_ORDER == ["round", "sponge", "splatter"] and not PaintBrushes.TIPS.has("flat") and not PaintBrushes.TIPS.has("square"))
 	_check("у каждого пресета есть все параметры и имя", all_ok)
 	_check("уровни правил 2..3, тексты концов и форма известны", levels_ok and tips_ok)
@@ -76,9 +76,9 @@ func _test_presets() -> void:
 		tip_ok = tip_ok and str(t["name"]) != "" and (str(t["tip"]) == "" or PaintTips.has(str(t["tip"]))) and (str(t["shape"]) == "round" or str(t["shape"]) == "box") \
 			and int(t["level"]) >= 2 and int(t["level"]) <= 3 and float(t["size_mul"]) > 0.0 and float(t["spacing"]) > 0.0
 	_check("концы кисти: названия, текстуры и формы известны, размер и шаг положительные", tip_ok)
-	_check("кисть, аэрограф, ластик, сухая кисть и маска выбирают конец", PaintBrushes.preset("brush")["tips"] == true and PaintBrushes.preset("airbrush")["tips"] == true and PaintBrushes.preset("eraser")["tips"] == true and PaintBrushes.preset("dry")["tips"] == true and PaintBrushes.preset("mask")["tips"] == true)
-	_check("уровни: кисть, аэрограф, ластик и круг с уровня 2; сухая кисть, маска, губка, брызги с уровня 3", PaintBrushes.preset("brush")["level"] == 2 and PaintBrushes.preset("airbrush")["level"] == 2 and PaintBrushes.preset("eraser")["level"] == 2 and PaintBrushes.TIPS["round"]["level"] == 2 and PaintBrushes.preset("dry")["level"] == 3 and PaintBrushes.preset("mask")["level"] == 3 and PaintBrushes.TIPS["sponge"]["level"] == 3 and PaintBrushes.TIPS["splatter"]["level"] == 3)
-	_check("прежние инструменты не изменились (размер, жёсткость, поток)", PaintBrushes.preset("brush")["hardness"] == 0.8 and PaintBrushes.preset("airbrush")["accumulate"] == true and PaintBrushes.preset("airbrush")["flow"] == 0.12 and PaintBrushes.preset("eraser")["erase"] == true)
+	_check("кисть, ластик, сухая кисть и маска выбирают конец", PaintBrushes.preset("brush")["tips"] == true and PaintBrushes.preset("eraser")["tips"] == true and PaintBrushes.preset("dry")["tips"] == true and PaintBrushes.preset("mask")["tips"] == true)
+	_check("уровни: кисть, ластик и круг с уровня 2; сухая кисть, маска, губка, брызги с уровня 3", PaintBrushes.preset("brush")["level"] == 2 and PaintBrushes.preset("eraser")["level"] == 2 and PaintBrushes.TIPS["round"]["level"] == 2 and PaintBrushes.preset("dry")["level"] == 3 and PaintBrushes.preset("mask")["level"] == 3 and PaintBrushes.TIPS["sponge"]["level"] == 3 and PaintBrushes.TIPS["splatter"]["level"] == 3)
+	_check("кисть, ластик не изменились (жёсткость 0.8, поток 1, ластик стирает); нарастание у кисти выключено по умолчанию; убранный «airbrush» даёт кисть (неизвестный id)", PaintBrushes.preset("brush")["hardness"] == 0.8 and PaintBrushes.preset("brush")["flow"] == 1.0 and PaintBrushes.preset("brush")["accumulate"] == false and PaintBrushes.preset("eraser")["erase"] == true and PaintBrushes.preset("airbrush")["name"] == "Кисть")
 	_check("у новой кисти конец «круг», круг совпадает с параметрами по умолчанию", PaintBrushes.preset("brush")["end"] == "round" and PaintBrushes.preset("brush")["shape"] == PaintBrushes.TIPS["round"]["shape"] and PaintBrushes.preset("brush")["rotate"] == PaintBrushes.TIPS["round"]["rotate"] and float(PaintBrushes.preset("brush")["spacing"]) == float(PaintBrushes.TIPS["round"]["spacing"]))
 	_check("сухая кисть по умолчанию красит кромки (relief 1), виды: кромки и выступы, впадины и тени", float(PaintBrushes.preset("dry")["relief"]) == 1.0 and float(PaintBrushes.preset("brush")["relief"]) == 0.0 and PaintBrushes.RELIEF_KINDS.size() == 2 and float(PaintBrushes.RELIEF_KINDS[0][0]) == 1.0 and float(PaintBrushes.RELIEF_KINDS[1][0]) == -1.0 and float(PaintBrushes.preset("dry")["relief_sens"]) > 0.0 and float(PaintBrushes.preset("dry")["relief_width"]) >= 1.0)
 	_check("смывки как отдельного инструмента нет", not PaintBrushes.PRESETS.has("wash") and not PaintBrushes.PRESETS.has("flat") and not PaintBrushes.PRESETS.has("sponge") and not PaintBrushes.PRESETS.has("splatter") and not PaintBrushes.PRESETS.has("square") and not PaintBrushes.PRESETS.has("decal"))
@@ -165,7 +165,7 @@ func _test_helpers() -> void:
 	var sponge := PaintBrushes.preset("brush")
 	PaintBrushes.apply_tip(sponge, "sponge", 0.04)
 	var o := PaintBrushes.stamp_opts(sponge, Vector3(0, 1, 0), 0.7)
-	_check("stamp_opts: текстура, форма, box, направление, запас", o["tip"] == "sponge" and o["shape"] == "round" and o["box"] == Vector2.ONE and o["tan"] == Vector3(0, 1, 0) and is_equal_approx(o["load"], 0.7) and o["dry"] == 0.0 and o["relief"] == 0.0 and o["sample_tint"] == false)
+	_check("stamp_opts: текстура, форма, box, направление, запас", o["tip"] == "sponge" and o["shape"] == "round" and o["box"] == Vector2.ONE and o["tan"] == Vector3(0, 1, 0) and is_equal_approx(o["load"], 0.7) and o["dry"] == 0.0 and o["relief"] == 0.0 and o["sample_tint"] == true)
 	var mk := PaintBrushes.preset("mask")
 	_check("маска: инструмент маски уровня 3, по умолчанию скотч, закрывает, трафарет накрывает рисунок; у остальных масок нет", mk["mask_tool"] == true and mk["level"] == 3 and mk["mask_kind"] == "tape" and mk["mask_close"] == true and mk["stencil_cover"] == "ink" and PaintBrushes.preset("brush")["mask_tool"] == false)
 	var mo := PaintBrushes.stamp_opts(mk, Vector3(1, 0, 0), 1.0)
@@ -176,7 +176,7 @@ func _test_helpers() -> void:
 	_check("stamp_opts трафарета: картинка, без цвета палитры, накрывает фон", ms["mask"] == true and ms["stencil"] == true and ms["stencil_ink"] == false and ms["decal"] == "star" and ms["decal_tint"] == false)
 	var brush_opts := PaintBrushes.stamp_opts(PaintBrushes.preset("brush"), Vector3.RIGHT, 1.0)
 	_check("инструмента «Декаль» нет (I7b): у пресетов нет полей decal_tool, single, decal_stroke, decal_tint; у обычной кисти в stamp_opts нет decal", not PaintBrushes.DEFAULTS.has("decal_tool") and not PaintBrushes.DEFAULTS.has("single") and not PaintBrushes.DEFAULTS.has("decal_stroke") and not PaintBrushes.DEFAULTS.has("decal_tint") and not brush_opts.has("decal"))
-	_check("образец: по умолчанию не тонируется палитрой; галка sample_tint попадает в stamp_opts", PaintBrushes.preset("brush")["sample_tint"] == false and brush_opts["sample_tint"] == false and PaintBrushes.stamp_opts(_tinted(), Vector3.RIGHT, 1.0)["sample_tint"] == true)
+	_check("образец: встроенные образцы серые, поэтому по умолчанию тонируется палитрой; галка sample_tint попадает в stamp_opts; без галки цвета самого образца", PaintBrushes.preset("brush")["sample_tint"] == true and brush_opts["sample_tint"] == true and PaintBrushes.stamp_opts(_tinted(), Vector3.RIGHT, 1.0)["sample_tint"] == true and PaintBrushes.stamp_opts({"sample_tint": false}, Vector3.RIGHT, 1.0)["sample_tint"] == false and PaintBrushes.stamp_opts({}, Vector3.RIGHT, 1.0)["sample_tint"] == false)
 	var wash := PaintBrushes.preset("dry")
 	wash["relief"] = -1.0           # переключатель вида сухой кисти: впадины и тени
 	var od := PaintBrushes.stamp_opts(wash, Vector3(0, 1, 0), 1.0)

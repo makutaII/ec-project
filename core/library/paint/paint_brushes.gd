@@ -6,10 +6,11 @@ class_name PaintBrushes extends RefCounted
 ########################
 ## Инструмент это набор параметров штампа, а не отдельный код: новый инструмент из списка автора добавляется записью.
 ## Концы кисти (круг, губка, брызги, TIPS) это не отдельные инструменты, а выбор «Конец кисти» у кисти,
-## аэрографа, ластика и сухой кисти (tips: true): конец задаёт форму штампа, поворот, разброс и шаг (apply_tip).
+## ластика, сухой кисти и маски (tips: true): конец задаёт форму штампа, поворот, разброс и шаг (apply_tip).
 ## Параметры (всё, чего нет в пресете, берётся из DEFAULTS):
-##   size: доля наибольшего габарита модели; hardness: доля радиуса, где штамп полный (0 мягкий, как у аэрографа);
-##   flow: плотность одного штампа; accumulate: пока кнопка удержана на месте, штамп повторяется каждый кадр;
+##   size: доля наибольшего габарита модели; hardness: доля радиуса, где штамп полный (0 мягкий);
+##   flow: плотность одного штампа; accumulate: пока кнопка удержана на месте, штамп повторяется каждый кадр (нарастание краски).
+##   Аэрограф это не отдельный инструмент (I7b): «Кисть» с жёсткостью 0, потоком около 12% и галкой «Нарастание» (accumulate);
 ##   erase: штамп стирает краску слоя вместо нанесения;
 ##   tip: текстура конца из PaintTips ("" без текстуры); shape: "round" круг или "box" прямоугольник;
 ##   box: полуразмеры конца (вдоль штриха, поперёк) в долях радиуса; rotate: "none", "stroke" (по направлению мазка),
@@ -29,7 +30,7 @@ class_name PaintBrushes extends RefCounted
 ##   привязан к модели и при каждом мазке «проявляется» одним и тем же);
 ##   level: с какого уровня правил (paint.level) инструмент доступен.
 
-const ORDER := ["brush", "airbrush", "eraser", "dry", "mask"]
+const ORDER := ["brush", "eraser", "dry", "mask"]
 const TIP_ORDER := ["round", "sponge", "splatter"]
 ## Концы кисти: tip (текстура PaintTips), shape, box, rotate, scatter, jitter, spacing как у параметров инструмента;
 ## size_mul: во сколько раз размер штампа больше базового размера инструмента (брызги крупнее кисти); level правил
@@ -47,13 +48,12 @@ const DEFAULTS := {
 	"name": "", "tips": false, "end": "round", "size": 0.04, "hardness": 0.8, "flow": 1.0, "accumulate": false, "erase": false,
 	"tip": "", "shape": "round", "box": Vector2(1.0, 1.0), "rotate": "none", "scatter": 0.0, "jitter": 0.0,
 	"spacing": 6.0, "dry": 0.0, "dry_len": 300.0, "relief": 0.0, "relief_sens": 1.0, "relief_width": 3.0,
-	"sample": "", "sample_size": 0.25, "sample_random": true, "sample_tint": false,
+	"sample": "", "sample_size": 0.25, "sample_random": true, "sample_tint": true,
 	"decal": "", "decal_angle": 0.0, "decal_mirror": false,
 	"mask_tool": false, "mask_kind": "tape", "mask_close": true, "stencil_cover": "ink", "level": 2,
 }
 const PRESETS := {
 	"brush": {"name": "Кисть", "tips": true, "size": 0.04, "hardness": 0.8, "flow": 1.0},
-	"airbrush": {"name": "Аэрограф", "tips": true, "size": 0.09, "hardness": 0.0, "flow": 0.12, "accumulate": true},
 	"eraser": {"name": "Ластик", "tips": true, "size": 0.06, "hardness": 0.5, "flow": 1.0, "erase": true},
 	"dry": {"name": "Сухая кисть", "tips": true, "size": 0.05, "hardness": 0.6, "flow": 0.9, "relief": 1.0, "spacing": 5.0, "level": 3},
 	"mask": {"name": "Маска", "tips": true, "size": 0.04, "hardness": 0.95, "flow": 1.0, "mask_tool": true, "decal": "star",

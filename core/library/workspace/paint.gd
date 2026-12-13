@@ -14,6 +14,9 @@ extends "res://core/library/workspace/workspace.gd"
 
 const MODE_ZONES := 0
 const MODE_BRUSH := 1
+const WHEEL_SIZE_FACTOR := 1.1        # Alt + колесо: размер кисти во столько раз за щелчок
+const WHEEL_STEP_HARD := 5.0          # Ctrl + колесо: жёсткость, процентов за щелчок
+const WHEEL_STEP_FLOW := 5.0          # Shift + колесо: поток, процентов за щелчок
 const MODE_INSCRIPTIONS := 2   # надписи (I7a): свой режим, не зависит от движка кисти и UV2
 const STROKE_MAX_STEPS := 24    # штампов за одно движение мыши (шаг задаёт инструмент: spacing)
 
@@ -83,6 +86,7 @@ var _decal_ids: Array[String] = []
 var _decal_angle_slider: HSlider
 var _decal_mirror_cb: CheckBox
 var _sample_tint_cb: CheckBox           # образец умножается на цвет палитры
+var _accumulate_cb: CheckBox           # нарастание краски (аэрограф): штамп повторяется, пока кнопка удержана на месте
 var _sample_rows: Array = []           # строки образца (у маски скрыты)
 var _decal_label: Label
 var _mask_kind_opt: OptionButton        # маска: скотч мазком или трафарет картинкой
@@ -573,6 +577,13 @@ func _build_brush_box() -> void:
 	# минимумы в три раза меньше прежних (размер 1 -> 0.33, поток 5 -> 1.67); у жёсткости минимум 0 и так
 	_size_slider = _add_slider("Размер, %", 0.33, 30.0, 0.01, "size")
 	_flow_slider = _add_slider("Поток, %", 1.67, 100.0, 0.01, "flow")
+	_accumulate_cb = CheckBox.new()
+	_accumulate_cb.text = "Нарастание краски (аэрограф)"
+	_accumulate_cb.tooltip_text = "Пока кнопка удержана на месте, краска продолжает ложиться и густеет. Аэрограф: жёсткость 0, поток около 12% и эта галка"
+	_accumulate_cb.toggled.connect(func(on: bool) -> void:
+		if not _silent:
+			_tool_params[_tool]["accumulate"] = on)
+	_brush_box.add_child(_accumulate_cb)
 	_hard_slider = _add_slider("Жёсткость, %", 0.0, 95.0, 1.0, "hardness")
 	_scatter_slider = _add_slider("Разброс, %", 0.0, 200.0, 1.0, "scatter")
 	_spacing_slider = _add_slider("Шаг, px", 2.0, 60.0, 1.0, "spacing", 1.0)
@@ -1534,10 +1545,14 @@ func _build_sample_row() -> void:
 	row.add_child(l)
 	_sample_opt = OptionButton.new()
 	_sample_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_sample_opt.tooltip_text = "С образцом краска берёт цвет и пятнистость из образца (ржавчина, грязь и т. д.), а не выбранный цвет (галка «Цвет из палитры» умножает образец на выбранный цвет).\nСвои образцы: картинки png, jpg, webp в папке data/library/paint_samples (бесшовные, альфа это пятнистость)"
+	_sample_opt.tooltip_text = "Образец задаёт пятнистость и рисунок краски. Встроенные образцы серые: цвет даёт палитра (галка «Цвет из палитры»), при выборе образца подставляется его типовой цвет (ржавчина рыжая и т. д.), его можно сменить. Без галки берутся цвета самого образца.\nСвои образцы: картинки png, jpg, webp в папке data/library/paint_samples (бесшовные, альфа это пятнистость)"
 	_sample_opt.item_selected.connect(func(i: int) -> void:
 		if not _silent:
-			_tool_params[_tool]["sample"] = "" if i == 0 or i > _sample_ids.size() else _sample_ids[i - 1])
+			var sid: String = "" if i == 0 or i > _sample_ids.size() else _sample_ids[i - 1]
+			_tool_params[_tool]["sample"] = sid
+			# образцы серые, цвет даёт палитра: при выборе встроенного образца подставляется его типовой цвет (рыжий для ржавчины и т. д.)
+			if bool(_tool_params[_tool]["sample_tint"]) and PaintSamples.HINT_COLORS.has(sid):
+				_color_btn.color = PaintSamples.HINT_COLORS[sid])
 	row.add_child(_sample_opt)
 	_fill_sample_options()
 	_sample_random_cb = CheckBox.new()
@@ -1597,6 +1612,7 @@ func _sync_tool_sliders() -> void:
 	_size_slider.value = float(p["size"]) * 100.0
 	_flow_slider.value = float(p["flow"]) * 100.0
 	_hard_slider.value = float(p["hardness"]) * 100.0
+	_accumulate_cb.button_pressed = bool(p["accumulate"])
 	_scatter_slider.value = float(p["scatter"]) * 100.0
 	_spacing_slider.value = float(p["spacing"])
 	_sample_size_slider.value = float(p["sample_size"]) * 100.0
@@ -1614,6 +1630,7 @@ func _sync_tool_sliders() -> void:
 	_end_row.visible = bool(p["tips"]) and not stencil
 	_end_opt.select(maxi(PaintBrushes.TIP_ORDER.find(str(p["end"])), 0))
 	_hard_slider.get_parent().visible = not picture
+	_accumulate_cb.visible = not picture and not is_mask
 	_scatter_slider.get_parent().visible = not picture
 	_spacing_slider.get_parent().visible = not picture
 	for c in _sample_rows:
@@ -1800,6 +1817,8 @@ func view_input(event: InputEvent) -> bool:
 		return false
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
+		if (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN) and mb.pressed and _wheel_adjust(mb):
+			return true
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
 				_stroke_begin(mb.position)
@@ -1815,6 +1834,36 @@ func view_input(event: InputEvent) -> bool:
 	elif event is InputEventMouseMotion and _stroke_active:
 		_stroke_move((event as InputEventMouseMotion).position)
 	return false
+
+
+## Колесо с модификатором меняет параметры кисти (как у кистей рельефа: Alt + колесо радиус): Alt размер, Ctrl жёсткость, Shift поток.
+## Колесо без модификатора остаётся зумом вида. true: событие поглощено (камера не зумится)
+func _wheel_adjust(mb: InputEventMouseButton) -> bool:
+	var dir := 1.0 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1.0
+	if mb.alt_pressed:
+		_nudge_size(dir)
+	elif mb.ctrl_pressed:
+		_nudge_slider(_hard_slider, dir * WHEEL_STEP_HARD, "Жёсткость")
+	elif mb.shift_pressed:
+		_nudge_slider(_flow_slider, dir * WHEEL_STEP_FLOW, "Поток")
+	else:
+		return false
+	get_viewport().set_input_as_handled()
+	return true
+
+
+## Размер кисти умножается на WHEEL_SIZE_FACTOR в степени dir (щелчок вверх больше, вниз меньше)
+func _nudge_size(dir: float) -> void:
+	_size_slider.value = clampf(_size_slider.value * pow(WHEEL_SIZE_FACTOR, dir), _size_slider.min_value, _size_slider.max_value)
+	_status.text = "Размер кисти %.1f%%" % _size_slider.value
+
+
+## Сдвиг ползунка параметра на delta (проценты) в границах; скрытый у этого инструмента ползунок не трогаем
+func _nudge_slider(sl: HSlider, delta: float, caption: String) -> void:
+	if not sl.get_parent().visible:
+		return
+	sl.value = clampf(sl.value + delta, sl.min_value, sl.max_value)
+	_status.text = "%s %.0f%%" % [caption, sl.value]
 
 
 ## Ввод в режиме «Надписи»: ЛКМ работает с надписями (поставить, выбрать, переставить), ПКМ вращает вид, мазков нет
@@ -1844,6 +1893,10 @@ func handle_key(event: InputEventKey) -> bool:
 			_ins_remove_last()
 			return true
 		return false
+	# запасной ввод размера кисти: на некоторых оконных менеджерах Alt + колесо перехватывается системой (как у кисти рельефа)
+	if _mode == MODE_BRUSH and not event.ctrl_pressed and not event.alt_pressed and (event.physical_keycode == KEY_PERIOD or event.physical_keycode == KEY_COMMA):
+		_nudge_size(1.0 if event.physical_keycode == KEY_PERIOD else -1.0)
+		return true
 	if _mode != MODE_BRUSH or not event.ctrl_pressed:
 		return false
 	if event.keycode == KEY_Z and not event.shift_pressed:

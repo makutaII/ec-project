@@ -15,6 +15,7 @@ func _ready() -> void:
 	_check("образцы доступны с уровня 3, пустой id и неизвестный id это «без образца»", PaintSamples.LEVEL == 3 and not PaintSamples.has("") and PaintSamples.image("nope") == null and PaintSamples.texture("") == null)
 	for id in PaintSamples.ORDER:
 		_test_sample(id)
+	_test_grey()
 	_test_mottle()
 	_test_files()
 	print("Library paint samples: %d/%d" % [_ok, _all])
@@ -62,6 +63,30 @@ func _test_sample(id: String) -> void:
 	inner_x /= float(size) * (size - 1)       # средний перепад между соседними столбцами и строками по всей картинке
 	inner_y /= float(size) * (size - 1)
 	_check("%s: бесшовно по обеим осям (шов %.3f и %.3f, средний перепад соседних %.3f и %.3f)" % [id, seam_x, seam_y, inner_x, inner_y], seam_x <= inner_x * 3.0 + 0.02 and seam_y <= inner_y * 3.0 + 0.02)
+
+
+## Все встроенные образцы серые (r = g = b), яркость в 0.5..1.0, цвет даёт палитра; у каждого, кроме пятнистости, есть типовой цвет
+func _test_grey() -> void:
+	for id in PaintSamples.ORDER:
+		var img := PaintSamples.image(id)
+		var grey := true
+		var vmin := 1.0
+		var vmax := 0.0
+		for y in img.get_height():
+			for x in img.get_width():
+				var c := img.get_pixel(x, y)
+				if c.a < 0.02:
+					continue
+				if absf(c.r - c.g) > 0.004 or absf(c.g - c.b) > 0.004:
+					grey = false
+				vmin = minf(vmin, c.r)
+				vmax = maxf(vmax, c.r)
+		_check("%s: серый образец (r = g = b), яркость %.2f ... %.2f в пределах 0.5 ... 1.0" % [id, vmin, vmax], grey and vmin >= 0.49 and vmax <= 1.001)
+	var hints_ok := true
+	for id in PaintSamples.ORDER:
+		if id != "mottle" and not PaintSamples.HINT_COLORS.has(id):
+			hints_ok = false
+	_check("типовые цвета есть у всех встроенных образцов, кроме серой пятнистости; это не серые цвета (ржавчина рыжая)", hints_ok and not PaintSamples.HINT_COLORS.has("mottle") and PaintSamples.HINT_COLORS["rust"].r > PaintSamples.HINT_COLORS["rust"].b * 2.0)
 
 
 ## Серая пятнистость (I7b): все цвета серые (r = g = b), яркость от светлой до тёмной, пятна неровные; существующие образцы не изменились
