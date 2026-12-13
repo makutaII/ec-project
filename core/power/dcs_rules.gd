@@ -12,6 +12,10 @@ enum Fidelity { P0, P1, P2 }
 ## NONE: защиты нет. AUTO: сработавший вывод сам возвращается через `AUTO_RESET_S`, если причины нет. MANUAL: только сброс игроком
 enum ShortProtection { NONE, AUTO, MANUAL }
 
+## XX claude-wire W10r: какие клеммы можно соединить проводом. STRICT: только одного вида (рельсы с рельсами, шина с шиной), острова разных
+## типов не соединяются. FREE: любые две разные клеммы, смешение сетей разбирает политика смешения (ATTN_23 §23.12)
+enum ConnectPolicy { STRICT, FREE }
+
 ## Секунд до автосброса защиты при ShortProtection.AUTO
 const AUTO_RESET_S := 3.0
 
@@ -31,6 +35,8 @@ const AUTO_RESET_S := 3.0
 @export var dcc_enabled := false
 ## Свет вагонов и домов нагружает вывод
 @export var load_for_lights := false
+## XX claude-wire W10r: соединение клемм проводом. «Простая» и «Стандарт» STRICT, «Реалистичная» FREE
+@export var connect_policy: ConnectPolicy = ConnectPolicy.STRICT
 
 
 func to_dict() -> Dictionary:
@@ -39,6 +45,7 @@ func to_dict() -> Dictionary:
 		"supply_required": supply_required, "conflict_policy": conflict_policy,
 		"short_protection": int(short_protection), "gaps_enabled": gaps_enabled, "overheat": overheat,
 		"common_rail": common_rail, "dcc_enabled": dcc_enabled, "load_for_lights": load_for_lights,
+		"connect_policy": int(connect_policy),
 	}
 
 
@@ -55,4 +62,7 @@ static func from_dict(d: Dictionary) -> DCSRules:
 	r.common_rail = bool(d.get("common_rail", false))
 	r.dcc_enabled = bool(d.get("dcc_enabled", false))
 	r.load_for_lights = bool(d.get("load_for_lights", false))
+	# Сейв без поля (до W10r): «Реалистичная» соединяла всё, остальные пресеты теперь строгие
+	var default_connect := ConnectPolicy.FREE if r.preset == &"realistic" else ConnectPolicy.STRICT
+	r.connect_policy = clampi(int(d.get("connect_policy", int(default_connect))), 0, 1) as ConnectPolicy
 	return r

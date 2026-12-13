@@ -125,17 +125,29 @@ static func is_bus_tie(a: PowerTerminal, b: PowerTerminal) -> bool:
 			and a.role == Role.SRC and b.role == Role.SRC and not (a.host != null and a.host == b.host)
 
 
-## Можно ли соединить две клеммы. W9d: любые две разные: любого вида (шина и контроллер дороги или рельсов тоже), любой роли и занятости,
-## в том числе клеммы одного прибора. Что из этого получится электрически, решает расчёт: пока провод между клеммами разных видов
-## и между двумя источниками никого не питает (отдельный шаг «поведение при смешении»)
+## Можно ли соединить две клеммы по правилам электрики партии (DCSRules.connect_policy, W10r). Две разные клеммы всегда; при FREE
+## («Реалистичная») любого вида и роли, занятые тоже (параллельная разводка), в том числе клеммы одного прибора; при STRICT
+## («Стандарт», «Простая») только одного вида: острова разных типов не соединяются. Что получится при смешении, решает расчёт
+## (политика смешения, ATTN_23 §23.12)
 static func can_connect(a: PowerTerminal, b: PowerTerminal) -> bool:
-	return a != null and b != null and a != b
+	if a == null or b == null or a == b:
+		return false
+	return PGM.rules.connect_policy == DCSRules.ConnectPolicy.FREE or a.kind == b.kind
+
+
+## Соединение недопустимо по правилам, хотя провод уже есть (пришёл из сейва или пресет сменили): клеммы разных видов при STRICT
+static func link_illegal(a: PowerTerminal, b: PowerTerminal) -> bool:
+	return a != null and b != null and a != b and PGM.rules.connect_policy == DCSRules.ConnectPolicy.STRICT and a.kind != b.kind
 
 
 ## Причина отказа для подсказки игроку, пусто если можно
 static func refuse_reason(a: PowerTerminal, b: PowerTerminal) -> String:
 	if a == null or b == null or a == b:
 		return "нужна вторая клемма"
+	if not can_connect(a, b):
+		if DCSPresets.TITLES.has(PGM.rules.preset):
+			return "по правилам «%s» нельзя соединять клеммы разных сетей" % String(DCSPresets.TITLES[PGM.rules.preset])
+		return "по текущим правилам нельзя соединять клеммы разных сетей"
 	return ""
 
 

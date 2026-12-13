@@ -12,6 +12,7 @@ extends Node
 ## R8 сейв правил: save_state → load_state; сейв без ключа rules даёт «Стандарт»
 ## R9 reset_state возвращает «Стандарт»
 ## R10 gaps_enabled = false: RailNetBuilder.gaps_enabled выключен
+## R11 (W10r) connect_policy: «Простая» и «Стандарт» STRICT, «Реалистичная» FREE; круг сейва; сейв без поля читается по пресету
 
 var _fails := 0
 var _rules_signals := 0
@@ -125,6 +126,19 @@ func _ready() -> void:
 	check("R10 Простая: изостыки выключены в сборщике", not PGM._builder.gaps_enabled)
 	PGM.apply_preset(DCSPresets.STANDARD)
 	check("R10 Стандарт: изостыки включены", PGM._builder.gaps_enabled)
+
+	# R11
+	check("R11 Простая и Стандарт: STRICT", DCSPresets.make(DCSPresets.SIMPLE).connect_policy == DCSRules.ConnectPolicy.STRICT and DCSPresets.make(DCSPresets.STANDARD).connect_policy == DCSRules.ConnectPolicy.STRICT)
+	check("R11 Реалистичная: FREE", DCSPresets.make(DCSPresets.REALISTIC).connect_policy == DCSRules.ConnectPolicy.FREE)
+	var rt := DCSRules.from_dict(DCSPresets.make(DCSPresets.REALISTIC).to_dict())
+	check("R11 круг сейва сохраняет FREE", rt.connect_policy == DCSRules.ConnectPolicy.FREE)
+	check("R11 старый сейв «Реалистичная» без поля: FREE", DCSRules.from_dict({"preset": "realistic"}).connect_policy == DCSRules.ConnectPolicy.FREE)
+	check("R11 старый сейв «Стандарт» без поля: STRICT", DCSRules.from_dict({"preset": "standard"}).connect_policy == DCSRules.ConnectPolicy.STRICT)
+	check("R11 пустой словарь: STRICT", DCSRules.from_dict({}).connect_policy == DCSRules.ConnectPolicy.STRICT)
+	PGM.apply_preset(DCSPresets.REALISTIC)
+	check("R11 PGM.rules после «Реалистичной»: FREE", PGM.rules.connect_policy == DCSRules.ConnectPolicy.FREE)
+	PGM.apply_preset(DCSPresets.STANDARD)
+	check("R11 PGM.rules после «Стандарт»: STRICT", PGM.rules.connect_policy == DCSRules.ConnectPolicy.STRICT)
 
 	PGM.reset_state()
 	print("ИТОГ: ", "ВСЕ PASS" if _fails == 0 else "FAIL x%d" % _fails)

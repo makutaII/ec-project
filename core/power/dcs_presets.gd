@@ -5,6 +5,8 @@ class_name DCSPresets extends RefCounted
 #####################
 ## «Простая» P0: виртуальная проводка, без токов и защиты, без изостыков. «Стандарт» P1: как после D3.
 ## «Реалистичная» P2: проводка обязательна, конфликт выводов отключает оба, защита с ручным сбросом.
+## Соединение клемм (W10r): «Простая» и «Стандарт» STRICT (разные сети не соединяются), «Реалистичная» FREE. «Простая» здесь временно
+## как «Стандарт» (решение D-10), её упрощение отдельным шагом W10s.
 ## Кампания будет собирать правила главы поверх пресета (ATTN_19), здесь только три базовых.
 
 const SIMPLE := &"simple"
@@ -37,6 +39,7 @@ static func make(id: StringName) -> DCSRules:
 			r.overheat = true
 			r.dcc_enabled = true
 			r.load_for_lights = true
+			r.connect_policy = DCSRules.ConnectPolicy.FREE   # XX claude-wire W10r: только «Реалистичная» соединяет разные сети
 		_:
 			r.preset = STANDARD
 	return r

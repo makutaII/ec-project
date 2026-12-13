@@ -114,9 +114,11 @@ func _sync(force: bool) -> void:
 	var rep := LYM.wiring_report(target)
 	_wiring_info.text = "Проводка секции: блоков %d, пультов %d, проводов %d (%d u), вводов в плиту %d, свободных концов %d" % [
 			rep["blocks"], rep["sources"], rep["wires"], roundi(rep["length"]), rep["holes"], rep["free_ends"]]
+	if int(rep["illegal"]) > 0:
+		_wiring_info.text += ", недопустимых по правилам %d" % int(rep["illegal"])   # XX claude-wire W10r
 	var problems := LYM.wiring_problems()
 	_problems.visible = not problems.is_empty()
-	_problems.text = "Без опоры:\n" + "\n".join(problems.slice(0, 6)) + ("\n…" if problems.size() > 6 else "")
+	_problems.text = "Проблемы проводки:\n" + "\n".join(problems.slice(0, 6)) + ("\n…" if problems.size() > 6 else "")
 	_syncing = false
 
 

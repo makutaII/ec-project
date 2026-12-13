@@ -32,6 +32,10 @@ const PALETTES := [
 const PALETTE_BUS := 1
 ## Номер палитры связи навесов дороги с контроллером (фиолетовая, CS4f)
 const PALETTE_ROAD := 6
+## XX claude-wire W10r: недопустимый по правилам провод (клеммы разных сетей при «Стандарт»): оранжевый, красный занят рельсами.
+## В списке выбора цвета его нет, цвет не хранится: провод вернётся к своему цвету, когда правила разрешат
+const PALETTE_ILLEGAL := 99
+const ILLEGAL_COLORS := {"a": Color(1.0, 0.55, 0.1), "b": Color(0.7, 0.32, 0.05)}
 ## Цвет и толщина контура выбора и ховера
 const COLOR_SELECTED := Color(1.0, 0.85, 0.2)
 const COLOR_HOVER := Color(1.0, 0.6, 0.35)
@@ -269,6 +273,8 @@ func _apply_highlight() -> void:
 
 ## Какая палитра показывается: выбранная, иначе по виду клемм (клемма шины делает провод синим)
 func effective_palette() -> int:
+	if is_illegal():
+		return PALETTE_ILLEGAL
 	if palette >= 0:
 		return mini(palette, PALETTES.size() - 1)
 	for t in [a, b]:
@@ -278,6 +284,12 @@ func effective_palette() -> int:
 		if is_instance_valid(t) and t.kind == PowerTerminal.Kind.ROAD:
 			return PALETTE_ROAD
 	return 0
+
+
+## XX claude-wire W10r: провод недопустим по правилам электрики партии (клеммы разных видов при STRICT). Не удаляется, ничего не питает,
+## считается каждый раз заново: вернуть «Реалистичную» значит снять пометку
+func is_illegal() -> bool:
+	return is_instance_valid(a) and is_instance_valid(b) and PowerTerminal.link_illegal(a, b)
 
 
 func set_palette(i: int) -> void:
@@ -290,8 +302,9 @@ func _apply_palette() -> void:
 		return
 	var idx := effective_palette()
 	_palette_shown = idx
-	_mats[0].albedo_color = PALETTES[idx]["a"]
-	_mats[1].albedo_color = PALETTES[idx]["b"]
+	var colors: Dictionary = ILLEGAL_COLORS if idx == PALETTE_ILLEGAL else PALETTES[idx]
+	_mats[0].albedo_color = colors["a"]
+	_mats[1].albedo_color = colors["b"]
 
 
 func _rebuild() -> void:
@@ -494,8 +507,8 @@ func restore_after_load() -> bool:
 	# свободный конец записи о клемме не имеет; записанную клемму надо найти
 	if (_loaded.has("a") and ta == null) or (_loaded.has("b") and tb == null):
 		return false
-	if ta != null and tb != null and not PowerTerminal.can_connect(ta, tb):
-		return false
+	if ta != null and tb != null and ta == tb:
+		return false   # W10r: правила провод из сейва не отбрасывают (недопустимый помечается и изолируется)
 	_loaded = {}
 	a = ta
 	b = tb

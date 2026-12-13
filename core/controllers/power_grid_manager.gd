@@ -715,6 +715,8 @@ func apply_rules(r: DCSRules) -> void:
 					PowerSolver.reset(o)
 	_trip_at.clear()
 	_refresh_all()
+	if is_inside_tree():
+		_solve_wiring()   # XX claude-wire W10r: правило соединения изменилось, недопустимые провода выпадают или возвращаются
 	request_recalculate()
 	rules_changed.emit()
 	power_tab_updated.emit()
@@ -1028,7 +1030,7 @@ func _solve_wiring() -> void:
 	_bus_ties.clear()
 	for w in get_tree().get_nodes_in_group(&"power_wire"):
 		var cw := w as C_Wire
-		if cw != null and cw.is_valid_wire():
+		if cw != null and cw.is_valid_wire() and not cw.is_illegal():   # XX claude-wire W10r: недопустимый по правилам провод ничего не проводит
 			g.add_wire(cw.a, cw.b, cw.twist)
 			if PowerTerminal.is_bus_tie(cw.a, cw.b):   # XX claude-wire W9b
 				(_bus_ties.get_or_add(cw.a, []) as Array).append(cw.b)

@@ -178,6 +178,7 @@ func _sync_rules() -> void:
 		int(r.fidelity), "обязательна" if r.wiring_required else "по желанию", "нужна" if r.supply_required else "не нужна",
 		"отключает оба" if r.conflict_policy == 1 else "ведёт первый", ["нет", "авто", "ручной сброс"][int(r.short_protection)],
 		"да" if r.gaps_enabled else "нет", "да" if r.load_for_lights else "нет"]
+	_rules_label.text += ", соединение клемм: %s" % ("любых сетей" if r.connect_policy == DCSRules.ConnectPolicy.FREE else "только одной сети")   # XX claude-wire W10r
 
 
 func _sync_bus() -> void:

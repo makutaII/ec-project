@@ -12,7 +12,8 @@ extends Node
 ## G7 цепочка устройство -> устройство доходит до источника
 ## G8 источник не проводит дальше: ток не идёт через вывод в другой вывод
 ## G10 via: устройства на пути попадают в ответ в порядке от клипа к источнику
-## G9 PowerTerminal.can_connect / refuse_reason (W9d): любые две разные клеммы, любого вида и роли, занятые тоже; та же клемма нельзя
+## G9 PowerTerminal.can_connect / refuse_reason (W9d, W10r): при «Реалистичной» любые две разные клеммы, любого вида и роли, занятые тоже;
+## при «Стандарт» и «Простая» только одного вида (роли и параллельные провода свободны); та же клемма нельзя
 ## G11 (W9d) параллельная разводка и петля: несколько проводов на клемме, цикл проводов не зацикливает обход, клип на выводе шины не получает метку
 
 var _fails := 0
@@ -128,12 +129,21 @@ func _ready() -> void:
 	var down := term(PowerTerminal.Role.SINK)
 	var up2 := term(PowerTerminal.Role.SRC, 2)
 	var sup := term(PowerTerminal.Role.SINK, 0, PowerTerminal.Kind.SUPPLY)
+	PGM.apply_preset(DCSPresets.REALISTIC)   # W10r: свободное соединение только в «Реалистичной»
 	check("G9 источник к клипу можно", PowerTerminal.can_connect(up, down))
 	check("G9 два источника можно (W9d)", PowerTerminal.can_connect(up, up2) and PowerTerminal.refuse_reason(up, up2) == "")
 	check("G9 разные виды можно (W9d)", PowerTerminal.can_connect(up, sup) and PowerTerminal.refuse_reason(up, sup) == "")
 	check("G9 два потребителя можно (W9d)", PowerTerminal.can_connect(down, term(PowerTerminal.Role.SINK)))
 	check("G9 одна и та же клемма нельзя", not PowerTerminal.can_connect(up, up) and PowerTerminal.refuse_reason(up, up) != "")
 	check("G9 пустая клемма нельзя", not PowerTerminal.can_connect(up, null))
+	check("G9 Реалистичная: недопустимых соединений нет", not PowerTerminal.link_illegal(up, sup))
+	PGM.apply_preset(DCSPresets.STANDARD)
+	check("G9 Стандарт: разные виды нельзя", not PowerTerminal.can_connect(up, sup) and PowerTerminal.link_illegal(up, sup))
+	check("G9 Стандарт: причина называет правила", PowerTerminal.refuse_reason(up, sup).contains("Стандарт"), PowerTerminal.refuse_reason(up, sup))
+	check("G9 Стандарт: один вид можно, роли и параллельные провода свободны", PowerTerminal.can_connect(up, up2) and PowerTerminal.can_connect(down, term(PowerTerminal.Role.SINK)))
+	PGM.apply_preset(DCSPresets.SIMPLE)
+	check("G9 Простая как Стандарт: разные виды нельзя", not PowerTerminal.can_connect(up, sup) and PowerTerminal.refuse_reason(up, sup).contains("Простая"))
+	PGM.apply_preset(DCSPresets.STANDARD)
 
 	# G11
 	g.clear()

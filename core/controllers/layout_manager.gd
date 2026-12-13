@@ -114,12 +114,14 @@ static func _object_label(o: Entity) -> String:
 ## XX claude-wire W6. Что хранит секция: блоки, пульты, провода (их длина по участкам над этой секцией), свободные концы, вводы через плиту.
 ## Секция хранитель проводки по геометрии: принадлежность по положению, как у objects_on_section, отдельных списков нет
 func wiring_report(sec: Entity) -> Dictionary:
-	var rep := {"blocks": 0, "sources": 0, "wires": 0, "free_ends": 0, "holes": 0, "length": 0.0}
+	var rep := {"blocks": 0, "sources": 0, "wires": 0, "free_ends": 0, "holes": 0, "length": 0.0, "illegal": 0}
 	var poly := section_polygon(sec)
 	for o in objects_on_section(sec):
 		var w := o.get_comp(C_Wire) as C_Wire
 		if w != null:
 			rep["wires"] += 1
+			if w.is_illegal():
+				rep["illegal"] += 1   # XX claude-wire W10r
 			for which in [&"a", &"b"]:
 				if w.end_is_free(which):
 					rep["free_ends"] += 1
@@ -157,6 +159,8 @@ func wiring_problems() -> PackedStringArray:
 		var w := n as C_Wire
 		if w == null or not w.is_alive():
 			continue
+		if w.is_illegal():   # XX claude-wire W10r: провод между разными сетями при правилах «Стандарт» и «Простая»
+			res.append("Недопустимое соединение: провод между клеммами разных сетей, правила его не допускают (оранжевый)")
 		for p in w.points:
 			if Mount.under_plate(p.y) and not _on_shelf_level(p, polys, top, 1.5):
 				res.append("Провод под столом: узла (%d, %d) без нижней полки" % [roundi(p.x), roundi(p.z)])
