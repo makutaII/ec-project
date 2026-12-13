@@ -66,7 +66,16 @@ func refresh() -> void:
 			mode_text = "стоит" + (" (держит навес)" if v.halt_reason == &"control" else " (конец дороги)")
 		C_RoadVehicle.Mode.CRASHED:
 			mode_text = "авария"
-	_info.text = "%s, скорость %.1f ю/с" % [mode_text, v.speed]
+	var text := "%s, скорость %.1f ю/с" % [mode_text, v.speed]
+	if v.mode == C_RoadVehicle.Mode.DRIVING and not v.why.is_empty():   # S1: что сейчас ограничивает скорость (-: нет ограничения)
+		var parts: PackedStringArray = []
+		for k in ["curve", "follow", "merge", "control", "ahead"]:
+			var w := float(v.why.get(k, -1.0))
+			parts.append("%s %s" % [k, "-" if w < 0.0 else "%.1f" % w])
+		text += "\nОграничения: " + " ".join(parts)
+	if not v.crash.is_empty():
+		text += "\n" + v.crash_text()
+	_info.text = text
 
 
 ## Поле флагов показывает действующие флаги, подсказка говорит, откуда они

@@ -76,6 +76,8 @@ var _cross := CROSS_PROBE    # проба за край для текущего 
 var _dist := 0.0
 var _dir := 1.0
 var _picker := Callable()   # выбор маршрута на развилке по флагам машины (CS4g)
+## Какие ограничения скорости видела машина при последнем решении (S1, диагностика аварий): ключи curve, follow, merge, control, ahead, result; -1: ограничения нет
+var why: Dictionary = {}
 
 
 func on_entity_ready() -> void:
@@ -317,12 +319,17 @@ func decide(_dt: float) -> void:
 func _plan_speed() -> float:
 	var br := maxf(brake(), 0.1)
 	var best := _limit_at(state)
+	why = {"curve": _fin(best), "follow": -1.0, "merge": -1.0, "control": -1.0, "ahead": -1.0}
 	# XX claude-car CS4g: контроль дистанции (панель Sidedock, по умолчанию выключен): не наезжаем на машину впереди
 	var others: Array = []   # тернарник с [] давал нетипизированный Array и падал при присваивании Array[C_RoadVehicle]
 	if CSM.keep_distance:
 		others = CSM.get_vehicles()
-		best = minf(best, _follow_limit(others, state, 0.0, br))
-	best = minf(best, _merge_limit(br))
+		var fl := _follow_limit(others, state, 0.0, br)
+		why.follow = _fin(fl)
+		best = minf(best, fl)
+	var ml := _merge_limit(br)
+	why.merge = _fin(ml)
+	best = minf(best, ml)
 	# Элемент управления на текущем куске (стоп-секция, парковка): тормозим до точки остановки
 	_hold_s = -1.0
 	hold_device = null
@@ -330,6 +337,8 @@ func _plan_speed() -> float:
 	if cd >= 0.0:
 		hold_device = _cand
 		_hold_s = hold_device.s
+		why.control = _fin(sqrt(2.0 * br * cd))
+		why.result = _fin(minf(best, sqrt(2.0 * br * cd)))
 		return minf(best, sqrt(2.0 * br * cd))
 	var look := minf(speed * speed / (2.0 * br) + LOOK_MARGIN, LOOK_MAX)
 	var st := state
@@ -350,12 +359,16 @@ func _plan_speed() -> float:
 			st = nxt
 			d += 0.01
 			if CSM.keep_distance:
-				best = minf(best, _follow_limit(others, st, d, br))
+				var fl2 := _follow_limit(others, st, d, br)
+				why.follow = _min_logged(float(why.follow), fl2)
+				best = minf(best, fl2)
 			# Элемент управления на следующем куске: остановка у его точки
 			var cd_next := _control_dist(st)
 			if cd_next >= 0.0:
 				return minf(best, sqrt(2.0 * br * (d + cd_next)))
 		best = minf(best, sqrt(_limit_at(st) * _limit_at(st) + 2.0 * br * d))
+	why.ahead = _fin(best)
+	why.result = _fin(best)
 	return best
 
 
@@ -397,7 +410,7 @@ func _branch_limit(m: Dictionary, dist: float, br: float) -> float:
 		if ahead <= 0.0:
 			continue   # уже проехали эту точку
 		var gap := ahead - (body_length() + w.body_length()) * 0.5 - FOLLOW_GAP
-		best = minf(best, float(w.speed) + sqrt(2.0 * br * maxf(gap, 0.0)))
+		best = minf(best, _safe_behind(float(w.speed), gap, br))
 	return best
 
 
@@ -415,6 +428,13 @@ func _main_busy(m: Dictionary) -> bool:
 	return false
 
 
+## Безопасная скорость за препятствием, которое едет со скоростью lead_v на расстоянии gap и тормозит так же, как мы (S1, исправление A1 аудита):
+## успеваем остановиться, если v² / (2·b) <= gap + lead_v² / (2·b), то есть v <= sqrt(lead_v² + 2·b·gap). Прежняя сумма lead_v + sqrt(2·b·gap) была мягче и давала удар,
+## когда ведущая тормозит. gap <= 0: едем со скоростью ведущей, стоящая (lead_v 0) даёт sqrt(2·b·gap)
+static func _safe_behind(lead_v: float, gap: float, br: float) -> float:
+	return sqrt(lead_v * lead_v + 2.0 * br * maxf(gap, 0.0))
+
+
 ## Допустимая скорость, чтобы не наехать на ближайшую машину впереди на этом же куске и маршруте (CS4g). d0: сколько уже прошли по просмотру вперёд.
 ## За машиной впереди едем не быстрее неё плюс тормозной запас до зазора FOLLOW_GAP (между кузовами) и с выдержкой по времени FOLLOW_HEADWAY
 func _follow_limit(others: Array, st: Dictionary, d0: float, br: float) -> float:
@@ -429,7 +449,7 @@ func _follow_limit(others: Array, st: Dictionary, d0: float, br: float) -> float
 			continue
 		var gap = d0 + ahead - (body_length() + w.body_length()) * 0.5 - FOLLOW_GAP - speed * FOLLOW_HEADWAY
 		var lead_v: float = w.speed if w.mode == Mode.DRIVING else 0.0
-		best = minf(best, lead_v + sqrt(2.0 * br * maxf(gap, 0.0)))
+		best = minf(best, _safe_behind(lead_v, gap, br))
 	return best
 
 
@@ -437,6 +457,19 @@ func _follow_limit(others: Array, st: Dictionary, d0: float, br: float) -> float
 func _pick_route(track: Entity, entry: int, probe: Vector3) -> int:
 	var host := CSM.devices_of(track)
 	return host.route_for(self, entry, probe) if host != null else entry
+
+
+## Значение для журнала: бесконечность это «ограничения нет» (-1)
+static func _fin(v: float) -> float:
+	return -1.0 if v >= INF else v
+
+
+## Меньшее из двух значений журнала (-1 нет ограничения) и нового ограничения (бесконечность: нет)
+static func _min_logged(cur: float, new: float) -> float:
+	var nf := _fin(new)
+	if nf < 0.0:
+		return cur
+	return nf if cur < 0.0 else minf(cur, nf)
 
 
 ## Ограничение скорости в точке состояния: предел паспорта и поворот
@@ -550,7 +583,26 @@ func set_crashed(reason: StringName, role: StringName, other: C_RoadVehicle, rel
 	mode = Mode.CRASHED
 	speed = 0.0
 	target_speed = 0.0
-	crash = {"reason": reason, "role": role, "other": other, "speed": rel_speed}
+	crash = {"reason": reason, "role": role, "other": other, "speed": rel_speed, "snapshot": snapshot()}
+
+
+## Снимок состояния для журнала аварий (S1): где машина, как едет и что ограничивало скорость
+func snapshot() -> Dictionary:
+	var tr := state.get("track") as Node
+	return {
+		"name": type_name(), "track": String(tr.name) if tr != null else "", "route": int(state.get("route", 0)), "dist": float(state.get("dist", 0.0)),
+		"dir": float(state.get("dir", 1.0)), "speed": speed, "target": target_speed, "mode": int(mode), "why": why.duplicate(),
+	}
+
+
+## Строка снимка для «Вывода»: «Красная куска Road_12 маршрут 1 dist 14.2 v 3.4→6.0 | curve 10 follow 4.1 merge - control - ahead 8.0»
+static func snapshot_line(sn: Dictionary) -> String:
+	var w: Dictionary = sn.get("why", {})
+	var parts: PackedStringArray = []
+	for k in ["curve", "follow", "merge", "control", "ahead"]:
+		var v := float(w.get(k, -1.0))
+		parts.append("%s %s" % [k, "-" if v < 0.0 else "%.1f" % v])
+	return "«%s» кусок %s маршрут %d dist %.1f dir %+d v %.1f цель %.1f | %s" % [sn.get("name", ""), sn.get("track", ""), int(sn.get("route", 0)), float(sn.get("dist", 0.0)), int(float(sn.get("dir", 1.0))), float(sn.get("speed", 0.0)), float(sn.get("target", 0.0)), " ".join(parts)]
 
 
 ## Причина аварии, видимая игроку

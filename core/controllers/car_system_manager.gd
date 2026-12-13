@@ -39,6 +39,9 @@ var _groups_occupied: Dictionary = {}   # метка группы -> занят 
 var _controllers: Dictionary = {}   # номер -> C_RoadController (CS4f)
 ## XX claude-car CS4g: контроль дистанции между машинами (панель Sidedock). Выключен: машина не держит дистанцию и догнавшая врезается (Р7)
 var keep_distance := false
+## XX claude-car S1: журнал последних аварий (до CRASH_LOG_MAX): время, причина, скорость, снимки обеих машин с ограничениями, которые они видели
+const CRASH_LOG_MAX := 20
+var crash_log: Array[Dictionary] = []
 ## XX claude-car R3: левостороннее движение (опция настроек игры, по умолчанию правостороннее). Меняет местами направления полос двустороннего куска
 var left_hand := false
 
@@ -324,8 +327,19 @@ func _check_pair(a: C_RoadVehicle, b: C_RoadVehicle) -> void:
 	culprit.set_crashed(reason, &"culprit", victim, rel)
 	victim.set_crashed(reason, &"victim", culprit, rel)
 	crash_count += 1
+	_log_crash(culprit, victim, reason, rel)
 	crashed.emit(culprit, victim, reason)
 	_toast_crash(culprit, victim, reason, rel)
+
+
+## Запись в журнал и строка в «Вывод»: по ней видно, что ограничивало каждую машину (curve, follow, merge, control, ahead) перед столкновением
+func _log_crash(culprit: C_RoadVehicle, victim: C_RoadVehicle, reason: StringName, rel: float) -> void:
+	var a := culprit.snapshot()
+	var b := victim.snapshot()
+	crash_log.append({"time": Time.get_ticks_msec(), "reason": reason, "rel": rel, "culprit": a, "victim": b})
+	while crash_log.size() > CRASH_LOG_MAX:
+		crash_log.pop_front()
+	print("[CSM авария] %s %.1f ю/с | виновная %s | пострадавшая %s" % [reason, rel, C_RoadVehicle.snapshot_line(a), C_RoadVehicle.snapshot_line(b)])
 
 
 ## Тост об аварии (ATTN_28 P3, ATTN_17 §17.6.10). Ключ по паре: пока тост жив, повтор той же пары обновляет его, а не плодит новый
