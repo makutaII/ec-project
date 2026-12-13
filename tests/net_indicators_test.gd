@@ -37,6 +37,19 @@ func _ready() -> void:
 	dc.refresh()
 	check("источник учтён в заголовке", dc._model.text.begins_with("Рельсы: источников"), dc._model.text)
 	check("полоса тока имеет предел по выводам", dc._bar.max_value > 0.1)
+	check("ток цепи подписан пределом защиты", dc._bar_label.text.contains("Ток цепи") and dc._bar_label.text.contains("предел защиты") and dc._bar_label.text.contains("Мощность цепи"), dc._bar_label.text)
+	check("строка питающей сети есть и разбита по сетям", dc._supply.visible and dc._supply.text.contains("Питающая сеть 230 В") and dc._supply.text.contains("рельсы") and dc._supply.text.contains("шина"), dc._supply.text)
+	check("предел источника считается по выводам, способным отдать ток", PGM.source_limit_a(src) > 0.0 and PGM.rails_limit_a() >= PGM.source_limit_a(src))
+	PGM.emergency_stop(true, src)
+	check("аварийный стоп убирает выводы источника из предела", is_equal_approx(PGM.source_limit_a(src), 0.0))
+	PGM.emergency_stop(false, src)
+	check("после снятия стопа предел вернулся", PGM.source_limit_a(src) > 0.0)
+	PGM.apply_preset(DCSPresets.SIMPLE)
+	dc.refresh()
+	check("«Простая»: токи не считаются, сказано в индикаторе", dc._bar_label.text.contains("не считаются правилами"), dc._bar_label.text)
+	check("«Простая»: питающая сеть не требуется, строки нет", not dc._supply.visible)
+	PGM.apply_preset(DCSPresets.STANDARD)
+	dc.refresh()
 	var mains_was: bool = PGM.mains.on
 	PGM.set_mains(false)
 	dc.refresh()
@@ -57,9 +70,13 @@ func _ready() -> void:
 	await get_tree().process_frame
 	dock._bus_btn.button_pressed = true
 	var bus := dock._bus
+	check("пультов шины пока нет: предел это предел общей шины", PGM.bus_pults().is_empty() and is_equal_approx(PGM.bus_capacity_a(), PGM.bus.i_max if PGM.bus.enabled else 0.0))
 	bus.refresh()
+	check("без света ток шины помечен «не считается правилами»", not PGM.rules.load_for_lights and bus._bar_label.text.contains("не считается правилами"), bus._bar_label.text)
 	check("пульт шины в заголовке", bus._model.text.contains("пультов 1") and bus._model.text.contains("выводов %d" % pult.outputs), bus._model.text)
 	check("строка на пульт", bus._list.visible and bus._list.text.contains("Пульт шины"))
+	check("предел пульта в строке пульта", bus._list.text.contains("предел"), bus._list.text)
+	check("питающая сеть в шине та же, что в DC", bus._supply.visible and bus._supply.text == dock._dc._supply_text(), bus._supply.text)
 	check("защиты нет: лампа погашена, сброс выключен", bus._lamps[2].text.begins_with("○") and bus._reset_btn.disabled)
 	pult.trip_output(0)
 	bus.refresh()

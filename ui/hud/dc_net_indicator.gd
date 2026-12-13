@@ -2,8 +2,9 @@ class_name DcNetIndicator extends NetIndicator
 
 # XX claude-wire W9f (новый файл)
 ## Индикатор рельсовой сети (DC): все источники питания рельсов на столе (PGM.sources: 2D-пульт и 3D-пульты), независимо от того,
-## есть ли на экране 2D-контроллер. Лампы «Сеть», «Перегрузка», «КЗ»; полоса суммарного тока к сумме пределов выводов; строка на каждый источник;
-## кнопка «Сеть» (230 В, если источнику нужно питание) и «Сброс» защиты всех источников.
+## есть ли на экране 2D-контроллер. Лампы «Сеть», «Перегрузка», «КЗ»; ток цепи к пределу защиты (выводы, которые могут отдать ток),
+## мощность рельсов, строка питающей сети 230 В (одинаковая с шиной), строка на источник с его пределом; кнопка «Сеть» (если источнику
+## нужно питание) и «Сброс» защиты всех источников (ATTN_23 §23.12.4).
 
 const MAX_LINES := 6
 
@@ -14,8 +15,6 @@ func _update() -> void:
 	var over := false
 	var short := false
 	var any_tripped := false
-	var total := 0.0
-	var limit := 0.0
 	var outs := 0
 	var lines: PackedStringArray = []
 	for s in srcs:
@@ -24,7 +23,6 @@ func _update() -> void:
 		var state := ""
 		for o in s.outputs:
 			cur += o.current
-			limit += o.i_max
 			outs += 1
 			if o.tripped:
 				any_tripped = true
@@ -36,31 +34,30 @@ func _update() -> void:
 			elif o.state == PowerOutput.State.OVERLOAD:
 				over = true
 				state = o.state_text()
-		total += cur
 		if lines.size() < MAX_LINES:
-			var md := s.data()
-			var l := "• %s: %.2f А" % [String(md.name), cur]
+			var l := "• %s: %.2f А из %.1f А" % [String(s.data().name), cur, PGM.source_limit_a(s)]
 			if state != "":
 				l += " · " + state
 			lines.append(l)
 	if srcs.size() > MAX_LINES:
 		lines.append("… и ещё %d" % (srcs.size() - MAX_LINES))
 
+	var total := PGM.rails_total_a()
+	var limit := PGM.rails_limit_a()
 	if srcs.is_empty():
-		_model.text = "Рельсы: источников питания нет"
+		_model.text = "Рельсы до 12 В: источников питания нет"
 	else:
-		_model.text = "Рельсы: источников %d, выводов %d" % [srcs.size(), outs]
+		_model.text = "Рельсы до 12 В: источников %d, выводов %d" % [srcs.size(), outs]
 	var net_ok: bool = (not needs) or PGM.mains.on
-	_set_lamp(0, "Сеть", net_ok, &"LampOn" if net_ok else &"LampBad")   # сеть выключена: красный, знак ○ и слово остаются
+	_set_lamp(0, "Сеть", net_ok, &"LampOn", &"LampBad")   # сеть выключена: знак ○, красный
 	_set_lamp(1, "Перегрузка", over, &"LampWarn" if not any_tripped else &"LampBad")
 	_set_lamp(2, "КЗ", short, &"LampBad")
 	_set_bar(total, limit, over, any_tripped)
-	var txt := "Всего: %.2f А из %.1f А" % [total, limit]
-	if needs:
-		txt += "\nСеть: %.1f Вт из %.0f Вт" % [PGM.mains.total_w(), PGM.mains.capacity_w]
-		if PGM.mains.overloaded:
-			txt += " · перегрузка сети"
-	_bar_label.text = txt
+	if PGM.rules.fidelity == DCSRules.Fidelity.P0:
+		_bar_label.text = "Ток и мощность не считаются правилами «Простая»"
+	else:
+		_bar_label.text = "Ток цепи: %.2f А из %.1f А (предел защиты)\nМощность цепи: %.1f Вт" % [total, limit, PGM.rails_w()]
+	_set_supply()
 	_list.text = "\n".join(lines)
 	_list.visible = not lines.is_empty()
 	_mains_btn.visible = needs

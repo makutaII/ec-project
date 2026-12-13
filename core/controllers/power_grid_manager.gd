@@ -277,12 +277,51 @@ func _total_wired_watts() -> float:
 
 ## Общий предел тока включённых выводов всех пультов шины, А (для индикатора)
 func bus_capacity_a() -> float:
+	var pults := _bus_pults()
+	if pults.is_empty():
+		return bus.i_max if bus.enabled else 0.0   # XX claude-wire W10h: пультов нет, предел общей шины
 	var cap := 0.0
-	for p in _bus_pults():
+	for p in pults:
 		for i in p.outputs:
 			if p.output_live(i):
 				cap += p.limit_a
 	return cap
+
+
+## XX claude-wire W10h: показания индикатора рельсов (ATTN_23 §23.12.4). Ток рельсов, А: сумма токов всех выводов всех источников
+func rails_total_a() -> float:
+	var total := 0.0
+	for s in sources:
+		for o: PowerOutput in s.outputs:
+			total += o.current
+	return total
+
+
+## Предел защиты рельсов, А: сумма пределов тех выводов, что могут отдать ток (не остановлены: нет аварийного стопа, защиты, выключенного источника, сети)
+func rails_limit_a() -> float:
+	var cap := 0.0
+	for s in sources:
+		cap += source_limit_a(s)
+	return cap
+
+
+## Предел защиты одного источника, А: сумма `i_max` его выводов, которые могут отдать ток
+func source_limit_a(s: PowerSource) -> float:
+	var cap := 0.0
+	for o: PowerOutput in s.outputs:
+		if not is_output_stopped(o.label):
+			cap += o.i_max
+	return cap
+
+
+## Мощность рельсов, Вт: часть нагрузки питающей сети
+func rails_w() -> float:
+	return mains.load_w
+
+
+## Мощность шины, Вт: часть нагрузки питающей сети
+func bus_power_w() -> float:
+	return mains.bus_w
 
 
 ## Общая нагрузка шины, А: виртуальные потребители и проводные цепи

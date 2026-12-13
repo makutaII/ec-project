@@ -2,8 +2,8 @@ class_name BusNetIndicator extends NetIndicator
 
 # XX claude-wire W9f (новый файл)
 ## Индикатор шины аксессуаров 12 В: пульты шины на столе и общая шина (PGM.bus, PGM.bus_total_a, PGM.bus_capacity_a). Лампы «Сеть»,
-## «Перегрузка», «Защита»; полоса тока шины к пределу включённых выводов; строка на каждый пульт: выводов включено и ток;
-## кнопка «Сеть» (общая сеть 230 В) и «Сброс» защиты шины и выводов пультов.
+## «Перегрузка», «Защита»; ток цепи к пределу защиты (включённые выводы пультов, без пультов предел общей шины), мощность шины,
+## строка питающей сети 230 В (одинаковая с DC), строка на пульт; кнопка «Сеть» и «Сброс» защиты шины и выводов пультов (ATTN_23 §23.12.4).
 
 const MAX_LINES := 6
 
@@ -29,7 +29,7 @@ func _update() -> void:
 				trip += 1
 		tripped = tripped or trip > 0
 		if lines.size() < MAX_LINES:
-			var l := "• Пульт шины: выводов %d из %d включено" % [on, p.outputs]
+			var l := "• Пульт шины: выводов включено %d из %d, предел %.1f А" % [on, p.outputs, p.limit_a * float(on)]
 			if trip > 0:
 				l += " · защита на %d" % trip
 			lines.append(l)
@@ -42,18 +42,15 @@ func _update() -> void:
 		_model.text = "Шина 12 В: пультов %d, выводов %d" % [pults.size(), all_outs]
 	var needs: bool = PGM.rules.supply_required
 	var net_ok: bool = (not needs) or PGM.mains.on
-	_set_lamp(0, "Сеть", net_ok, &"LampOn" if net_ok else &"LampBad")
+	_set_lamp(0, "Сеть", net_ok, &"LampOn", &"LampBad")   # сеть выключена: знак ○, красный
 	_set_lamp(1, "Перегрузка", over or PGM.mains.overloaded, &"LampWarn" if not tripped else &"LampBad")
 	_set_lamp(2, "Защита", tripped, &"LampBad")
 	_set_bar(total, cap, over, tripped)
-	var txt := "Шина: %.2f А из %.1f А" % [total, cap]
-	if not PGM.bus_powered():
-		txt += " · не запитана"
-	if needs or PGM.mains.bus_w > 0.0:
-		txt += "\nСеть: %.1f Вт из %.0f Вт" % [PGM.mains.total_w(), PGM.mains.capacity_w]
-		if PGM.mains.overloaded:
-			txt += " · перегрузка сети"
-	_bar_label.text = txt
+	if not PGM.rules.load_for_lights:
+		_bar_label.text = "Ток цепи: нагрузка света не считается правилами\nПредел защиты: %.1f А\nМощность цепи: %.1f Вт" % [cap, PGM.bus_power_w()]
+	else:
+		_bar_label.text = "Ток цепи: %.2f А из %.1f А (предел защиты)%s\nМощность цепи: %.1f Вт" % [total, cap, "" if PGM.bus_powered() else " · шина не запитана", PGM.bus_power_w()]
+	_set_supply()
 	_list.text = "\n".join(lines)
 	_list.visible = not lines.is_empty()
 	_mains_btn.visible = needs

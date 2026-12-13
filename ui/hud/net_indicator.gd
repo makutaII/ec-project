@@ -13,6 +13,7 @@ var _model: Label
 var _lamps: Array[Label] = []
 var _bar: ProgressBar
 var _bar_label: Label
+var _supply: Label
 var _list: Label
 var _mains_btn: CheckButton
 var _reset_btn: Button
@@ -34,12 +35,18 @@ func _ready() -> void:
 	_bar = ProgressBar.new()
 	_bar.custom_minimum_size = Vector2(0, 12)
 	_bar.show_percentage = false
+	_bar.tooltip_text = "Ток цепи. Шкала до удвоенного предела защиты: середина полосы это предел"
 	add_child(_bar)
 	_bar_label = Label.new()
 	_bar_label.theme_type_variation = &"LabelSmall"
 	_bar_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_bar_label.custom_minimum_size = Vector2(120, 0)
 	add_child(_bar_label)
+	_supply = Label.new()
+	_supply.theme_type_variation = &"LabelSmall"
+	_supply.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_supply.custom_minimum_size = Vector2(120, 0)
+	add_child(_supply)
 	_list = Label.new()
 	_list.theme_type_variation = &"LabelSmall"
 	_list.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -79,6 +86,24 @@ func refresh() -> void:
 ## Наследник: заполнить _model, лампы, полосу и тексты. Помощники ниже
 func _update() -> void:
 	pass
+
+
+## Строка питающей сети, одинаковая в обоих индикаторах: ватты всего из ёмкости и разбивка по сетям. Пусто, если правила сеть не требуют
+func _supply_text() -> String:
+	if not PGM.rules.supply_required:
+		return ""
+	var t := "Питающая сеть 230 В: %.1f из %.0f Вт (рельсы %.1f, шина %.1f)" % [PGM.mains.total_w(), PGM.mains.capacity_w, PGM.rails_w(), PGM.bus_power_w()]
+	if not PGM.mains.on:
+		t += " · сеть выключена"
+	elif PGM.mains.overloaded:
+		t += " · перегрузка сети"
+	return t
+
+
+func _set_supply() -> void:
+	var t := _supply_text()
+	_supply.text = t
+	_supply.visible = t != ""
 
 
 ## Нажатие «Сброс»: наследник сбрасывает защиту своей сети
