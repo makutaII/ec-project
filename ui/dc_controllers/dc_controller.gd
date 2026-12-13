@@ -66,8 +66,6 @@ var pre_a = 0 #предыдущее значение угла для расче�
 
 # ⚡Сигнал текущей power в обработчик powermanager
 #signal change_power_pwm(power, contour)
-@warning_ignore("unused_signal")
-signal onoff_power_pwm(onoff)
 
 
 
@@ -165,7 +163,6 @@ func sync_from_source() -> void:
 	var slider_v := _label_to_slider(source.selected)
 	if %ContourSlider.max_value >= slider_v:
 		%ContourSlider.set_value_no_signal(slider_v)
-	%PowerButton.set_pressed_no_signal(not source.estop)
 	active_contour = 0 if source.estop else _slider_to_label(int(%ContourSlider.value))
 	_apply_command_to_controls(_shown_command())
 	current_power_local()
@@ -418,23 +415,5 @@ func _on_contour_slider_value_changed(value: float) -> void:
 	if source != null:
 		source.selected = active_contour
 	%ContourLabel.text = 'C: ' + str(active_contour)
-
-
-
-## Кнопка выключени питания. Импользует множитель power_mult = 0
-func _on_power_button_pressed() -> void:
-	var pwr_on = %PowerButton.button_pressed
-	if !pwr_on: #Выкл
-		#power_mult = 0
-		active_contour = 0
-
-	else: # Вкл
-		#power_mult = 1
-		active_contour = _slider_to_label(int(%ContourSlider.value))
-		#onoff_power_pwm.emit(pwr_on) # восстановит все из мемори
-		current_power_local() # обновляем питание по ручке
-	
-	# Аварийный стоп только этого источника; команды сохраняются, защиту не трогает (Q8)
-	PGM.emergency_stop(!pwr_on, source)
 
 	

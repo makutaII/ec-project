@@ -20,7 +20,6 @@ func _ready() -> void:
 	
 	# подключаемся к powermanager
 	#change_power_pwm.connect(PGM.on_change_power_dc)
-	#onoff_power_pwm.connect(PGM.on_onoff_power_dc)
 
 	## слайдер по состоянию источника (смена дизайна панели, загрузка)
 	sync_from_source()

@@ -33,16 +33,6 @@ bg_color = Color(0.6, 0.6, 0.6, 0)
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_mhlpg"]
 bg_color = Color(0.6, 0.6, 0.6, 0)
 
-[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_o7aer"]
-
-[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_de3ii"]
-
-[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_n3g47"]
-
-[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_a5f3y"]
-
-[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_34xnu"]
-
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_14lua"]
 bg_color = Color(0.23529412, 0.23529412, 0.23529412, 0.36078432)
 border_width_bottom = 1
@@ -181,30 +171,6 @@ min_value = -1.0
 max_value = 1.0
 value = 1.0
 
-[node name="PowerButton" type="Button" parent="." unique_id=1196352872]
-unique_name_in_owner = true
-layout_mode = 0
-offset_left = 18.0
-offset_top = 216.0
-offset_right = 54.0
-offset_bottom = 252.0
-theme_type_variation = &"DCButton"
-theme_override_colors/icon_normal_color = Color(0.028924463, 0.24285966, 0.4472723, 1)
-theme_override_colors/icon_pressed_color = Color(0.23529412, 0.5764706, 0.9411765, 1)
-theme_override_colors/icon_hover_color = Color(0.399268, 0.6691305, 0.97606593, 1)
-theme_override_colors/icon_hover_pressed_color = Color(0.4, 0.67058825, 0.9764706, 1)
-theme_override_font_sizes/font_size = 9
-theme_override_styles/normal = SubResource("StyleBoxEmpty_o7aer")
-theme_override_styles/pressed = SubResource("StyleBoxEmpty_de3ii")
-theme_override_styles/hover = SubResource("StyleBoxEmpty_n3g47")
-theme_override_styles/hover_pressed = SubResource("StyleBoxEmpty_a5f3y")
-theme_override_styles/hover_pressed_mirrored = SubResource("StyleBoxEmpty_34xnu")
-toggle_mode = true
-button_pressed = true
-text = "Power"
-icon = ExtResource("4_uabxd")
-icon_alignment = 1
-
 [node name="ContourSlider" type="HSlider" parent="." unique_id=1894012943]
 unique_name_in_owner = true
 layout_mode = 0
@@ -307,5 +273,4 @@ visible_ratio = 1.6666666
 [connection signal="mouse_entered" from="HandlePower/Handle_texture" to="." method="_on_handle_texture_mouse_entered"]
 [connection signal="mouse_exited" from="HandlePower/Handle_texture" to="." method="_on_handle_texture_mouse_exited"]
 [connection signal="value_changed" from="DirectionSlider" to="." method="_on_direction_slider_value_changed"]
-[connection signal="pressed" from="PowerButton" to="." method="_on_power_button_pressed"]
 [connection signal="value_changed" from="ContourSlider" to="." method="_on_contour_slider_value_changed"]

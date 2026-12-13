@@ -132,25 +132,8 @@ theme_override_font_sizes/font_size = 11
 text = "PWR"
 horizontal_alignment = 1
 
-[node name="PowerButton" type="Button" parent="." unique_id=1196352872]
-unique_name_in_owner = true
-layout_mode = 1
-anchors_preset = 2
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 7.0
-offset_top = -40.0
-offset_right = 35.0
-offset_bottom = -12.0
-grow_vertical = 0
-theme_override_font_sizes/font_size = 9
-toggle_mode = true
-button_pressed = true
-text = "PWR"
-
 [connection signal="gui_input" from="." to="." method="_on_power_slider_gui_input"]
 [connection signal="pressed" from="ShowControllerButton" to="." method="_on_show_controller_button_pressed"]
 [connection signal="value_changed" from="ContourSlider" to="." method="_on_contour_slider_value_changed"]
 [connection signal="gui_input" from="PowerSlider" to="." method="_on_power_slider_gui_input"]
 [connection signal="value_changed" from="PowerSlider" to="." method="_on_power_slider_value_changed"]
-[connection signal="pressed" from="PowerButton" to="." method="_on_power_button_pressed"]
