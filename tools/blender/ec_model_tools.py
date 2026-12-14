@@ -4,8 +4,8 @@
   1. В Blender открыть вкладку Scripting, Open, выбрать этот файл, Run Script. В 3D-окне справа (клавиша N) появится вкладка «EC».
      Постоянно: Edit, Preferences, Add-ons, Install from Disk, выбрать этот файл (Blender 4.2 и новее покажет предупреждение про legacy-аддон: это нормально).
   2. Без интерфейса (проверка перед коммитом):
-        blender -b art/blender/wagon_04.blend -P tools/blender/ec_model_tools.py -- check
-        blender -b art/blender/wagon_04.blend -P tools/blender/ec_model_tools.py -- export --id wagon_04
+        blender -b <файл>.blend -P tools/blender/ec_model_tools.py -- check
+        blender -b <файл>.blend -P tools/blender/ec_model_tools.py -- export --id <id>
      Код возврата 1, если проверка нашла ошибки.
 
 Что делает
@@ -28,6 +28,7 @@ bl_info = {
     "category": "Import-Export",
 }
 
+import contextlib
 import math
 import os
 import re
@@ -161,16 +162,25 @@ def tri_count(obj):
         ev.to_mesh_clear()
 
 
-def iter_fcurves(action):
-    """fcurves действия: Blender до 4.3 хранит их в action.fcurves, с 4.4 в слоях, полосах и канальных мешках (5.0 убрал action.fcurves)"""
-    fc = getattr(action, "fcurves", None)
-    if fc is not None:
-        yield from fc
-        return
-    for layer in getattr(action, "layers", []):
+def fcurve_collections(action):
+    """Коллекции fcurves действия. Blender 4.4+ хранит их в канальных мешках полос слоёв: по мешку на слот, поэтому видны кривые
+    всех объектов многослотового действия (цикл привода, пантограф). action.fcurves в 4.4-4.5 это урезанная совместимость
+    (кривые только одного слота), в 5.0 её нет; до 4.3 это единственный способ"""
+    out = []
+    for layer in getattr(action, "layers", None) or []:
         for strip in layer.strips:
-            for cb in getattr(strip, "channelbags", []):
-                yield from cb.fcurves
+            for cb in getattr(strip, "channelbags", None) or []:
+                out.append(cb.fcurves)
+    if not out:
+        fc = getattr(action, "fcurves", None)
+        if fc is not None:
+            out.append(fc)
+    return out
+
+
+def iter_fcurves(action):
+    for coll in fcurve_collections(action):
+        yield from coll
 
 
 def object_actions(obj):
@@ -221,8 +231,50 @@ def repo_root(start=None):
     return None
 
 
+def rest_frame(scene):
+    """Кадр покоя модели: самый ранний первый ключ действий mech_* у кузова и потомков (до него поза держится постоянной).
+    None, если анимаций механизмов нет"""
+    bodies = find_body(scene)
+    if len(bodies) != 1:
+        return None
+    first = None
+    for o in export_set(bodies[0]):
+        for act in object_actions(o):
+            if act.name.startswith("mech_"):
+                f = int(math.floor(act.frame_range[0] + 1e-6))
+                first = f if first is None else min(first, f)
+    return first
+
+
+@contextlib.contextmanager
+def at_rest_frame(scene):
+    """Ставит текущий кадр на кадр покоя (rest_frame) и возвращает прежний. Габарит, высоты и трансформы узлов в проверке и в экспорте
+    должны быть в позе покоя: на другом кадре дверь открыта, пантограф поднят, а узлы в .glb получили бы позу этого кадра"""
+    f = rest_frame(scene)
+    saved = scene.frame_current
+    moved = f is not None and f != saved
+    if moved:
+        try:
+            scene.frame_set(f)
+        except Exception:
+            moved = False
+    try:
+        yield f
+    finally:
+        if moved:
+            try:
+                scene.frame_set(saved)
+            except Exception:
+                pass
+
+
 def check_model(scene, buffer_h=BUFFER_H, kind="trains", brush=False):
-    """Возвращает список (level, text, object_name|None). level: ERROR, WARN, INFO"""
+    """Возвращает список (level, text, object_name|None). level: ERROR, WARN, INFO. Проверка идёт на кадре покоя (at_rest_frame)"""
+    with at_rest_frame(scene):
+        return _check_model(scene, buffer_h, kind, brush)
+
+
+def _check_model(scene, buffer_h, kind, brush):
     out = []
 
     def add(level, text, obj=None):
@@ -1528,26 +1580,19 @@ def linear_stats(act):
 def remove_static_channels(act, eps=1e-4):
     """Удаляет из действия каналы, у которых все ключи равны (ключи покоя без движения): в .glb остаётся только то, что двигается.
     Возвращает число удалённых каналов"""
-    static = []
-    for fc in iter_fcurves(act):
-        vals = [kp.co[1] for kp in fc.keyframe_points]
-        if vals and (max(vals) - min(vals)) <= eps:
-            static.append(fc)
     removed = 0
-    for fc in static:
-        container = getattr(act, "fcurves", None)
-        try:
-            if container is not None:
-                container.remove(fc)
-            else:
-                for layer in act.layers:
-                    for strip in layer.strips:
-                        for cb in getattr(strip, "channelbags", []):
-                            if fc in list(cb.fcurves):
-                                cb.fcurves.remove(fc)
-            removed += 1
-        except (RuntimeError, ReferenceError, TypeError):
-            pass
+    for coll in fcurve_collections(act):
+        static = []
+        for fc in coll:
+            vals = [kp.co[1] for kp in fc.keyframe_points]
+            if vals and (max(vals) - min(vals)) <= eps:
+                static.append(fc)
+        for fc in static:
+            try:
+                coll.remove(fc)
+                removed += 1
+            except (RuntimeError, ReferenceError, TypeError, ValueError):
+                pass
     return removed
 
 
@@ -1578,7 +1623,11 @@ def mech_key(scene, obj, mech_id, frame, rest):
     if act is None:
         return None
     if rest:
-        act.name = "mech_" + mech_id
+        want = "mech_" + mech_id
+        old = bpy.data.actions.get(want)
+        if old is not None and old is not act and old.users == 0:
+            bpy.data.actions.remove(old)   # осиротевшее действие прежнего объекта: иначе Blender назвал бы это mech_<id>.001
+        act.name = want
         obj["mech_id"] = mech_id  # видно во вкладке Object, Custom Properties; уйдёт в extras узла
     else:
         remove_static_channels(act)  # после ключа рабочего положения лишние каналы без движения не нужны
@@ -1614,8 +1663,14 @@ def _load_post(_dummy=None):
 
 def export_params(op, **wanted):
     """Оставляет только те параметры, которые есть у оператора в этой версии Blender"""
+    return export_params_split(op, **wanted)[0]
+
+
+def export_params_split(op, **wanted):
+    """(параметры, которые есть у оператора в этой версии Blender; имена пропущенных). Пропущенные сообщает отчёт экспорта:
+    переименованный в новой версии параметр иначе молча вернулся бы к значению по умолчанию"""
     names = {p.identifier for p in op.get_rna_type().properties}
-    return {k: v for k, v in wanted.items() if k in names}
+    return {k: v for k, v in wanted.items() if k in names}, sorted(k for k in wanted if k not in names)
 
 
 def do_export(scene, filepath, kind="trains", buffer_h=BUFFER_H, brush=False, run_preflight=True):
@@ -1636,7 +1691,7 @@ def do_export(scene, filepath, kind="trains", buffer_h=BUFFER_H, brush=False, ru
             pass
     view.objects.active = body
     os.makedirs(os.path.dirname(filepath) or ".", exist_ok=True)
-    kw = export_params(
+    kw, dropped = export_params_split(
         bpy.ops.export_scene.gltf,
         filepath=filepath, export_format="GLB", use_selection=True, export_apply=True, export_extras=True,
         export_cameras=False, export_lights=False, export_yup=True, export_animations=True,
@@ -1644,8 +1699,11 @@ def do_export(scene, filepath, kind="trains", buffer_h=BUFFER_H, brush=False, ru
         export_draco_mesh_compression_enable=False, export_texcoords=True, export_normals=True, export_materials="EXPORT",
         export_image_format="AUTO", export_attributes=False,
     )
+    if dropped:
+        items.append(("INFO", "Параметры экспорта glTF, которых нет в этой версии Blender (пропущены, действуют значения по умолчанию): %s." % ", ".join(dropped), None))
     try:
-        bpy.ops.export_scene.gltf(**kw)
+        with at_rest_frame(scene):   # узлы .glb получают позу текущего кадра: экспорт идёт на кадре покоя
+            bpy.ops.export_scene.gltf(**kw)
     finally:
         for o in scene.objects:
             o.select_set(False)
