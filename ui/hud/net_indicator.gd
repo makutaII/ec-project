@@ -110,12 +110,11 @@ func _set_supply() -> void:
 func _on_reset() -> void:
 	pass
 
-#_set_lamp(0, "Сеть", net_ok, &"LampOn", &"LampBad")
-## Лампа i: слово, знак ● или ○ и тип темы (цвет). Выключенная всегда LampOff
-func _set_lamp(i: int, text: String, on: bool, lit_type: StringName) -> void:
+## Лампа i: слово, знак ● или ○ и тип темы (цвет). Погасшая LampOff, у лампы «Сеть» при выключенной сети off_type = LampBad (красная)
+func _set_lamp(i: int, text: String, on: bool, lit_type: StringName, off_type: StringName = &"LampOff") -> void:
 	var l := _lamps[i]
 	l.text = ("● " if on else "○ ") + text
-	l.theme_type_variation = lit_type if on else &"LampOff"
+	l.theme_type_variation = lit_type if on else off_type
 
 
 ## Полоса тока: обычная, при перегрузке жёлтая, при срабатывании защиты красная (из темы)

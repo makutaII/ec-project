@@ -38,7 +38,7 @@ func _wire(a: PowerTerminal, b: PowerTerminal) -> C_Wire:
 
 func _ready() -> void:
 	print("== 1. Палитры")
-	check("шесть палитр, у каждой название и две жилы", C_Wire.PALETTES.size() == 6 and String(C_Wire.PALETTES[0]["name"]) != "" and C_Wire.PALETTES[1]["a"] is Color and C_Wire.PALETTES[1]["b"] is Color)
+	check("семь палитр (шестая фиолетовая для дорог), у каждой название и две жилы", C_Wire.PALETTES.size() == 7 and String(C_Wire.PALETTES[0]["name"]) != "" and C_Wire.PALETTES[1]["a"] is Color and C_Wire.PALETTES[1]["b"] is Color)
 	check("палитра шины это синяя", C_Wire.PALETTE_BUS == 1 and _is_blue(C_Wire.PALETTES[1]["a"]))
 	check("палитра по умолчанию красная и чёрная", C_Wire.PALETTES[0]["a"].r > 0.8 and C_Wire.PALETTES[0]["b"].r < 0.2)
 

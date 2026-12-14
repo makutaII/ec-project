@@ -291,16 +291,31 @@ func bus_capacity_a() -> float:
 ## XX claude-wire W10h: показания индикатора рельсов (ATTN_23 §23.12.4). Ток рельсов, А: сумма токов всех выводов всех источников
 func rails_total_a() -> float:
 	var total := 0.0
-	for s in sources:
+	for s in indicator_sources():
 		for o: PowerOutput in s.outputs:
 			total += o.current
 	return total
 
 
+## Источники для индикатора рельсов: те, кого кто-то держит (2D-панель, 3D-пульт) или кто что-то отдаёт (команда, ток, аварийный стоп).
+## Отпущенный виртуальный источник без команд и тока (запасной «пульт стола», который создают при старте) не считается: на пустом столе его нет
+func indicator_sources() -> Array[PowerSource]:
+	var res: Array[PowerSource] = []
+	for s in sources:
+		if not s.is_free() or s.estop:
+			res.append(s)
+			continue
+		for o: PowerOutput in s.outputs:
+			if o.command != 0 or absf(o.current) > 0.0001:
+				res.append(s)
+				break
+	return res
+
+
 ## Предел защиты рельсов, А: сумма пределов тех выводов, что могут отдать ток (не остановлены: нет аварийного стопа, защиты, выключенного источника, сети)
 func rails_limit_a() -> float:
 	var cap := 0.0
-	for s in sources:
+	for s in indicator_sources():
 		cap += source_limit_a(s)
 	return cap
 
@@ -338,8 +353,8 @@ const SIGNAL_VOLTS := 5.0
 
 
 ## Напряжение, которое отдаёт вывод-источник t (PowerTerminal SRC вида ACCESSORY или SIGNAL), В. 0: источник не отдаёт
-func terminal_volts(t: PowerTerminal) -> float:
-	if t == null:
+func terminal_volts(t) -> float:   # без типа: в кэше трассы может оказаться клемма удалённой сущности (уже освобождённая)
+	if t == null or not is_instance_valid(t):
 		return 0.0
 	if t.volts_fn.is_valid():
 		return float(t.volts_fn.call())   # XX claude-wire W9b: вывод пульта шины сам знает, включён ли он

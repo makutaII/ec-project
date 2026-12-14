@@ -135,7 +135,7 @@ func _ready() -> void:
 
 	print("== 5. Прибор «Шина 12 В»")
 	var bs_set := load("res://data/power/objects/bus_box_01.tres") as EntitySetting
-	check("паспорт шины: dc_controller, switch, монтаж", bs_set != null and bs_set.category == &"dc_controller" and bs_set.tag == &"switch" and Mount.has_mount(bs_set))
+	check("паспорт шины: dc_controller, 3d, монтаж", bs_set != null and bs_set.category == &"dc_controller" and bs_set.tag == &"3d" and Mount.has_mount(bs_set))
 	var box := _entity(bs_set, Vector3(100, 0, 0))
 	await get_tree().physics_frame
 	var src := box.get_comp(C_BusSource) as C_BusSource

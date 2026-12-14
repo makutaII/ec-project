@@ -1,7 +1,7 @@
 class_name DcNetIndicator extends NetIndicator
 
 # XX claude-wire W9f (новый файл)
-## Индикатор рельсовой сети (DC): все источники питания рельсов на столе (PGM.sources: 2D-пульт и 3D-пульты), независимо от того,
+## Индикатор рельсовой сети (DC): источники питания рельсов на столе (PGM.indicator_sources: 2D-пульт, 3D-пульты, работающие отпущенные), независимо от того,
 ## есть ли на экране 2D-контроллер. Лампы «Сеть», «Перегрузка», «КЗ»; ток цепи к пределу защиты (выводы, которые могут отдать ток),
 ## мощность рельсов, строка питающей сети 230 В (одинаковая с шиной), строка на источник с его пределом; кнопка «Сеть» (если источнику
 ## нужно питание) и «Сброс» защиты всех источников (ATTN_23 §23.12.4).
@@ -10,7 +10,7 @@ const MAX_LINES := 6
 
 
 func _update() -> void:
-	var srcs := PGM.sources
+	var srcs := PGM.indicator_sources()   # без запасного пустого источника: на пустом столе его нет
 	var needs := false
 	var over := false
 	var short := false
@@ -49,7 +49,7 @@ func _update() -> void:
 	else:
 		_model.text = "Рельсы до 12 В: источников %d, выводов %d" % [srcs.size(), outs]
 	var net_ok: bool = (not needs) or PGM.mains.on
-	_set_lamp(0, "Сеть", net_ok, &"LampOn" if net_ok else &"LampBad")   # сеть выключена: знак ○, красный
+	_set_lamp(0, "Сеть", net_ok, &"LampOn", &"LampBad")   # сеть выключена: знак ○, красный
 	_set_lamp(1, "Перегрузка", over, &"LampWarn" if not any_tripped else &"LampBad")
 	_set_lamp(2, "КЗ", short, &"LampBad")
 	_set_bar(total, limit, over, any_tripped)

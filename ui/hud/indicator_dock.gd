@@ -8,10 +8,14 @@ class_name IndicatorDock extends SlidePanel
 ## В хедере выбор сети: «DC» (рельсы, DcNetIndicator) или «Шина» (шина 12 В, BusNetIndicator); показан один индикатор.
 ## Занимает место от верха 2D-контроллера вверх до язычка бокового дока (с зазором 8 px): растёт по содержимому, а если места мало,
 ## содержимое прокручивается. SideDock лежит в HUD выше и выезжает поверх. ToolDock накрывает обоих.
+## Когда 2D-контроллера нет (удалён или ещё не создан), место под него остаётся за ним: берётся последняя высота панели (Settings ui/indicator_slot_h,
+## по умолчанию 200), поэтому индикаторы остаются на месте и не ползут вниз.
 ## Не закрывается сама (закреплена). Выбор сети и «выдвинута или убрана» запоминаются в Settings (раздел ui).
 
 const GAP := 8.0
 const MIN_BOTTOM := 12.0
+## Высота места под 2D-контроллер, пока панели нет (первый запуск); дальше запоминается последняя высота панели
+const DEFAULT_SLOT_H := 200.0
 
 @onready var _dc_btn: Button = %DcButton
 @onready var _bus_btn: Button = %BusButton
@@ -21,6 +25,7 @@ const MIN_BOTTOM := 12.0
 @onready var _header: Control = %Header
 
 var _applied := Rect2()
+var _slot_h := DEFAULT_SLOT_H   # место 2D-контроллера: панель индикаторов не ползёт вниз, когда контроллер удалён
 
 
 func _ready() -> void:
@@ -30,6 +35,7 @@ func _ready() -> void:
 	_bus_btn.toggled.connect(_on_net_toggled.bind(&"bus"))
 	opened.connect(func() -> void: Settings.set_value("ui", "indicators_open", true))
 	closed.connect(func() -> void: Settings.set_value("ui", "indicators_open", false))
+	_slot_h = float(Settings.get_value("ui", "indicator_slot_h", DEFAULT_SLOT_H))
 	var net := StringName(String(Settings.get_value("ui", "indicator_net", "dc")))
 	if net == &"bus":
 		_bus_btn.button_pressed = true
@@ -86,7 +92,13 @@ func available_span() -> Vector2:
 		bottom = vp.y - dock.occupied_height() - GAP
 	var host := get_tree().get_first_node_in_group(&"dc_panel_host") as DCPanelHost
 	if host != null and host.has_panel():
+		var h := host.panel.size.y
+		if h > 1.0 and absf(h - _slot_h) > 1.0:
+			_slot_h = h   # запоминаем высоту панели: место под неё остаётся за ней и когда контроллер удалён
+			Settings.set_value("ui", "indicator_slot_h", _slot_h)
 		bottom = minf(bottom, host.panel.position.y - GAP)   # панель сама стоит над нижним рядом
+	else:
+		bottom -= _slot_h + GAP   # контроллера нет: индикаторы остаются на месте, как при контроллере
 	return Vector2(top, maxf(bottom, top))
 
 

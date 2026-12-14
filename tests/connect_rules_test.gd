@@ -71,7 +71,7 @@ func _ready() -> void:
 	var w2 := e2.get_comp(C_Wire) as C_Wire
 	w2.load_data(d)
 	check("restore_after_load вернул провод при «Стандарт»", w2.restore_after_load() and is_instance_valid(w2.a) and is_instance_valid(w2.b) and w2.is_illegal())
-	w2.kill_me()
+	e2.kill_me()
 
 	print("== 4. Возврат «Реалистичной» снимает пометку")
 	PGM.apply_preset(DCSPresets.REALISTIC)

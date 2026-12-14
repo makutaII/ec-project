@@ -125,6 +125,8 @@ func best_source() -> Dictionary:
 	var best := {}
 	var best_v := -1.0
 	for s in srcs:
+		if not is_instance_valid(s["terminal"]):
+			continue   # источник удалён, трасса обновится при следующей пересборке проводки
 		var base := PGM.terminal_volts(s["terminal"])
 		if base <= 0.0:
 			continue
@@ -170,7 +172,7 @@ func signal_level() -> bool:
 	if srcs.is_empty():
 		return PGM.kind_volts(kind) > 0.0
 	for s in srcs:
-		if PGM.terminal_volts(s["terminal"]) > 0.0:
+		if is_instance_valid(s["terminal"]) and PGM.terminal_volts(s["terminal"]) > 0.0:
 			return true
 	return false
 
