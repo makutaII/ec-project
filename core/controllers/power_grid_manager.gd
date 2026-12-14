@@ -186,6 +186,9 @@ var _groups_a := 0.0
 var _group_over: Dictionary = {}
 ## Перемычки шины: вывод -> соединённые с ним выводы (строится в _solve_wiring)
 var _bus_ties: Dictionary = {}
+## XX claude-wire W10a: острова проводки (связные группы клемм по проводам), пересобираются в _solve_wiring вместе с графом устройств.
+## Расчёт не меняют, это основа для классификации смешения сетей (ATTN_23 §23.12.3)
+var islands := WireIslands.new()
 
 
 ## Выводы, соединённые перемычками с выводом t (включая сам t): цепь пультов, мощность которых складывается
@@ -1082,10 +1085,12 @@ func _solve_wiring() -> void:
 	get_tree().call_group(&"power_device", "sync_terminals")
 	var g := DeviceGraph.new()
 	_bus_ties.clear()
+	islands = WireIslands.new()   # W10a: новый объект, чтобы не менять острова, на которые кто-то уже смотрит
 	for w in get_tree().get_nodes_in_group(&"power_wire"):
 		var cw := w as C_Wire
 		if cw != null and cw.is_valid_wire() and not cw.is_illegal():   # XX claude-wire W10r: недопустимый по правилам провод ничего не проводит
 			g.add_wire(cw.a, cw.b, cw.twist)
+			islands.add_wire(cw.a, cw.b, cw)
 			if PowerTerminal.is_bus_tie(cw.a, cw.b):   # XX claude-wire W9b
 				(_bus_ties.get_or_add(cw.a, []) as Array).append(cw.b)
 				(_bus_ties.get_or_add(cw.b, []) as Array).append(cw.a)
