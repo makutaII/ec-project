@@ -2294,6 +2294,8 @@ def do_export(scene, filepath, kind="trains", buffer_h=BUFFER_H, brush=False, ru
                 pass
         view.objects.active = prev_act
     report = ""
+    for lv, msg in patch_glb_import(filepath):
+        items.append((lv, msg, None))
     pre = run_preflight_tool(filepath, kind, brush) if run_preflight else ""
     report = format_report(items)
     if pre:
@@ -2577,6 +2579,72 @@ def compose_plate(alpha, text_rgb, plate, mm_px):
     inside = (a_in > 0.5)[..., None]
     out_rgb = np.where(empty[..., None], np.where(inside, tcol, fr), out_rgb)
     return {"rgb": out_rgb, "alpha": out_a, "w": w, "h": h, "dx": (x0 + x1) / 2.0 - alpha.shape[1] / 2.0, "dy": (y0 + y1) / 2.0 - alpha.shape[0] / 2.0}
+
+
+# Встроенные картинки .glb и импорт Godot: режим «Extract Textures» (gltf/embedded_image_handling = 1, по умолчанию) выносит картинку в файл
+# <имя glb>_<имя картинки>.png один раз и при новом экспорте не обновляет; режим 3 (Embed as Uncompressed) берёт её из .glb каждый раз
+GLB_EMBED_KEY = "gltf/embedded_image_handling"
+GLB_EMBED_OK = 3
+
+
+def glb_embedded_image_names(path):
+    """Имена картинок, встроенных в .glb (bufferView), по JSON-части файла; [] если файла нет или формат другой"""
+    import json
+    try:
+        with open(path, "rb") as f:
+            head = f.read(20)
+            if len(head) < 20 or head[:4] != b"glTF":
+                return []
+            n = struct.unpack("<I", head[12:16])[0]
+            doc = json.loads(f.read(n).decode("utf-8"))
+    except (OSError, ValueError, struct.error):
+        return []
+    return [im.get("name", "") for im in doc.get("images", []) if "bufferView" in im]
+
+
+def patch_import_text(text, value=GLB_EMBED_OK):
+    """Текст .glb.import с gltf/embedded_image_handling = value, если сейчас 0 или 1 (отбросить или вынести в файлы). (новый текст, прежнее значение);
+    значение None и текст без изменений, если ключа нет или режим уже 2 или 3 (выбор автора не трогаем)"""
+    out, old = [], None
+    for line in text.split("\n"):
+        if line.strip().startswith(GLB_EMBED_KEY + "="):
+            try:
+                cur = int(line.split("=", 1)[1].strip())
+            except ValueError:
+                cur = None
+            if cur in (0, 1):
+                old = cur
+                line = "%s=%d%s" % (GLB_EMBED_KEY, value, "\r" if line.endswith("\r") else "")     # перевод строки файла сохраняем
+        out.append(line)
+    return "\n".join(out), old
+
+
+def patch_glb_import(glb_path):
+    """После экспорта: у модели со встроенными картинками (атлас надписей) переставляет импорт Godot на «Embed as Uncompressed», чтобы картинка
+    всегда брались из .glb. Возвращает строки для отчёта (пусто, если ничего не нужно). Устаревшие вынесенные файлы не удаляет, а перечисляет"""
+    names = glb_embedded_image_names(glb_path)
+    if not names:
+        return []
+    msgs = []
+    imp = glb_path + ".import"
+    if os.path.exists(imp):
+        try:
+            with open(imp, encoding="utf-8", newline="") as f:
+                text = f.read()
+            new, old = patch_import_text(text)
+            if old is not None:
+                with open(imp, "w", encoding="utf-8", newline="") as f:
+                    f.write(new)
+                msgs.append(("INFO", "Импорт Godot (%s): Embedded Image Handling %d переставлен на 3 (Embed as Uncompressed): встроенная картинка надписей всегда берётся из .glb, "
+                                     "Godot перечитает модель при фокусе." % (os.path.basename(imp), old)))
+        except OSError as e:
+            msgs.append(("WARN", "Не удалось поправить %s (%s): поставьте в Import Godot Embedded Image Handling = Embed as Uncompressed вручную." % (os.path.basename(imp), e)))
+    stem = os.path.splitext(os.path.basename(glb_path))[0]
+    folder = os.path.dirname(os.path.abspath(glb_path))
+    stale = sorted({c for n in names if n for c in ("%s_%s.png" % (stem, n), "%s_%s.png" % (stem, os.path.splitext(n)[0])) if os.path.exists(os.path.join(folder, c))})
+    if stale:
+        msgs.append(("WARN", "Рядом лежат картинки, вынесенные Godot из .glb при прежнем импорте (устарели, не обновлялись): %s. Удалите их вместе с .import." % ", ".join(stale)))
+    return msgs
 
 
 def png_bytes(rgba):

@@ -75,6 +75,9 @@ var current_setting: EntitySetting:
 		return _current
 
 var _viewport: SubViewport
+const LEFT_MIN_WIDTH := 220                # каталог можно сузить перетаскиванием границы до этой ширины
+static var _saved_split_offset := 0       # положение границы каталог/изображение в этой сессии (0: как по умолчанию)
+
 var _view_area: PanelContainer
 var _right_box: VBoxContainer
 var _rules_label: Label
@@ -167,13 +170,24 @@ func _build_ui() -> void:
 	margin.add_child(root)
 	root.add_child(_build_header())
 
-	var body := HBoxContainer.new()
+	# Граница между каталогом и изображением перетаскивается (вид можно делать больше); положение помнится до выхода из игры
+	var body := HSplitContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 6)
+	body.add_theme_constant_override("separation", 10)
+	body.add_theme_constant_override("minimum_grab_thickness", 10)
 	root.add_child(body)
-	body.add_child(_build_left())
-	body.add_child(_build_center())
-	body.add_child(_build_right())
+	var left := _build_left()
+	left.size_flags_horizontal = Control.SIZE_FILL
+	body.add_child(left)
+	var rest := HBoxContainer.new()
+	rest.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rest.add_theme_constant_override("separation", 6)
+	rest.add_child(_build_center())
+	rest.add_child(_build_right())
+	body.add_child(rest)
+	body.split_offset = _saved_split_offset
+	body.dragged.connect(func(offset: int) -> void:
+		_saved_split_offset = offset)
 
 	var hint := Label.new()
 	hint.text = HINT_TEXT
@@ -219,7 +233,7 @@ func _build_header() -> Control:
 
 func _build_left() -> Control:
 	var p := PanelContainer.new()
-	p.custom_minimum_size = Vector2(280, 0)
+	p.custom_minimum_size = Vector2(LEFT_MIN_WIDTH, 0)
 	catalog = LibraryCatalog.new(rules, profile)
 	catalog.object_selected.connect(_show_object)
 	p.add_child(catalog)

@@ -269,7 +269,10 @@ def add_acc(j, binb, data, comp, typ, count, mm=None):
     return len(j["accessors"]) - 1, binb
 
 
-def build(quads=2, alpha="MASK", texture=True, atlas=(256, 128), bad_quads=False, name="trim_inscriptions", uv=True):
+LAST_GLB = [""]
+
+
+def build(quads=2, alpha="MASK", texture=True, atlas=(256, 128), bad_quads=False, name="trim_inscriptions", uv=True, files=None):
     j, binb = load(SRC)
     nodes = j["nodes"]
     body = next(i for i, n in enumerate(nodes) if (n.get("extras") or {}).get("role") == "body")
@@ -296,7 +299,7 @@ def build(quads=2, alpha="MASK", texture=True, atlas=(256, 128), bad_quads=False
         import numpy as np
         png = mod.png_bytes(np.zeros((atlas[1], atlas[0], 4), dtype=np.uint8))
         bv, binb = add_view(j, binb, png)
-        j.setdefault("images", []).append({"bufferView": bv, "mimeType": "image/png"})
+        j.setdefault("images", []).append({"bufferView": bv, "mimeType": "image/png", "name": "atlas"})
         j.setdefault("textures", []).append({"source": len(j["images"]) - 1})
         mat["pbrMetallicRoughness"]["baseColorTexture"] = {"index": len(j["textures"]) - 1}
     j["materials"].append(mat)
@@ -309,6 +312,10 @@ def build(quads=2, alpha="MASK", texture=True, atlas=(256, 128), bad_quads=False
     nodes[body].setdefault("children", []).append(len(nodes) - 1)
     out = os.path.join(tempfile.mkdtemp(), "t.glb")
     save(out, j, binb)
+    LAST_GLB[0] = out
+    for fname, content in (files or {}).items():       # соседние файлы модели: .glb.import, вынесенные Godot картинки
+        with open(os.path.join(os.path.dirname(out), fname), "w", encoding="utf-8", newline="") as f:
+            f.write(content)
     r = subprocess.run([sys.executable, PREFLIGHT, out, "--brush"], capture_output=True)
     return (r.stdout + r.stderr).decode("utf-8", "replace")
 
@@ -483,6 +490,37 @@ if loaded:
           all(mod.UNIT_RE.match(n) for n in ("unit_1", "unit_bogie_1", "unit_bogie_12")) and not any(mod.UNIT_RE.match(n) for n in ("unit_other_1", "unit_", "unit_bogie_", "unit_bogie_1a"))
           and mod.UNIT_RE.match("unit_bogie_7").group(1) == "7" and mod.UNIT_OLD_RE.match("unit_3") and not mod.UNIT_OLD_RE.match("unit_bogie_3"))
     check("next_unit_number: следующий номер считается по обоим написаниям (unit_1 и unit_bogie_3 дают 4)", mod.next_unit_number(["unit_1", "unit_bogie_3", "body"]) == 4)
+
+# ---------------------------------------------------------------- 6. встроенные картинки и импорт Godot
+
+if loaded:
+    IMP1 = "[params]\nmeshes/ensure_tangents=true\ngltf/embedded_image_handling=1\ngltf/texture_map_mode=1\n"
+    check("patch_import_text: режим 1 (извлечь) и 0 (отбросить) переставляются на 3, остальные строки без изменений",
+          mod.patch_import_text(IMP1) == (IMP1.replace("handling=1", "handling=3"), 1)
+          and mod.patch_import_text(IMP1.replace("handling=1", "handling=0"))[1] == 0 and "handling=3" in mod.patch_import_text(IMP1.replace("handling=1", "handling=0"))[0])
+    check("patch_import_text: режим 2 и 3 (выбор автора), нет ключа: текст не меняется, прежнее значение None",
+          mod.patch_import_text(IMP1.replace("handling=1", "handling=2")) == (IMP1.replace("handling=1", "handling=2"), None)
+          and mod.patch_import_text(IMP1.replace("handling=1", "handling=3"))[1] is None and mod.patch_import_text("[params]\na=1\n") == ("[params]\na=1\n", None))
+    check("patch_import_text: перевод строки CRLF сохраняется", mod.patch_import_text(IMP1.replace("\n", "\r\n"))[0] == IMP1.replace("handling=1", "handling=3").replace("\n", "\r\n"))
+    withfiles = build(files={"t.glb.import": IMP1, "t_atlas.png": "старая вынесенная копия"})
+    check("glb_embedded_image_names: имена встроенных картинок (atlas); у файла без картинок и несуществующего пусто",
+          mod.glb_embedded_image_names(LAST_GLB[0]) == ["atlas"] and mod.glb_embedded_image_names(SRC) == [] and mod.glb_embedded_image_names("нет такого.glb") == [])
+    check("preflight: импорт Godot в режиме 1 это WARN про вынос текстур в файлы (и что они не обновляются)", len([ln for ln in lines(withfiles, "[WARN]") if "Embedded Image Handling = 1" in ln and "не обновляет" in ln]) == 1, lines(withfiles, "Embedded"))
+    check("preflight: рядом лежит вынесенная Godot копия t_atlas.png: WARN со списком устаревших файлов", len([ln for ln in lines(withfiles, "[WARN]") if "t_atlas.png" in ln and "вынесенные Godot" in ln]) == 1, lines(withfiles, "вынесенные"))
+    ok3 = build(files={"t.glb.import": IMP1.replace("handling=1", "handling=3")})
+    check("preflight: режим 3 и нет вынесенных файлов: замечаний про импорт и копии нет", not lines(ok3, "Embedded Image Handling") and not lines(ok3, "вынесенные Godot"), lines(ok3, "Embedded"))
+    no_import = build()
+    check("preflight: .import ещё нет (модель не импортирована): только INFO с советом выбрать «Embed as Uncompressed»", len([ln for ln in lines(no_import, "[INFO]") if "Embed as Uncompressed" in ln]) == 1 and not lines(no_import, "Embedded Image Handling ="), lines(no_import, "Embed"))
+    # patch_glb_import: правит файл, возвращает сообщения, второй запуск ничего не делает
+    pg = build(files={"t.glb.import": IMP1, "t_atlas.png": "старая копия"})
+    msgs = mod.patch_glb_import(LAST_GLB[0])
+    imp_text = open(LAST_GLB[0] + ".import", encoding="utf-8").read()
+    check("patch_glb_import: .import переставлен на 3, в отчёте INFO про это и WARN про устаревшую вынесенную копию t_atlas.png (не удаляется)",
+          "handling=3" in imp_text and any(m[0] == "INFO" and "переставлен на 3" in m[1] for m in msgs) and any(m[0] == "WARN" and "t_atlas.png" in m[1] for m in msgs)
+          and os.path.exists(os.path.join(os.path.dirname(LAST_GLB[0]), "t_atlas.png")))
+    msgs2 = mod.patch_glb_import(LAST_GLB[0])
+    check("patch_glb_import: второй запуск не меняет .import (режим уже 3), про устаревшую копию предупреждение остаётся", not any("переставлен" in m[1] for m in msgs2) and any("t_atlas.png" in m[1] for m in msgs2))
+    check("patch_glb_import: модель без встроенных картинок: пусто, файлов не трогает", mod.patch_glb_import(SRC) == [])
 
 print()
 if fails:

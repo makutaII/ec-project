@@ -348,6 +348,47 @@ def _image_size(g, binb, img):
     return None
 
 
+def check_embedded_textures(path, g, rep):
+    """Встроенные в .glb картинки (атлас надписей и т. п.) и импорт Godot. По умолчанию Godot «Extract Textures» (gltf/embedded_image_handling = 1)
+    выносит их в файлы <имя glb>_<имя картинки>.png рядом с моделью один раз и при новом экспорте НЕ обновляет: в игре остаётся старая картинка,
+    а рядом лежит второй PNG. Нужен режим 3 (Embed as Uncompressed): картинка всегда берётся из .glb."""
+    names = [im.get("name", "") for im in g.get("images", []) if "bufferView" in im]
+    if not names:
+        return
+    stem = os.path.splitext(os.path.basename(path))[0]
+    folder = os.path.dirname(os.path.abspath(path))
+    imp = path + ".import"
+    value = import_embedded_mode(imp)
+    if value is None:
+        rep.add("INFO", "В модели встроены картинки (%d). После первого импорта в Godot (Import, Embedded Image Handling) выберите «Embed as Uncompressed» "
+                        "(3), иначе Godot вынесет их в файлы и не будет обновлять при новом экспорте; экспорт из Blender потом сам исправит .import." % len(names))
+    elif value in (0, 1):
+        rep.add("WARN", "Импорт модели: Embedded Image Handling = %d (%s). Встроенные картинки (%s) %s. Поставьте «Embed as Uncompressed» (3) в Import Godot "
+                        "или экспортируйте из Blender ещё раз: скрипт исправит %s." %
+                (value, "Discard All Textures: картинки отбрасываются" if value == 0 else "Extract Textures: Godot выносит их в файлы и не обновляет",
+                 ", ".join(n or "без имени" for n in names), "пропадут" if value == 0 else "при новом экспорте останутся прежними", os.path.basename(imp)))
+    stale = []
+    for n in names:
+        for cand in {"%s_%s.png" % (stem, n), "%s_%s.png" % (stem, os.path.splitext(n)[0])}:
+            if n and os.path.exists(os.path.join(folder, cand)):
+                stale.append(cand)
+    if stale:
+        rep.add("WARN", "Рядом с моделью лежат картинки, вынесенные Godot из .glb при прежнем импорте: %s. Это устаревшие копии встроенных картинок (при режиме 3 они не "
+                        "используются): удалите их вместе с .import." % ", ".join(sorted(stale)))
+
+
+def import_embedded_mode(import_path):
+    """Значение gltf/embedded_image_handling из .glb.import (0 discard, 1 extract, 2 basis, 3 uncompressed) или None, если файла или ключа нет"""
+    try:
+        with open(import_path, encoding="utf-8") as f:
+            for line in f:
+                if line.strip().startswith("gltf/embedded_image_handling="):
+                    return int(line.split("=", 1)[1].strip())
+    except (OSError, ValueError):
+        return None
+    return None
+
+
 def check_inscriptions(g, binb, mats_used, ins_prims, rep):
     """Запечённые надписи (ATTN_22 I5): материал trim_inscriptions с атласом, альфа-отсечение, не больше 2048, два треугольника на надпись"""
     m = mats_used.get(INS_MATERIAL)
@@ -761,6 +802,7 @@ def main():
         rep.add("WARN", "Нет материалов paint_*. Покраска зоной «Весь корпус» зальёт ВСЕ непрозрачные поверхности (сталь, резину, днище). "
                         "Назовите красимые материалы paint_body, paint_roof и т.д.")
     check_inscriptions(g, binb, mats_used, ins_prims, rep)
+    check_embedded_textures(args.model, g, rep)
     if let_tris:
         share = float(let_tris) / max(1, tris_total)
         rep.add("INFO", "Объёмные надписи: %d треугольников (%.1f%% модели), материал '%s' не перекрашивается." % (let_tris, 100.0 * share, LET_MATERIAL))
