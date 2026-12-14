@@ -110,7 +110,7 @@ func _set_supply() -> void:
 func _on_reset() -> void:
 	pass
 
-
+#_set_lamp(0, "Сеть", net_ok, &"LampOn", &"LampBad")
 ## Лампа i: слово, знак ● или ○ и тип темы (цвет). Выключенная всегда LampOff
 func _set_lamp(i: int, text: String, on: bool, lit_type: StringName) -> void:
 	var l := _lamps[i]

@@ -42,7 +42,7 @@ func _update() -> void:
 		_model.text = "Шина 12 В: пультов %d, выводов %d" % [pults.size(), all_outs]
 	var needs: bool = PGM.rules.supply_required
 	var net_ok: bool = (not needs) or PGM.mains.on
-	_set_lamp(0, "Сеть", net_ok, &"LampOn", &"LampBad")   # сеть выключена: знак ○, красный
+	_set_lamp(0, "Сеть", net_ok, &"LampOn" if net_ok else &"LampBad")   # сеть выключена: знак ○, красный
 	_set_lamp(1, "Перегрузка", over or PGM.mains.overloaded, &"LampWarn" if not tripped else &"LampBad")
 	_set_lamp(2, "Защита", tripped, &"LampBad")
 	_set_bar(total, cap, over, tripped)

@@ -49,7 +49,7 @@ func _update() -> void:
 	else:
 		_model.text = "Рельсы до 12 В: источников %d, выводов %d" % [srcs.size(), outs]
 	var net_ok: bool = (not needs) or PGM.mains.on
-	_set_lamp(0, "Сеть", net_ok, &"LampOn", &"LampBad")   # сеть выключена: знак ○, красный
+	_set_lamp(0, "Сеть", net_ok, &"LampOn" if net_ok else &"LampBad")   # сеть выключена: знак ○, красный
 	_set_lamp(1, "Перегрузка", over, &"LampWarn" if not any_tripped else &"LampBad")
 	_set_lamp(2, "КЗ", short, &"LampBad")
 	_set_bar(total, limit, over, any_tripped)
