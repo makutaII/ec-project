@@ -1,6 +1,6 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://cm1gtrenyll43"]
 
-[ext_resource type="Script" path="res://tests/wire_color_test.gd" id="1_t"]
+[ext_resource type="Script" uid="uid://fvm6ylwwyr08" path="res://tests/wire_color_test.gd" id="1_t"]
 
-[node name="WireColorTest" type="Node"]
+[node name="WireColorTest" type="Node3D" unique_id=154338047]
 script = ExtResource("1_t")
