@@ -13,6 +13,7 @@
   роли, имена, масштаб и поворот, материалы (paint_*), UV и UV2, треугольники, анимации mech_*, метка Z=0 (ось буферов), стандартная высота буферов.
   Помощники: назначить роль, применить трансформы правильно (кузов целиком, детали только поворот и масштаб), эталон «рельс и колёса»,
   ключи покоя и рабочего положения механизма.
+  Пантограф (блок «3б»): простой процедурный пантограф по NEM 201/202/301 (H0): детали с ролями и origin в шарнирах, ключи подъёма одним действием (ATTN_24 §24.16).
   Надписи (блок «2б»): «Текст в текстуру» запекает объекты Text в атлас PNG и один меш Inscriptions (ATTN_22 I5, CHEATSHEET шаг 13), с табличкой (цвет фона и рамки) по Custom Properties Text (I8c);
   «Текст в меш» превращает крупные рельефные буквы в один экономный меш Lettering (ATTN_22 I6).
   Экспорт: glb с нужными настройками (свойства оператора подбираются под версию Blender), затем tools/glb_preflight.py по готовому файлу.
@@ -21,7 +22,7 @@
 bl_info = {
     "name": "EC model tools",
     "author": "ec-project",
-    "version": (1, 1, 0),
+    "version": (1, 2, 0),
     "blender": (4, 2, 0),
     "location": "3D Viewport > Sidebar (N) > EC",
     "description": "Проверка и экспорт моделей вагонов, локомотивов и зданий для ec-project",
@@ -29,6 +30,7 @@ bl_info = {
 }
 
 import contextlib
+import json
 import math
 import os
 import re
@@ -75,7 +77,14 @@ ROLE_PRESETS = [
     ("door_l", "door_l: дверь левая", ""),
     ("door_r", "door_r: дверь правая", ""),
     ("hatch_1", "hatch_1: люк", ""),
-    ("pantograph_1", "pantograph_1: пантограф", ""),
+    ("pantograph_1", "pantograph_1: пантограф, основание (неподвижное)", ""),
+    ("pantograph_lower_1", "pantograph_lower_1: нижний рычаг", ""),
+    ("pantograph_upper_1", "pantograph_upper_1: верхний рычаг", ""),
+    ("pantograph_head_1", "pantograph_head_1: полоз (токосъём)", ""),
+    ("pantograph_lower_f_1", "pantograph_lower_f_1: нижний рычаг ромба, перед", ""),
+    ("pantograph_lower_r_1", "pantograph_lower_r_1: нижний рычаг ромба, зад", ""),
+    ("pantograph_upper_f_1", "pantograph_upper_f_1: верхний рычаг ромба, перед", ""),
+    ("pantograph_upper_r_1", "pantograph_upper_r_1: верхний рычаг ромба, зад", ""),
     ("fan_1", "fan_1: вентилятор", ""),
     ("buffer_1", "buffer_1: ось буфера (высота)", ""),
     ("coupler_f", "coupler_f: сцепка передняя (пустышка, точка сцепки)", ""),
@@ -551,7 +560,7 @@ def _check_model(scene, buffer_h, kind, brush):
             if cyc:
                 fr = act.frame_range
                 add("INFO", "Цикл привода '%s': кадры %d..%d, %d кадров на оборот колеса (последний замыкающий)." % (act.name, fr[0], fr[1], int(round(fr[1] - fr[0]))), o)
-            if kinds == {"move", "rot"} and not o.get("ec_cycle"):   # цикл привода (ec_cycle) двигает деталь и сдвигом и поворотом по замыслу
+            if kinds == {"move", "rot"} and not o.get("ec_cycle") and not o.get("ec_compound"):   # цикл привода (ec_cycle) и составной механизм (ec_compound, пантограф) двигают деталь и сдвигом и поворотом по замыслу
                 add("WARN", "Действие '%s': и сдвиг, и поворот. Один механизм это одно движение: разделите на две детали." % act.name, o)
             declared = o.get("mech_id")
             if isinstance(declared, str) and declared and act.name != "mech_" + declared:
@@ -561,6 +570,7 @@ def _check_model(scene, buffer_h, kind, brush):
     for act in bpy.data.actions:
         if act.name.startswith("mech_") and act.name not in seen:
             add("INFO", "Действие '%s' ни к одному объекту модели не привязано, в экспорт не попадёт." % act.name)
+    out.extend(check_pantographs(objs, buffer_h))
     return out
 
 
@@ -891,6 +901,322 @@ def unit_draft_text(name, d):
         txt += " Больше двух осей: axle_offsets = [%s]. В игре BogieConfig строится из модели сам (ModelRig), паспорт тележек не нужен." % ax
     return txt
 # <<< unit-math
+
+# >>> pantograph-math
+# Процедурный пантограф: чистая математика и геометрия без bpy (проверяется tools/test_pantograph.py; ATTN_24 §24.16).
+# Оси модели: X поперёк, Y вдоль (нос +Y), Z вверх. Рычаги качаются в плоскости YZ вокруг оси X.
+# Угол направления phi отсчитывается от +Y к +Z (поворот вокруг +X на +phi). Единицы игры: 1 единица = 1 м прототипа (1:87).
+# Нормы MOROP, H0 (мм модели): NEM 201 (положение контактного провода), NEM 202 (рабочая зона и ширина токосъёма), NEM 301 (габарит).
+NEM_MM = 0.087                                     # единиц игры на 1 мм модели H0
+
+
+def nem_mm(mm):
+    return mm * NEM_MM
+
+
+NEM_WIRE = (nem_mm(60), nem_mm(69), nem_mm(73))    # NEM 201, H0, нормальная колея: HF1 (низшая), HF2 (нормальная), HF3 (высшая), над головкой рельса
+NEM_WORK = (nem_mm(60), nem_mm(75))                # NEM 202, H0, нормальная колея: HS1 (низшая рабочая), HS2 (высшая рабочая) положение токосъёма
+NEM_USABLE = {"WIDE": nem_mm(18), "NARROW": nem_mm(10)}   # NEM 202 BS1: нужная ширина полозa (система «Breit» DB, ÖBB; «Schmal» SBB, FS, SNCF), допуск +2 мм
+NEM_ENV_W = nem_mm(27)                             # NEM 301 B2: ширина габарита вверху (сложенный пантограф не шире)
+NEM_ENV_H = nem_mm(55)                             # NEM 301 H4: высота габарита над головкой рельса (сложенный пантограф не выше)
+PAN_BOW_W = {"WIDE": 1.95, "NARROW": 1.45}         # полная ширина полоза с рогами, м прототипа (типично DB 1950, SBB 1450)
+PAN_HC = 0.22                                      # верх контактной вставки над осью шарнира полоза
+PAN_ROLES = ("base", "lower", "upper", "head")
+
+
+def pan_params(kind="SINGLE", system="WIDE", n=1, y0=0.0, roof_z=2.7, base_h=0.4, work_rail=None, buffer_h=1.061,
+               knee=-1, a_rest_deg=4.0, a_work_deg=30.0, arm_len=0.0, db=0.3):
+    """Проверяет и дополняет параметры. kind: SINGLE (одноплечевой, колено в сторону knee: +1 нос, -1 хвост) или DIAMOND (ромб, две пары рычагов).
+    roof_z: верх крыши по Z модели; base_h: ось шарниров над крышей; work_rail: высота контакта над рельсом в рабочем положении
+    (по умолчанию NEM 201 HF2); arm_len: длина рычага (0: по углу a_work_deg, не короче 0.8 и не длиннее 2.4 м); db: половина расстояния между
+    нижними шарнирами ромба. Возвращает словарь параметров; ValueError, если пантограф так не построить"""
+    if kind not in ("SINGLE", "DIAMOND"):
+        raise ValueError("тип: SINGLE или DIAMOND")
+    if system not in NEM_USABLE:
+        raise ValueError("система: WIDE или NARROW")
+    if base_h < 0.32:
+        raise ValueError("высота основания %.2f меньше 0.32: изоляторам нет места" % base_h)
+    work_rail = NEM_WIRE[1] if work_rail is None else work_rail
+    z0 = roof_z + base_h
+    work_z = work_rail - buffer_h
+    h_work = work_z - z0 - PAN_HC
+    if h_work < 0.3:
+        raise ValueError("рабочая высота контакта %.2f м над рельсом слишком низка для крыши на Z=%.2f (ось шарниров на Z=%.2f): подъём %.2f м меньше 0.3" %
+                         (work_rail, roof_z, z0, h_work))
+    a_rest = math.radians(a_rest_deg)
+    if arm_len > 0:
+        L = arm_len
+    else:
+        L = h_work / (2.0 * math.sin(math.radians(a_work_deg)))
+        L = max(0.8, min(2.4, L))
+    s = h_work / (2.0 * L)
+    if s > 0.97:
+        raise ValueError("рычаги %.2f м не достают до высоты %.2f м: удлините рычаг (длина не больше 2.4)" % (L, work_rail))
+    a_work = math.asin(s)
+    if a_work <= a_rest + math.radians(3.0):
+        raise ValueError("рабочий угол %.1f° не больше угла покоя %.1f°: подъёма нет (короче рычаг или выше контакт)" % (math.degrees(a_work), a_rest_deg))
+    return {"kind": kind, "system": system, "n": int(n), "y0": y0, "roof_z": roof_z, "base_h": base_h, "z0": z0, "buffer_h": buffer_h,
+            "knee": 1 if knee > 0 else -1, "L": L, "a_rest": a_rest, "a_work": a_work, "db": db if kind == "DIAMOND" else 0.0,
+            "work_rail": work_rail, "hc": PAN_HC}
+
+
+def pan_part_keys(p):
+    """Ключи деталей пантографа: base, lower, upper, head (одноплечевой); у ромба lower_f, lower_r, upper_f, upper_r вместо lower и upper"""
+    if p["kind"] == "DIAMOND":
+        return ["base", "lower_f", "lower_r", "upper_f", "upper_r", "head"]
+    return ["base", "lower", "upper", "head"]
+
+
+def pan_role(key, n):
+    """Роль детали: pantograph_<n> (основание), pantograph_lower_<n>, pantograph_upper_<n>, pantograph_head_<n>; у ромба стороны f и r (вдоль вагона)"""
+    if key == "base":
+        return "pantograph_%d" % n
+    return "pantograph_%s_%d" % (key, n)
+
+
+def _phi_lower(a, s):
+    return a if s > 0 else math.pi - a
+
+
+def _phi_upper(a, s):
+    return math.pi - a if s > 0 else a
+
+
+def pan_pose(p, u):
+    """Поза при подъёме u (0 покой, 1 рабочее): {ключ: ((x, y, z) положение origin, поворот вокруг X в радианах относительно покоя)}.
+    Угол нижнего рычага меняется линейно по u; верхний рычаг симметричен ему (головка над основанием, полоз остаётся горизонтальным)"""
+    a0, a1 = p["a_rest"], p["a_rest"] + (p["a_work"] - p["a_rest"]) * u
+    L, y0, z0, db = p["L"], p["y0"], p["z0"], p["db"]
+    out = {"base": ((0.0, y0, z0), 0.0), "head": ((0.0, y0, z0 + 2.0 * L * math.sin(a1)), 0.0)}
+    sides = [("", p["knee"])] if p["kind"] == "SINGLE" else [("_f", 1), ("_r", -1)]
+    for suf, s in sides:
+        yb = y0 + (s * db if p["kind"] == "DIAMOND" else 0.0)
+        out["lower" + suf] = ((0.0, yb, z0), _phi_lower(a1, s) - _phi_lower(a0, s))
+        out["upper" + suf] = ((0.0, yb + s * L * math.cos(a1), z0 + L * math.sin(a1)), _phi_upper(a1, s) - _phi_upper(a0, s))
+    return out
+
+
+def pan_contact_z(p, u):
+    """Z верха контактной вставки при подъёме u (метка модели Z=0); высота над рельсом это это значение плюс buffer_h"""
+    a1 = p["a_rest"] + (p["a_work"] - p["a_rest"]) * u
+    return p["z0"] + 2.0 * p["L"] * math.sin(a1) + p["hc"]
+
+
+def pan_reach(p, a_max_deg=60.0):
+    """Высота контакта над рельсом при предельном угле нижнего рычага (запас хода выше рабочего положения)"""
+    return p["z0"] + 2.0 * p["L"] * math.sin(math.radians(a_max_deg)) + p["hc"] + p["buffer_h"]
+
+
+def pan_keyframes(p, frames, segments):
+    """Ключи: [(кадр, поза)] по segments+1 отсчётам от покоя до рабочего. Положение детали между ключами интерполируется линейно, а ход
+    шарнира идёт по дуге: чем больше отсчётов, тем меньше зазор в шарнирах (12 отсчётов: меньше 1 мм модели)"""
+    segments = max(1, int(segments))
+    return [(round(frames * i / float(segments), 3), pan_pose(p, i / float(segments))) for i in range(segments + 1)]
+
+
+def pan_quat_x(theta):
+    return (math.cos(theta / 2.0), math.sin(theta / 2.0), 0.0, 0.0)
+
+
+def _vsub(a, b):
+    return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
+
+
+def _vcross(a, b):
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+def _vnorm(a):
+    ln = math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]) or 1.0
+    return (a[0] / ln, a[1] / ln, a[2] / ln)
+
+
+class PanMesh:
+    """Набор коробок и цилиндров с материалами. Грани обходятся против часовой стрелки снаружи (нормали наружу)"""
+
+    def __init__(self, mats):
+        self.verts, self.faces, self.fmat, self.mats = [], [], [], list(mats)
+
+    def box(self, mat, c, ex, ey, ez, sx, sy, sz):
+        """Коробка с центром c, осями ex, ey, ez (правая тройка единичных векторов), полными размерами sx, sy, sz"""
+        k, m = len(self.verts), self.mats.index(mat)
+        for dx in (-0.5, 0.5):
+            for dy in (-0.5, 0.5):
+                for dz in (-0.5, 0.5):
+                    self.verts.append(tuple(c[i] + dx * sx * ex[i] + dy * sy * ey[i] + dz * sz * ez[i] for i in range(3)))
+        for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)):
+            self.faces.append(tuple(k + i for i in f))
+            self.fmat.append(m)
+
+    def cyl(self, mat, p0, p1, r, n=12):
+        """Цилиндр от p0 до p1 радиуса r, n граней, с крышками"""
+        k, m = len(self.verts), self.mats.index(mat)
+        ah = _vnorm(_vsub(p1, p0))
+        ref = (1.0, 0.0, 0.0) if abs(ah[0]) < 0.9 else (0.0, 1.0, 0.0)
+        u = _vnorm(_vcross(ah, ref))
+        v = _vcross(ah, u)
+        for q in (p0, p1):
+            for i in range(n):
+                a = 2.0 * math.pi * i / n
+                self.verts.append(tuple(q[j] + r * (math.cos(a) * u[j] + math.sin(a) * v[j]) for j in range(3)))
+        for i in range(n):
+            j = (i + 1) % n
+            self.faces.append((k + i, k + j, k + n + j, k + n + i))
+            self.fmat.append(m)
+        self.faces.append(tuple(k + i for i in range(n - 1, -1, -1)))
+        self.fmat.append(m)
+        self.faces.append(tuple(k + n + i for i in range(n)))
+        self.fmat.append(m)
+
+
+PAN_MATS = ("metal_pantograph", "trim_pantograph_insulator", "trim_pantograph_strip")
+PAN_COLORS = {"metal_pantograph": (0.50, 0.52, 0.55, 1.0), "trim_pantograph_insulator": (0.62, 0.50, 0.38, 1.0), "trim_pantograph_strip": (0.04, 0.04, 0.04, 1.0)}
+_PX = (1.0, 0.0, 0.0)
+
+
+def _arm_mesh(L, phi, xb, xt):
+    """Рычаг: два бруса по бокам (x = ±xb) и трубы шарниров на концах (длина ±xt). Origin в нижнем шарнире, форма в позе покоя (направление phi)"""
+    me = PanMesh(PAN_MATS)
+    ey = (0.0, math.cos(phi), math.sin(phi))
+    ez = (0.0, -math.sin(phi), math.cos(phi))
+    for sx in (-1.0, 1.0):
+        me.box("metal_pantograph", (sx * xb, ey[1] * L / 2.0, ey[2] * L / 2.0), _PX, ey, ez, 0.07, L + 0.12, 0.09)
+    for d in (0.0, L):
+        c = (0.0, ey[1] * d, ey[2] * d)
+        me.cyl("metal_pantograph", (-xt, c[1], c[2]), (xt, c[1], c[2]), 0.05)
+    return me
+
+
+def _head_mesh(system):
+    """Полоз: ось шарнира в origin, кронштейн, поперечина, контактная вставка (верх на PAN_HC) и два рога (выше вставки)"""
+    me = PanMesh(PAN_MATS)
+    strip = NEM_USABLE[system] + nem_mm(1.0)
+    bow = PAN_BOW_W[system]
+    me.cyl("metal_pantograph", (-0.30, 0.0, 0.0), (0.30, 0.0, 0.0), 0.05)
+    me.box("metal_pantograph", (0.0, 0.0, 0.04), _PX, (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), 0.5, 0.10, 0.08)
+    me.box("metal_pantograph", (0.0, 0.0, 0.12), _PX, (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), strip + 0.10, 0.07, 0.08)
+    me.box("trim_pantograph_strip", (0.0, 0.0, PAN_HC - 0.03), _PX, (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), strip, 0.12, 0.06)
+    for s in (-1.0, 1.0):
+        a = (s * strip / 2.0, 0.0, 0.16)
+        b = (s * bow / 2.0, 0.0, 0.34)
+        ex = _vnorm(_vsub(b, a))
+        ey = (0.0, 1.0, 0.0)
+        ez = _vcross(ex, ey)
+        ln = math.sqrt(sum((b[i] - a[i]) ** 2 for i in range(3)))
+        me.box("metal_pantograph", tuple((a[i] + b[i]) / 2.0 for i in range(3)), ex, ey, ez, ln + 0.02, 0.07, 0.05)
+    return me
+
+
+def _base_mesh(p):
+    """Основание: рама на четырёх изоляторах, подшипники шарниров. Origin в оси нижнего шарнира (на крыше стоят изоляторы)"""
+    me = PanMesh(PAN_MATS)
+    fy = max(0.8, p["db"] + 0.5)
+    me.box("metal_pantograph", (0.0, 0.0, -0.16), _PX, (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), 1.5, 2.0 * fy, 0.12)
+    ys = [0.0] if p["kind"] == "SINGLE" else [-p["db"], p["db"]]
+    for y in ys:
+        for sx in (-0.45, 0.45):
+            me.box("metal_pantograph", (sx, y, -0.10), _PX, (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), 0.12, 0.30, 0.20)
+    for sx in (-0.6, 0.6):
+        for sy in (-(fy - 0.2), fy - 0.2):
+            me.cyl("trim_pantograph_insulator", (sx, sy, -p["base_h"]), (sx, sy, -0.22), 0.10)
+    return me
+
+
+def pan_build(p):
+    """Детали пантографа в покое: {ключ: {"role", "origin", "moving", "mesh": PanMesh}}; вершины в осях детали (origin вычтен),
+    поворот покоя вшит в меш, поэтому у объекта в покое поворот нулевой"""
+    out = {}
+    pose = pan_pose(p, 0.0)
+    L = p["L"]
+    for key in pan_part_keys(p):
+        origin = pose[key][0]
+        side = 1 if key.endswith("_f") else (-1 if key.endswith("_r") else p["knee"])
+        if key == "base":
+            me = _base_mesh(p)
+        elif key == "head":
+            me = _head_mesh(p["system"])
+        elif key.startswith("lower"):
+            me = _arm_mesh(L, _phi_lower(p["a_rest"], side), 0.42, 0.455)
+        else:
+            me = _arm_mesh(L, _phi_upper(p["a_rest"], side), 0.26, 0.30)
+        out[key] = {"role": pan_role(key, p["n"]), "origin": origin, "moving": key != "base", "mesh": me}
+    return out
+
+
+def pan_world_verts(part, loc, dtheta):
+    """Вершины детали в оси модели при положении loc и повороте dtheta вокруг X (для проверки)"""
+    c, s = math.cos(dtheta), math.sin(dtheta)
+    return [(v[0] + loc[0], v[1] * c - v[2] * s + loc[1], v[1] * s + v[2] * c + loc[2]) for v in part["mesh"].verts]
+
+
+def pan_rest_envelope(parts):
+    """(верх по Z, полная ширина по X) сложенного пантографа в оси модели; вершины в осях деталей плюс origin"""
+    zs, xs = [], []
+    for pt in parts.values():
+        for v in pt["mesh"].verts:
+            zs.append(v[2] + pt["origin"][2])
+            xs.append(v[0] + pt["origin"][0])
+    return max(zs), max(xs) - min(xs)
+
+
+def pan_report(p, parts):
+    """Строки отчёта [(уровень, текст)] о построенном пантографе: размеры, нормы NEM, запас хода"""
+    out = []
+    bh = p["buffer_h"]
+    top, width = pan_rest_envelope(parts)
+    rail_top = top + bh
+    rest_c = pan_contact_z(p, 0.0) + bh
+    work_c = pan_contact_z(p, 1.0) + bh
+    out.append(("INFO", "Пантограф %d (%s, %s): рычаг %.2f м, угол нижнего рычага покой %.1f° и рабочий %.1f°; ось шарниров на Z=%.3f (крыша Z=%.3f, основание %.2f)." %
+                (p["n"], "одноплечевой" if p["kind"] == "SINGLE" else "ромб", "Breit" if p["system"] == "WIDE" else "Schmal", p["L"],
+                 math.degrees(p["a_rest"]), math.degrees(p["a_work"]), p["z0"], p["roof_z"], p["base_h"])))
+    out.append(("INFO", "Контакт над рельсом: покой %.3f, рабочее %.3f м (в мм модели H0: %.1f и %.1f). NEM 201: провод %.3f..%.3f м (HF1..HF3), NEM 202: рабочая зона %.3f..%.3f м (HS1..HS2)." %
+                (rest_c, work_c, rest_c / NEM_MM, work_c / NEM_MM, NEM_WIRE[0], NEM_WIRE[2], NEM_WORK[0], NEM_WORK[1])))
+    reach = pan_reach(p)
+    out.append(("INFO", "Запас хода: при угле нижнего рычага 60° контакт на %.3f м над рельсом (до HS2 нужно %.3f)." % (reach, NEM_WORK[1])))
+    if reach < NEM_WORK[1]:
+        out.append(("WARN", "Рычаги не достают до верхней рабочей границы NEM 202 (HS2 %.3f м): запас хода %.3f м. Удлините рычаг." % (NEM_WORK[1], reach)))
+    if not NEM_WORK[0] - 1e-6 <= work_c <= NEM_WORK[1] + 1e-6:
+        out.append(("WARN", "Рабочая высота контакта %.3f м вне рабочей зоны NEM 202 (%.3f..%.3f)." % (work_c, NEM_WORK[0], NEM_WORK[1])))
+    if rail_top > NEM_ENV_H + 1e-6:
+        out.append(("WARN", "Сложенный пантограф выше габарита NEM 301 (H4 %.3f м над рельсом): верх %.3f. Опустите крышу или основание (высота основания не меньше 0.32)." % (NEM_ENV_H, rail_top)))
+    if width > NEM_ENV_W + 1e-6:
+        out.append(("WARN", "Сложенный пантограф шире габарита NEM 301 (B2 %.3f м): ширина %.3f." % (NEM_ENV_W, width)))
+    return out
+
+
+def pan_uv1(verts, faces):
+    """UV1: плоская проекция каждой грани по преобладающей оси нормали, 1 единица UV на 4 м. Список (u, v) по углам граней в порядке faces"""
+    out = []
+    for f in faces:
+        n = [0.0, 0.0, 0.0]
+        for i in range(len(f)):   # нормаль Ньюэлла
+            a, b = verts[f[i]], verts[f[(i + 1) % len(f)]]
+            n[0] += (a[1] - b[1]) * (a[2] + b[2])
+            n[1] += (a[2] - b[2]) * (a[0] + b[0])
+            n[2] += (a[0] - b[0]) * (a[1] + b[1])
+        ax = max(range(3), key=lambda i: abs(n[i]))
+        ia, ib = [i for i in range(3) if i != ax]
+        for vi in f:
+            out.append((verts[vi][ia] * 0.25, verts[vi][ib] * 0.25))
+    return out
+
+
+def pan_uv2(faces):
+    """UV2: каждая грань правильным многоугольником в своей ячейке сетки листа, острова не перекрываются"""
+    n = len(faces)
+    g = max(1, int(math.ceil(math.sqrt(n))))
+    cell = 1.0 / g
+    out = []
+    for fi, f in enumerate(faces):
+        cx, cy = (fi % g + 0.5) * cell, (fi // g + 0.5) * cell
+        m = len(f)
+        r = cell * 0.4
+        for k in range(m):
+            a = 2.0 * math.pi * k / m + math.pi / m
+            out.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+    return out
+# <<< pantograph-math
 
 
 def _rows(m):
@@ -1243,6 +1569,260 @@ def add_buffer_empties(scene):
     e.location = (0.0, hi_y, 0.0)
     e["role"] = "buffer_1"
     return [e.name], None
+
+
+# ---------------------------------------------------------------- Пантограф (ATTN_24 §24.16): детали, роли, ключи подъёма
+
+PAN_PROP = "ec_pantograph"            # номер пантографа на каждом созданном объекте: по нему детали находятся и заменяются
+PAN_ROLE_RE = re.compile(r"^pantograph(?:_(lower|upper|head))?(?:_([fr]))?_(\d+)$")
+
+
+def object_fcurves(obj, action):
+    """Кривые действия, относящиеся к этому объекту: у многослотового действия (Blender 4.4+) только его слот, иначе все"""
+    ad = obj.animation_data
+    slot = getattr(ad, "action_slot", None) if ad is not None else None
+    if slot is None:
+        return list(iter_fcurves(action))
+    out = []
+    try:
+        for layer in action.layers:
+            for strip in layer.strips:
+                for cb in strip.channelbags:
+                    if cb.slot_handle == slot.handle:
+                        out.extend(cb.fcurves)
+    except (AttributeError, RuntimeError, TypeError):
+        return list(iter_fcurves(action))
+    return out
+
+
+def pan_objects(n):
+    return [o for o in bpy.data.objects if o.get(PAN_PROP) == n]
+
+
+def pan_material(name):
+    mat = bpy.data.materials.get(name)
+    if mat is not None:
+        return mat
+    mat = bpy.data.materials.new(name)
+    _set_attrs(mat, use_nodes=True)
+    nt = mat.node_tree
+    bsdf = next((nd for nd in nt.nodes if nd.type == "BSDF_PRINCIPLED"), None)
+    if bsdf is not None:
+        col = PAN_COLORS[name]
+        bsdf.inputs["Base Color"].default_value = col
+        bsdf.inputs["Roughness"].default_value = 0.55
+        if "Metallic" in bsdf.inputs:
+            bsdf.inputs["Metallic"].default_value = 0.6 if name.startswith("metal_") else 0.0
+    _set_attrs(mat, diffuse_color=PAN_COLORS[name])
+    return mat
+
+
+def pan_auto_roof(scene, body):
+    """Верх модели по Z в осях кузова: самый высокий меш, кроме деталей пантографов. None, если мешей нет"""
+    top = None
+    inv = body.matrix_world.inverted()
+    for o in export_set(body):
+        if o.type != "MESH" or o.get(PAN_PROP) is not None or o.name in (INS_MESH, LET_MESH):
+            continue
+        z = (inv @ world_bbox(o)[1]).z
+        top = z if top is None else max(top, z)
+    return top
+
+
+def remove_pantograph(n):
+    """Убирает детали пантографа n, их меши и действие mech_pantograph_<n>. Возвращает число объектов"""
+    objs = pan_objects(n)
+    meshes = [o.data for o in objs if o.type == "MESH"]
+    for o in objs:
+        bpy.data.objects.remove(o, do_unlink=True)
+    for me in meshes:
+        if me.users == 0:
+            bpy.data.meshes.remove(me)
+    act = bpy.data.actions.get("mech_pantograph_%d" % n)
+    if act is not None and act.users == 0:
+        bpy.data.actions.remove(act)
+    return len(objs)
+
+
+def pan_bake_keys(scene, n, p, objs, frames, segments=12, bx=0.0):
+    """Ключи подъёма: одно действие mech_pantograph_<n> на все подвижные детали (слоты действия, Blender 4.4+), кадры от 0 до frames,
+    поза покоя на кадре 0, интерполяция Linear. objs: {ключ: объект}. Возвращает текст ошибки или None"""
+    if "slots" not in bpy.types.Action.bl_rna.properties:
+        return "Ключи подъёма нужны Blender 4.4 или новее (слоты действия): детали созданы без анимации"
+    name = "mech_pantograph_%d" % n
+    moving = {k: o for k, o in objs.items() if k != "base"}
+    for o in moving.values():
+        if o.animation_data is not None:
+            o.animation_data_clear()
+    old = bpy.data.actions.get(name)
+    if old is not None:
+        if old.users:
+            return "Действие '%s' занято другим объектом: переименуйте его" % name
+        bpy.data.actions.remove(old)
+    kfs = pan_keyframes(p, frames, segments)
+    act = bpy.data.actions.new(name)
+    edit = bpy.context.preferences.edit
+    prev = edit.keyframe_new_interpolation_type
+    edit.keyframe_new_interpolation_type = "LINEAR"
+    try:
+        for key, ob in moving.items():
+            ob.rotation_mode = "QUATERNION"
+            ad = ob.animation_data_create()
+            slot = act.slots.new(id_type="OBJECT", name=ob.name)
+            ad.action = act
+            ad.action_slot = slot
+            for frame, pose in kfs:
+                loc, th = pose[key]
+                ob.location = (loc[0] + bx, loc[1], loc[2])
+                ob.rotation_quaternion = pan_quat_x(th)
+                ob.keyframe_insert("location", frame=frame)
+                ob.keyframe_insert("rotation_quaternion", frame=frame)
+            loc0 = kfs[0][1][key][0]
+            ob.location = (loc0[0] + bx, loc0[1], loc0[2])
+            ob.rotation_quaternion = (1.0, 0.0, 0.0, 0.0)
+    finally:
+        edit.keyframe_new_interpolation_type = prev
+    set_linear(act)
+    if scene.frame_end < int(math.ceil(frames)):
+        scene.frame_end = int(math.ceil(frames))
+    scene.frame_set(int(kfs[0][0]))   # поза покоя на экране и на экспорте
+    return None
+
+
+def make_pantograph(context, s):
+    """Строит пантограф по настройкам панели: детали детьми кузова, роли, origin в шарнирах, поза покоя, ключи подъёма (если включены).
+    Возвращает (текст ошибки или None, строки отчёта)"""
+    scene = context.scene
+    bodies = find_body(scene)
+    if len(bodies) != 1:
+        return "Нужен ровно один объект с role = body", []
+    body = bodies[0]
+    n = int(s.pan_n)
+    roof = s.pan_roof_z if abs(s.pan_roof_z) > 1e-6 else pan_auto_roof(scene, body)
+    if roof is None:
+        return "В модели нет мешей: нечего брать за крышу, задайте «Верх крыши Z»", []
+    try:
+        p = pan_params(kind=s.pan_kind, system=s.pan_system, n=n, y0=s.pan_y0, roof_z=roof, base_h=s.pan_base_h,
+                       work_rail=s.pan_work_rail, buffer_h=s.buffer_h, knee=int(s.pan_knee), a_work_deg=s.pan_a_work, arm_len=s.pan_arm_len)
+    except ValueError as e:
+        return str(e), []
+    parts = pan_build(p)
+    for pt in parts.values():
+        other = bpy.data.objects.get(pt["role"])
+        if other is not None and other.get(PAN_PROP) != n:
+            return "Объект '%s' уже есть в файле (не от этого инструмента): переименуйте или удалите" % pt["role"], []
+    remove_pantograph(n)
+    coll = body.users_collection[0] if body.users_collection else scene.collection
+    made = {}
+    for key, pt in parts.items():
+        m = pt["mesh"]
+        me = bpy.data.meshes.new(pt["role"])
+        me.from_pydata(m.verts, [], m.faces)
+        me.update()
+        for mn in m.mats:
+            me.materials.append(pan_material(mn))
+        for poly, mi in zip(me.polygons, m.fmat):
+            poly.material_index = mi
+        for uv_name, uvs in (("UV1", pan_uv1(m.verts, m.faces)), ("UV2", pan_uv2(m.faces))):
+            layer = me.uv_layers.new(name=uv_name)
+            layer.data.foreach_set("uv", [c for uv in uvs for c in uv])
+        ob = bpy.data.objects.new(pt["role"], me)
+        coll.objects.link(ob)
+        ob.parent = body
+        ob.location = pt["origin"]
+        ob["role"] = pt["role"]
+        ob[PAN_PROP] = n
+        ob["ec_pan_key"] = key
+        if pt["moving"]:
+            ob.rotation_mode = "QUATERNION"
+            ob["ec_compound"] = "pantograph_%d" % n   # составной механизм: сдвиг и поворот вместе допустимы, одно действие mech_pantograph_<n>
+            ob["mech_id"] = "pantograph_%d" % n
+        if key == "head":
+            ob["ec_contact_h"] = round(p["hc"], 4)   # верх контактной вставки над осью шарнира: проверка берёт по нему высоту контакта
+        if key == "base":
+            ob["ec_pan"] = json.dumps(p)
+        made[key] = ob
+    items = pan_report(p, parts)
+    items.append(("INFO", "Детали (дети кузова, origin в шарнирах, поворот покоя нулевой): %s." % ", ".join(pt["role"] for pt in parts.values()), ))
+    items = [(it[0], it[1], None) for it in items]
+    if s.pan_keys:
+        err = pan_bake_keys(scene, n, p, made, s.mech_frames)
+        if err:
+            items.append(("WARN", err, None))
+        else:
+            items.append(("INFO", "Действие mech_pantograph_%d: кадры 0..%d, поза покоя на кадре 0, рабочая на последнем; Id механизма pantograph_%d." % (n, s.mech_frames, n), None))
+            items.append(("INFO", "Паспорт: MechanismConfig id = &\"pantograph_%d\", actuator = ANIM (anim_name по умолчанию mech_pantograph_%d), duration 2..4 с; ось и ход не нужны." % (n, n), None))
+    else:
+        items.append(("INFO", "Ключи не созданы (выключена галка): кнопка «Ключи подъёма» поставит их по параметрам основания.", None))
+    return None, items
+
+
+def pan_rekey(context, n, frames):
+    """Заново ставит положение и ключи деталей пантографа n по параметрам основания (ec_pan) и его положению. Возвращает (ошибка, строки)"""
+    objs = {o.get("ec_pan_key"): o for o in pan_objects(n) if isinstance(o.get("ec_pan_key"), str)}
+    base = objs.get("base")
+    if base is None or not isinstance(base.get("ec_pan"), str):
+        return "Пантограф %d не найден (нет основания с параметрами ec_pan): создайте его кнопкой «Создать пантограф»" % n, []
+    try:
+        p = json.loads(base["ec_pan"])
+    except ValueError:
+        return "Параметры ec_pan основания не читаются", []
+    p["y0"], p["z0"] = base.location.y, base.location.z
+    p["roof_z"] = p["z0"] - p["base_h"]
+    missing = [k for k in pan_part_keys(p) if k not in objs]
+    if missing:
+        return "Нет деталей: %s. Создайте пантограф заново" % ", ".join(pan_role(k, n) for k in missing), []
+    base["ec_pan"] = json.dumps(p)
+    err = pan_bake_keys(context.scene, n, p, objs, frames, bx=base.location.x)
+    if err:
+        return err, []
+    return None, [("INFO", "Ключи mech_pantograph_%d переставлены по основанию: Y %.3f, Z %.3f." % (n, p["y0"], p["z0"]), None)]
+
+
+def check_pantographs(objs, buffer_h):
+    """Проверка пантографов (роли pantograph*): схема ролей, набор деталей, габарит сложенного по NEM 301, рабочая высота по NEM 202.
+    Возвращает [(уровень, текст, имя объекта|None)]; вызывается на кадре покоя"""
+    out = []
+    groups = {}
+    for o in objs:
+        r = role_of(o) or ""
+        if not r.startswith("pantograph"):
+            continue
+        m = PAN_ROLE_RE.match(r)
+        if not m:
+            out.append(("WARN", "Объект '%s': роль '%s' не по схеме pantograph[_lower|_upper|_head][_f|_r]_<n> (ATTN_24 §24.4)." % (o.name, r), o.name))
+            continue
+        groups.setdefault(int(m.group(3)), []).append((m.group(1) or "base", o))
+    for n, lst in sorted(groups.items()):
+        kinds = {k for k, _ in lst}
+        if "head" not in kinds:
+            out.append(("WARN", "Пантограф %d: нет полоза pantograph_head_%d, высоту контакта проверить нельзя." % (n, n), None))
+        if kinds - {"base"} and not {"lower", "upper"} <= kinds:
+            out.append(("WARN", "Пантограф %d: нет рычагов pantograph_lower_%d и pantograph_upper_%d." % (n, n, n), None))
+        boxes = [world_bbox(o) for _, o in lst if o.type == "MESH"]
+        if boxes:
+            top = max(b[1][2] for b in boxes) + buffer_h
+            width = max(b[1][0] for b in boxes) - min(b[0][0] for b in boxes)
+            out.append(("INFO", "Пантограф %d в покое: верх %.3f м над рельсом (NEM 301, H4: %.3f), ширина %.3f м (B2: %.3f)." % (n, top, NEM_ENV_H, width, NEM_ENV_W), None))
+            if top > NEM_ENV_H + 0.005:
+                out.append(("WARN", "Пантограф %d в покое выше габарита NEM 301 (H4 %.3f м над рельсом): верх %.3f. Все части, и сложенный пантограф, должны быть внутри." % (n, NEM_ENV_H, top), None))
+            if width > NEM_ENV_W + 0.005:
+                out.append(("WARN", "Пантограф %d в покое шире габарита NEM 301 (B2 %.3f м): ширина %.3f." % (n, NEM_ENV_W, width), None))
+        head = next((o for k, o in lst if k == "head"), None)
+        hc = head.get("ec_contact_h") if head is not None else None
+        if head is not None and isinstance(hc, (int, float)):
+            z_end = None
+            for act in object_actions(head):
+                for fc in object_fcurves(head, act):
+                    if fc.data_path == "location" and fc.array_index == 2 and len(fc.keyframe_points) > 1:
+                        z_end = fc.keyframe_points[-1].co[1]
+            if z_end is not None:
+                work = z_end + hc + buffer_h
+                out.append(("INFO", "Пантограф %d, рабочее положение: контакт на %.3f м над рельсом (NEM 201: провод %.3f..%.3f, NEM 202: рабочая зона %.3f..%.3f)." %
+                            (n, work, NEM_WIRE[0], NEM_WIRE[2], NEM_WORK[0], NEM_WORK[1]), None))
+                if not NEM_WORK[0] - 0.005 <= work <= NEM_WORK[1] + 0.005:
+                    out.append(("WARN", "Пантограф %d: рабочая высота контакта %.3f м вне рабочей зоны NEM 202 (%.3f..%.3f)." % (n, work, NEM_WORK[0], NEM_WORK[1]), None))
+    return out
 
 
 def mesh_datas(scene):
@@ -2586,6 +3166,20 @@ class ECSettings(bpy.types.PropertyGroup):
     copy_center: BoolProperty(name="Origin в центр габарита", description="Для копий колёсных пар: origin в центр оси (центр габарита)", default=True)
     cycle_id: StringProperty(name="Id цикла", description="Действие цикла привода станет mech_<id>", default="drive")
     mech_frames: IntProperty(name="Кадров хода", description="Длина хода механизма в кадрах (24 кадра = 1 с при 24 к/с)", default=24, min=2, max=600)
+    pan_kind: EnumProperty(name="Тип", description="Одноплечевой (Z-образный, колено в сторону) или ромб (две пары рычагов, ножницы)",
+                           items=[("SINGLE", "Одноплечевой", ""), ("DIAMOND", "Ромб (ножницы)", "")], default="SINGLE")
+    pan_system: EnumProperty(name="Система", description="NEM 201 и 202: Breit (DB, ÖBB: широкий полоз 1.95 м, нужная ширина вставки 18 мм) или Schmal (SBB, FS, SNCF: полоз 1.45 м, 10 мм)",
+                             items=[("WIDE", "Breit (широкий)", ""), ("NARROW", "Schmal (узкий)", "")], default="WIDE")
+    pan_n: IntProperty(name="Номер", description="Номер пантографа: роли pantograph_<n>, pantograph_head_<n> и действие mech_pantograph_<n>. Повторное создание с тем же номером заменяет прежний", default=1, min=1, max=9)
+    pan_y0: FloatProperty(name="Положение по Y", description="Где на крыше стоит ось нижнего шарнира: Y в осях модели (+Y нос)", default=0.0, min=-40.0, max=40.0, precision=3)
+    pan_roof_z: FloatProperty(name="Верх крыши Z", description="Z верха крыши в осях модели. 0: взять верх самого высокого меша кузова", default=0.0, min=-5.0, max=10.0, precision=3)
+    pan_base_h: FloatProperty(name="Основание, м", description="Высота оси шарниров над крышей (изоляторы и рама), не меньше 0.32", default=0.4, min=0.32, max=1.5, precision=2)
+    pan_knee: EnumProperty(name="Колено", description="Одноплечевой: в какую сторону смотрит колено", items=[("-1", "Назад (-Y)", ""), ("1", "Вперёд (+Y)", "")], default="-1")
+    pan_work_rail: FloatProperty(name="Контакт, м над рельсом", description="Высота контактной вставки над головкой рельса в рабочем положении. По умолчанию NEM 201 HF2: 69 мм в H0 = 6.003 (HF1..HF3: 5.22..6.351)",
+                                 default=NEM_WIRE[1], min=NEM_WORK[0], max=NEM_WORK[1], precision=3)
+    pan_a_work: FloatProperty(name="Рабочий угол, °", description="Угол нижнего рычага над горизонталью в рабочем положении: по нему подбирается длина рычага (если «Длина рычага» 0). Меньше градусов, длиннее рычаг", default=30.0, min=15.0, max=60.0, precision=1)
+    pan_arm_len: FloatProperty(name="Длина рычага, м", description="0: подобрать по рабочему углу (0.8..2.4 м)", default=0.0, min=0.0, max=2.4, precision=2)
+    pan_keys: BoolProperty(name="Сразу ключи подъёма", description="Создать действие mech_pantograph_<n>: покой на кадре 0, рабочее положение на кадре «Кадров хода» (Blender 4.4+)", default=True)
     wrap: IntProperty(name="Перенос строк", description="Ширина строки отчёта в панели, символов (подберите под ширину панели)", default=46, min=24, max=200)
     show_info: BoolProperty(name="Показывать INFO", description="В панели показывать и справочные строки (габариты, заготовки конфигов); в окне и буфере обмена они есть всегда", default=False)
     brush: BoolProperty(name="Нужна кисть (UV2)", description="Отсутствие второй UV-карты считать предупреждением", default=False)
@@ -3134,6 +3728,57 @@ class EC_OT_mech_id_from_action(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class EC_OT_pantograph_make(bpy.types.Operator):
+    bl_idname = "ec.pantograph_make"
+    bl_label = "Создать пантограф"
+    bl_description = ("Строит простой пантограф по NEM 201/202/301 (H0): основание на изоляторах, рычаги, полоз с контактной вставкой. Детали это дети кузова с ролями "
+                      "pantograph_<n>, pantograph_lower_<n>, pantograph_upper_<n>, pantograph_head_<n>, origin в шарнирах, поворот покоя нулевой. "
+                      "С галкой «Сразу ключи подъёма» ставит действие mech_pantograph_<n> (Blender 4.4+). Повторный запуск с тем же номером заменяет прежний пантограф")
+
+    def execute(self, context):
+        s = settings(context.scene)
+        err, items = make_pantograph(context, s)
+        if err:
+            publish_report("Пантограф", format_report([("ERROR", err, None)]), REPORT_TEXT)
+            self.report({"ERROR"}, err)
+            return {"CANCELLED"}
+        text = format_report(items)
+        copied = publish_report("Пантограф", text, REPORT_TEXT)
+        print(text)
+        e, w, i = summarize(items)
+        self.report({"WARNING"} if w else {"INFO"}, "Пантограф %d создан. WARN %d. %s" % (s.pan_n, w, "Отчёт скопирован в буфер обмена" if copied else "Отчёт в тексте EC_report"))
+        return {"FINISHED"}
+
+
+class EC_OT_pantograph_keys(bpy.types.Operator):
+    bl_idname = "ec.pantograph_keys"
+    bl_label = "Ключи подъёма"
+    bl_description = ("Заново ставит ключи пантографа с номером из поля «Номер» по параметрам и положению его основания (сдвинули основание по крыше или потеряли ключи): "
+                      "одно действие mech_pantograph_<n> на все подвижные детали, Blender 4.4+")
+
+    def execute(self, context):
+        s = settings(context.scene)
+        err, items = pan_rekey(context, int(s.pan_n), s.mech_frames)
+        if err:
+            self.report({"ERROR"}, err)
+            return {"CANCELLED"}
+        publish_report("Ключи пантографа", format_report(items), REPORT_TEXT)
+        self.report({"INFO"}, items[0][1])
+        return {"FINISHED"}
+
+
+class EC_OT_pantograph_remove(bpy.types.Operator):
+    bl_idname = "ec.pantograph_remove"
+    bl_label = "Удалить пантограф"
+    bl_description = "Удаляет все детали пантографа с номером из поля «Номер» (объекты, меши, действие mech_pantograph_<n>)"
+
+    def execute(self, context):
+        n = int(settings(context.scene).pan_n)
+        k = remove_pantograph(n)
+        self.report({"INFO"} if k else {"WARNING"}, "Удалено объектов: %d" % k if k else "Пантографа %d в сцене нет" % n)
+        return {"FINISHED"}
+
+
 class EC_OT_text_to_tex(bpy.types.Operator):
     bl_idname = "ec.text_to_tex"
     bl_label = "Текст в текстуру"
@@ -3426,6 +4071,33 @@ class EC_PT_mech(_ECSub):
         box.operator("ec.linear_keys", icon="IPO_LINEAR")
 
 
+class EC_PT_pantograph(_ECSub):
+    bl_label = "3б. Пантограф (процедурный)"
+    bl_idname = "EC_PT_pantograph"
+
+    def draw(self, context):
+        box = self.layout
+        s = settings(context.scene)
+        col = box.column(align=True)
+        col.prop(s, "pan_kind")
+        col.prop(s, "pan_system")
+        col.prop(s, "pan_n")
+        col.prop(s, "pan_y0")
+        col.prop(s, "pan_roof_z")
+        col.prop(s, "pan_base_h")
+        if s.pan_kind == "SINGLE":
+            col.prop(s, "pan_knee")
+        col.prop(s, "pan_work_rail")
+        col.prop(s, "pan_a_work")
+        col.prop(s, "pan_arm_len")
+        col.prop(s, "mech_frames")
+        box.prop(s, "pan_keys")
+        box.operator("ec.pantograph_make", icon="MOD_SOLIDIFY")
+        row = box.row(align=True)
+        row.operator("ec.pantograph_keys", icon="ACTION")
+        row.operator("ec.pantograph_remove", icon="X")
+
+
 class EC_PT_export(_ECSub):
     bl_label = "4. Экспорт"
     bl_idname = "EC_PT_export"
@@ -3475,8 +4147,8 @@ class EC_PT_report(_ECSub):
 
 
 CLASSES = (ECSettings, EC_OT_check, EC_OT_show_report, EC_OT_copy_report, EC_OT_open_report, EC_OT_set_role, EC_OT_clear_role, EC_OT_add_buffers,
-           EC_OT_prepare, EC_OT_static_body, EC_OT_clean_copy, EC_OT_parent_body, EC_OT_make_unit, EC_OT_linear_keys, EC_OT_bake_cycle, EC_OT_make_uvs, EC_OT_remove_uv2, EC_OT_add_uv2_weight, EC_OT_pack_uv2, EC_OT_uv2_report, EC_OT_trim_uvs, EC_OT_refs, EC_OT_text_to_tex, EC_OT_text_plate, EC_OT_text_plate_clear, EC_OT_text_to_mesh, EC_OT_mech_key, EC_OT_mech_id_from_action, EC_OT_prefix_add, EC_OT_prefix_remove, EC_OT_export,
-           EC_PT_panel, EC_PT_roles, EC_PT_prep, EC_PT_text, EC_PT_mech, EC_PT_export, EC_PT_check, EC_PT_report)
+           EC_OT_prepare, EC_OT_static_body, EC_OT_clean_copy, EC_OT_parent_body, EC_OT_make_unit, EC_OT_linear_keys, EC_OT_bake_cycle, EC_OT_make_uvs, EC_OT_remove_uv2, EC_OT_add_uv2_weight, EC_OT_pack_uv2, EC_OT_uv2_report, EC_OT_trim_uvs, EC_OT_refs, EC_OT_text_to_tex, EC_OT_text_plate, EC_OT_text_plate_clear, EC_OT_text_to_mesh, EC_OT_mech_key, EC_OT_mech_id_from_action, EC_OT_pantograph_make, EC_OT_pantograph_keys, EC_OT_pantograph_remove, EC_OT_prefix_add, EC_OT_prefix_remove, EC_OT_export,
+           EC_PT_panel, EC_PT_roles, EC_PT_prep, EC_PT_text, EC_PT_mech, EC_PT_pantograph, EC_PT_export, EC_PT_check, EC_PT_report)
 
 
 def register():

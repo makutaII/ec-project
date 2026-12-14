@@ -52,6 +52,13 @@ ANCHOR_PREFIXES = ("anchor_", "light_", "lamp_", "headlight", "taillight", "cab_
 # Проверяется только высота оси буфера. В единицах игры (1 единица = 1 м прототипа, масштаб 1:87): 12.2 мм = 1.061, ±0.5 мм = ±0.043
 BUFFER_H = 1.061
 BUFFER_TOL = 0.043
+# Пантограф (ATTN_24 §24.16), H0, нормальная колея; 1 мм модели = 0.087 единицы игры. Держать в синхроне с tools/blender/ec_model_tools.py (блок pantograph-math)
+NEM_MM = 0.087
+NEM_WIRE = (60 * NEM_MM, 69 * NEM_MM, 73 * NEM_MM)   # NEM 201: HF1, HF2, HF3
+NEM_WORK = (60 * NEM_MM, 75 * NEM_MM)                # NEM 202: HS1, HS2 (рабочая зона токосъёма)
+NEM_ENV_W = 27 * NEM_MM                              # NEM 301: B2 (ширина вверху)
+NEM_ENV_H = 55 * NEM_MM                              # NEM 301: H4 (высота над головкой рельса)
+PAN_ROLE_RE = re.compile(r"^pantograph(?:_(lower|upper|head))?(?:_([fr]))?_(\d+)$")
 TRI_BUDGET = {"wagon": 40000, "loco": 60000, "building": 30000}
 
 COMP_FMT = {5120: "b", 5121: "B", 5122: "h", 5123: "H", 5125: "I", 5126: "f"}
@@ -830,6 +837,7 @@ def main():
             rep.add("WARN", "Анимация '%s': имя не mech_<id>. Для механизмов принято mech_door_l и т.п." % aname)
         by_node = {}
         cycle_nodes = []
+        compound_nodes = []
         for ch in a.get("channels", []):
             tgt = ch["target"]
             if "node" not in tgt:
@@ -847,6 +855,9 @@ def main():
             ex_n = nodes[ni].get("extras")
             if isinstance(ex_n, dict) and isinstance(ex_n.get("ec_cycle"), str):
                 cycle_nodes.append((ni, chans))   # деталь цикла привода: проверяется отдельно, сдвиг и поворот вместе допустимы
+                continue
+            if isinstance(ex_n, dict) and isinstance(ex_n.get("ec_compound"), str):
+                compound_nodes.append((ni, chans, ex_n))   # деталь составного механизма (пантограф): сдвиг и поворот вместе допустимы
                 continue
             tr = chans.get("translation")
             ro = chans.get("rotation")
@@ -882,6 +893,27 @@ def main():
                         (aname, part_role or "<role не задана, узел '%s'>" % nm, actuator, fmt3(axis), travel, " (градусы)" if actuator == "ROTATE" else "", dur))
             else:
                 rep.add("WARN", "Анимация '%s', узел '%s': движения между первым и последним ключом нет." % (aname, nm))
+
+        if compound_nodes:
+            ids = sorted({str(ex["ec_compound"]) for _, _, ex in compound_nodes})
+            nonlin = any(a["samplers"][ch["sampler"]].get("interpolation", "LINEAR") != "LINEAR" for _, chans, _ex in compound_nodes for ch in chans.values())
+            if aname != "mech_" + ids[0] or len(ids) > 1:
+                rep.add("WARN", "Составной механизм '%s': у узлов ec_compound = %s, а анимация называется '%s' (ожидается mech_<ec_compound>)." % (aname, ", ".join(ids), aname))
+            if nonlin:
+                rep.add("WARN", "Составной механизм '%s': интерполяция не Linear (в Blender кнопка «Ключи → Linear»)." % aname)
+            rep.add("INFO", "Составной механизм '%s': узлов %d (%s). Заготовка MechanismConfig: id = &\"%s\", actuator = ANIM, anim_name = &\"%s\", source = COMMAND; "
+                            "одно состояние 0..1 ведёт все узлы, part_role, axis и travel не нужны, duration 2-4 с." %
+                    (aname, len(compound_nodes), ", ".join(role_of(ni) or node_name(g, ni) for ni, _, _ in compound_nodes), ids[0], aname))
+            for ni, chans, ex in compound_nodes:
+                hc = ex.get("ec_contact_h")
+                if (role_of(ni) or "").startswith("pantograph_head_") and "translation" in chans and isinstance(hc, (int, float)):
+                    smp = a["samplers"][chans["translation"]["sampler"]]
+                    vals = read_accessor(g, binb, smp["output"])
+                    work = vals[-1][1] + hc + abs_y
+                    rep.add("INFO", "Пантограф '%s': контакт в рабочем положении на %.3f м над рельсом (NEM 201: провод %.3f..%.3f, NEM 202: рабочая зона %.3f..%.3f)." %
+                            (node_name(g, ni), work, NEM_WIRE[0], NEM_WIRE[2], NEM_WORK[0], NEM_WORK[1]))
+                    if not NEM_WORK[0] - 0.005 <= work <= NEM_WORK[1] + 0.005:
+                        rep.add("WARN", "Пантограф '%s': рабочая высота контакта %.3f м вне рабочей зоны NEM 202 (%.3f..%.3f)." % (node_name(g, ni), work, NEM_WORK[0], NEM_WORK[1]))
 
         if cycle_nodes:
             open_names, nonlin, steps = [], False, 0
@@ -999,6 +1031,27 @@ def main():
             rep.add("WARN", "Оси буферов разной высоты (разброс %.3f)." % (max(ys) - min(ys)))
     else:
         rep.add("INFO", "Узлов с ролью buffer* нет: высоту буфера автоматически проверить нельзя. Для проверки задайте роль buffer_1 мешу или пустышке на оси буфера.")
+
+    # ---- Пантограф: схема ролей и габарит сложенного (NEM 301) ----
+    pan_nodes = [i for i in range(len(nodes)) if (role_of(i) or "").startswith("pantograph")]
+    for i in pan_nodes:
+        if not PAN_ROLE_RE.match(role_of(i)):
+            rep.add("WARN", "Узел '%s': роль '%s' не по схеме pantograph[_lower|_upper|_head][_f|_r]_<n> (ATTN_24 §24.4)." % (node_name(g, i), role_of(i)))
+    boxed = [i for i in pan_nodes if i in part_bbox]
+    if boxed:
+        tops, xlo, xhi = [], [], []
+        for i in boxed:
+            lo_, hi_ = part_bbox[i]
+            wt = world_translation(i)
+            tops.append(hi_[1] + wt[1])
+            xlo.append(lo_[0] + wt[0])
+            xhi.append(hi_[0] + wt[0])
+        top_rail, width = max(tops) + abs_y, max(xhi) - min(xlo)
+        rep.add("INFO", "Пантограф в покое: верх %.3f м над рельсом (NEM 301, H4: %.3f), ширина %.3f м (B2: %.3f)." % (top_rail, NEM_ENV_H, width, NEM_ENV_W))
+        if top_rail > NEM_ENV_H + 0.005:
+            rep.add("WARN", "Пантограф в покое выше габарита NEM 301 (H4 %.3f м над рельсом): верх %.3f. Сложенный пантограф тоже должен быть внутри габарита." % (NEM_ENV_H, top_rail))
+        if width > NEM_ENV_W + 0.005:
+            rep.add("WARN", "Пантограф в покое шире габарита NEM 301 (B2 %.3f м): ширина %.3f." % (NEM_ENV_W, width))
 
     # ---- Якоря света ----
     anchors = [i for i in range(len(nodes)) if (role_of(i) or "").startswith(ANCHOR_PREFIXES)]
