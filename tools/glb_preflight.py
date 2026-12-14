@@ -52,8 +52,10 @@ ANCHOR_PREFIXES = ("anchor_", "light_", "lamp_", "headlight", "taillight", "cab_
 # Проверяется только высота оси буфера. В единицах игры (1 единица = 1 м прототипа, масштаб 1:87): 12.2 мм = 1.061, ±0.5 мм = ±0.043
 BUFFER_H = 1.061
 BUFFER_TOL = 0.043
-# Пантограф (ATTN_24 §24.16), H0, нормальная колея; 1 мм модели = 0.087 единицы игры. Держать в синхроне с tools/blender/ec_model_tools.py (блок pantograph-math)
-NEM_MM = 0.087
+# Пантограф (ATTN_24 §24.16), H0, нормальная колея. UNIT_MM: мм модели H0 в одной единице игры (1 единица = 1 см модели). Держать в синхроне
+# с tools/blender/ec_model_tools.py (блок pantograph-math)
+UNIT_MM = 10.0
+NEM_MM = 1.0 / UNIT_MM
 NEM_WIRE = (60 * NEM_MM, 69 * NEM_MM, 73 * NEM_MM)   # NEM 201: HF1, HF2, HF3
 NEM_WORK = (60 * NEM_MM, 75 * NEM_MM)                # NEM 202: HS1, HS2 (рабочая зона токосъёма)
 NEM_ENV_W = 27 * NEM_MM                              # NEM 301: B2 (ширина вверху)
@@ -947,15 +949,25 @@ def main():
                             "одно состояние 0..1 ведёт все узлы, part_role, axis и travel не нужны, duration 2-4 с." %
                     (aname, len(compound_nodes), ", ".join(role_of(ni) or node_name(g, ni) for ni, _, _ in compound_nodes), ids[0], aname))
             for ni, chans, ex in compound_nodes:
-                hc = ex.get("ec_contact_h")
-                if (role_of(ni) or "").startswith("pantograph_head_") and "translation" in chans and isinstance(hc, (int, float)):
-                    smp = a["samplers"][chans["translation"]["sampler"]]
-                    vals = read_accessor(g, binb, smp["output"])
-                    work = vals[-1][1] + hc + abs_y
-                    rep.add("INFO", "Пантограф '%s': контакт в рабочем положении на %.3f м над рельсом (NEM 201: провод %.3f..%.3f, NEM 202: рабочая зона %.3f..%.3f)." %
-                            (node_name(g, ni), work, NEM_WIRE[0], NEM_WIRE[2], NEM_WORK[0], NEM_WORK[1]))
-                    if not NEM_WORK[0] - 0.005 <= work <= NEM_WORK[1] + 0.005:
-                        rep.add("WARN", "Пантограф '%s': рабочая высота контакта %.3f м вне рабочей зоны NEM 202 (%.3f..%.3f)." % (node_name(g, ni), work, NEM_WORK[0], NEM_WORK[1]))
+                if not re.match(r"^pantograph_lower(?:_f)?_\d+$", role_of(ni) or "") or "rotation" not in chans:
+                    continue
+                base_i = next((i for i in range(len(nodes)) if role_of(i) == "pantograph_" + role_of(ni).split("_")[-1]), None)
+                pj = ((nodes[base_i].get("extras") or {}).get("ec_pan")) if base_i is not None else None
+                if not isinstance(pj, str):
+                    continue
+                try:
+                    pp = json.loads(pj)
+                except ValueError:
+                    continue
+                smp = a["samplers"][chans["rotation"]["sampler"]]
+                q = read_accessor(g, binb, smp["output"])[-1]   # кватернион (x, y, z, w) конца хода; поворот вокруг X
+                dphi = 2.0 * math.atan2(q[0], q[3])
+                side = 1 if role_of(ni).startswith("pantograph_lower_f") else pp["knee"]
+                work = pp["z0"] + 2.0 * pp["L"] * math.sin(pp["a_rest"] + side * dphi) + pp["hc"] + abs_y
+                rep.add("INFO", "Пантограф '%s': контакт в рабочем положении на %.1f мм модели над рельсом (NEM 201: провод %.0f..%.0f, NEM 202: рабочая зона %.0f..%.0f)." %
+                        (node_name(g, ni), work / NEM_MM, NEM_WIRE[0] / NEM_MM, NEM_WIRE[2] / NEM_MM, NEM_WORK[0] / NEM_MM, NEM_WORK[1] / NEM_MM))
+                if not NEM_WORK[0] - 0.005 <= work <= NEM_WORK[1] + 0.005:
+                    rep.add("WARN", "Пантограф '%s': рабочая высота контакта %.1f мм вне рабочей зоны NEM 202 (%.0f..%.0f мм)." % (node_name(g, ni), work / NEM_MM, NEM_WORK[0] / NEM_MM, NEM_WORK[1] / NEM_MM))
 
         if cycle_nodes:
             open_names, nonlin, steps = [], False, 0
@@ -1089,11 +1101,11 @@ def main():
             xlo.append(lo_[0] + wt[0])
             xhi.append(hi_[0] + wt[0])
         top_rail, width = max(tops) + abs_y, max(xhi) - min(xlo)
-        rep.add("INFO", "Пантограф в покое: верх %.3f м над рельсом (NEM 301, H4: %.3f), ширина %.3f м (B2: %.3f)." % (top_rail, NEM_ENV_H, width, NEM_ENV_W))
+        rep.add("INFO", "Пантограф в покое: верх %.1f мм модели над рельсом (NEM 301, H4: %.0f), ширина %.1f мм (B2: %.0f)." % (top_rail / NEM_MM, NEM_ENV_H / NEM_MM, width / NEM_MM, NEM_ENV_W / NEM_MM))
         if top_rail > NEM_ENV_H + 0.005:
-            rep.add("WARN", "Пантограф в покое выше габарита NEM 301 (H4 %.3f м над рельсом): верх %.3f. Сложенный пантограф тоже должен быть внутри габарита." % (NEM_ENV_H, top_rail))
+            rep.add("WARN", "Пантограф в покое выше габарита NEM 301 (H4 %.0f мм над рельсом): верх %.1f мм. Сложенный пантограф тоже должен быть внутри габарита." % (NEM_ENV_H / NEM_MM, top_rail / NEM_MM))
         if width > NEM_ENV_W + 0.005:
-            rep.add("WARN", "Пантограф в покое шире габарита NEM 301 (B2 %.3f м): ширина %.3f." % (NEM_ENV_W, width))
+            rep.add("WARN", "Пантограф в покое шире габарита NEM 301 (B2 %.0f мм): ширина %.1f мм." % (NEM_ENV_W / NEM_MM, width / NEM_MM))
 
     # ---- Якоря света ----
     anchors = [i for i in range(len(nodes)) if (role_of(i) or "").startswith(ANCHOR_PREFIXES)]

@@ -4,8 +4,9 @@
 Блок между маркерами `# >>> pantograph-math` и `# <<< pantograph-math` вынимается из файла и исполняется отдельно (модуль целиком требует bpy).
 Что проверяется:
 1. Числа NEM H0 (201, 202, 301) в единицах игры.
-2. Замыкание рычагов в любой точке хода: конец верхнего рычага совпадает с шарниром полоза, полоз остаётся над основанием и не поворачивается,
-   высота контакта в рабочем положении равна заданной (одноплечевой с коленом в обе стороны, ромб, оба режима Breit и Schmal).
+2. Цепочка родителей (основание > нижний рычаг > верхний рычаг > полоз) даёт ту же позу, что и замкнутая формула: конец нижнего рычага совпадает
+   с шарниром верхнего, конец верхнего с шарниром полоза, полоз остаётся над основанием и горизонтальным, высота контакта в рабочем положении
+   равна заданной (одноплечевой с коленом в обе стороны, ромб, Breit и Schmal); положение детали в осях родителя на ходе не меняется.
 3. Геометрия: нормали наружу (положительный объём у каждой детали), UV1 и UV2 на каждый угол грани, острова UV2 не перекрываются.
 4. Габарит сложенного по NEM 301 (H4, B2) и запас хода до верха рабочей зоны NEM 202.
 5. Ошибки параметров (слишком низкая крыша, короткий рычаг, малое основание).
@@ -53,42 +54,71 @@ def signed_volume(verts, faces):
     return v
 
 
-# ---- 1. нормы
-check("NEM H0: провод 60/69/73 мм", close(P.NEM_WIRE[0], 5.22) and close(P.NEM_WIRE[1], 6.003) and close(P.NEM_WIRE[2], 6.351), P.NEM_WIRE)
-check("NEM H0: рабочая зона 60..75 мм", close(P.NEM_WORK[0], 5.22) and close(P.NEM_WORK[1], 6.525), P.NEM_WORK)
-check("NEM H0: габарит B2 27 мм, H4 55 мм", close(P.NEM_ENV_W, 2.349) and close(P.NEM_ENV_H, 4.785), (P.NEM_ENV_W, P.NEM_ENV_H))
-check("NEM H0: нужная ширина вставки Breit 18 мм, Schmal 10 мм", close(P.NEM_USABLE["WIDE"], 1.566) and close(P.NEM_USABLE["NARROW"], 0.87))
+# ---- 1. нормы (1 единица = 10 мм модели)
+check("масштаб проекта: 1 единица = 10 мм модели, 0.87 м прототипа", close(P.UNIT_MM, 10.0) and close(P.PROTO_M_PER_UNIT, 0.87) and close(P.PK * 0.87, 1.0))
+check("NEM H0: провод 60/69/73 мм", close(P.NEM_WIRE[0], 6.0) and close(P.NEM_WIRE[1], 6.9) and close(P.NEM_WIRE[2], 7.3), P.NEM_WIRE)
+check("NEM H0: рабочая зона 60..75 мм", close(P.NEM_WORK[0], 6.0) and close(P.NEM_WORK[1], 7.5), P.NEM_WORK)
+check("NEM H0: габарит B2 27 мм, H4 55 мм", close(P.NEM_ENV_W, 2.7) and close(P.NEM_ENV_H, 5.5), (P.NEM_ENV_W, P.NEM_ENV_H))
+check("NEM H0: нужная ширина вставки Breit 18 мм, Schmal 10 мм", close(P.NEM_USABLE["WIDE"], 1.8) and close(P.NEM_USABLE["NARROW"], 1.0))
 
-# ---- 2. кинематика
-CASES = [dict(kind="SINGLE", knee=-1), dict(kind="SINGLE", knee=1), dict(kind="DIAMOND"), dict(kind="SINGLE", system="NARROW", y0=2.5, roof_z=2.8),
-         dict(kind="DIAMOND", system="NARROW", y0=-3.0, arm_len=1.3, db=0.4)]
+# ---- 2. кинематика: цепочка родителей против замкнутой формулы
+def rot(th, v):
+    c, s = math.cos(th), math.sin(th)
+    return (v[0], v[1] * c - v[2] * s, v[1] * s + v[2] * c)
+
+
+def chain_world(p, u):
+    """Мировые origin и повороты деталей по цепочке родителей: положение в осях родителя постоянно, поворот ключом"""
+    locs, rots, par = P.pan_rest_locals(p), P.pan_local_rots(p, u), P.pan_parents(p)
+    out = {}
+    for key in P.pan_part_keys(p):   # родители раньше детей
+        if par[key] is None:
+            out[key] = (locs[key], rots[key])
+        else:
+            po, pr = out[par[key]]
+            r = rot(pr, locs[key])
+            out[key] = ((po[0] + r[0], po[1] + r[1], po[2] + r[2]), pr + rots[key])
+    return out
+
+
+CASES = [dict(kind="SINGLE", knee=-1), dict(kind="SINGLE", knee=1), dict(kind="DIAMOND"), dict(kind="SINGLE", system="NARROW", y0=2.5, roof_z=3.1),
+         dict(kind="DIAMOND", system="NARROW", y0=-3.0, arm_len=1.5, db=0.5)]
 for kw in CASES:
     p = P.pan_params(**kw)
     tag = "%s %s" % (p["kind"], kw)
-    worst, level, rot_ok = 0.0, 0.0, True
+    worst, level, drift = 0.0, 0.0, 0.0
     for i in range(0, 41):
         u = i / 40.0
         pose = P.pan_pose(p, u)
-        head = pose["head"][0]
-        level = max(level, abs(head[1] - p["y0"]))
-        if pose["head"][1] != 0.0:
-            rot_ok = False
+        ch = chain_world(p, u)
+        for key in P.pan_part_keys(p):
+            drift = max(drift, sum(abs(ch[key][0][j] - pose[key][0][j]) for j in range(3)) + abs(ch[key][1] - pose[key][1]))
+        head = ch["head"][0]
+        hy = p["y0"] + (p["db"] if p["kind"] == "DIAMOND" else 0.0)   # origin полоза в переднем шарнире ромба
+        level = max(level, abs(head[1] - hy), abs(ch["head"][1]))
         sides = [("", p["knee"])] if p["kind"] == "SINGLE" else [("_f", 1), ("_r", -1)]
         for suf, s in sides:
-            lo = pose["lower" + suf]
-            up = pose["upper" + suf]
-            # конец нижнего рычага: origin нижнего + L по его направлению (phi0 + поворот)
-            phi_l = (P._phi_lower(p["a_rest"], s)) + lo[1]
-            phi_u = (P._phi_upper(p["a_rest"], s)) + up[1]
+            lo, up = ch["lower" + suf], ch["upper" + suf]
+            phi_l = P._phi_lower(p["a_rest"], s) + lo[1]
+            phi_u = P._phi_upper(p["a_rest"], s) + up[1]
             k_end = (lo[0][1] + p["L"] * math.cos(phi_l), lo[0][2] + p["L"] * math.sin(phi_l))
             worst = max(worst, abs(k_end[0] - up[0][1]) + abs(k_end[1] - up[0][2]))
             h_end = (up[0][1] + p["L"] * math.cos(phi_u), up[0][2] + p["L"] * math.sin(phi_u))
-            hinge = (head[1] + (s * p["db"] if p["kind"] == "DIAMOND" else 0.0), head[2])
+            hinge = (head[1] + ((s - 1) * p["db"] if p["kind"] == "DIAMOND" else 0.0), head[2])
             worst = max(worst, abs(h_end[0] - hinge[0]) + abs(h_end[1] - hinge[1]))
+    check("цепочка родителей совпадает с замкнутой позой: " + tag, drift < 1e-9, drift)
     check("замыкание рычагов на всём ходе: " + tag, worst < 1e-9, worst)
-    check("полоз над основанием и без поворота: " + tag, level < 1e-9 and rot_ok, level)
+    check("полоз над основанием и без поворота: " + tag, level < 1e-9, level)
     check("рабочая высота контакта равна заданной: " + tag, close(P.pan_contact_z(p, 1.0) + p["buffer_h"], p["work_rail"], 1e-9), (P.pan_contact_z(p, 1.0) + p["buffer_h"], p["work_rail"]))
     check("высота контакта растёт от покоя к рабочему: " + tag, P.pan_contact_z(p, 0.0) < P.pan_contact_z(p, 0.5) < P.pan_contact_z(p, 1.0))
+    # по повороту нижнего рычага в конце хода проверка восстанавливает рабочую высоту
+    lk = "lower" if p["kind"] == "SINGLE" else "lower_f"
+    dphi = P.pan_local_rots(p, 1.0)[lk]
+    check("рабочая высота по ключу нижнего рычага: " + tag, close(P.pan_contact_z_from_lower(p, dphi, 1 if lk == "lower_f" else None), P.pan_contact_z(p, 1.0), 1e-9))
+    parts = P.pan_build(p)
+    check("положение детали в осях родителя постоянно, родители раньше детей: " + tag,
+          all(parts[k]["local"] == P.pan_rest_locals(p)[k] for k in parts) and list(parts).index("head") > list(parts).index(parts["head"]["parent"]))
+    check("у каждого подвижного есть родитель, у основания нет: " + tag, parts["base"]["parent"] is None and all(parts[k]["parent"] for k in parts if k != "base"))
 
 # ---- 3. геометрия
 for kw in CASES:
@@ -128,12 +158,12 @@ for system in ("WIDE", "NARROW"):
     parts = P.pan_build(p)
     top, width = P.pan_rest_envelope(parts)
     rep = P.pan_report(p, parts)
-    check("сложенный пантограф в габарите NEM 301 (крыша 2.7): " + system, top + p["buffer_h"] <= P.NEM_ENV_H and width <= P.NEM_ENV_W and not any(lv == "WARN" for lv, _ in rep), (top + p["buffer_h"], width, rep))
-high = P.pan_params(roof_z=3.0)
+    check("сложенный пантограф в габарите NEM 301 (крыша 3.2): " + system, top + p["buffer_h"] <= P.NEM_ENV_H and width <= P.NEM_ENV_W and not any(lv == "WARN" for lv, _ in rep), (top + p["buffer_h"], width, rep))
+high = P.pan_params(roof_z=3.5)
 hp = P.pan_build(high)
 check("высокая крыша: отчёт предупреждает о габарите H4", any(lv == "WARN" and "NEM 301" in tx for lv, tx in P.pan_report(high, hp)))
 check("запас хода достигает HS2 при подборе по углу 30°", P.pan_reach(P.pan_params()) >= P.NEM_WORK[1], P.pan_reach(P.pan_params()))
-short = P.pan_params(arm_len=1.0, roof_z=2.4, a_work_deg=30.0)
+short = P.pan_params(arm_len=1.0)
 check("короткий рычаг: предупреждение о запасе хода", any(lv == "WARN" and "не достают" in tx for lv, tx in P.pan_report(short, P.pan_build(short))), P.pan_report(short, P.pan_build(short)))
 
 # ---- 5. ошибки параметров
@@ -154,7 +184,8 @@ check("ошибка: рабочий угол не больше угла поко
 p = P.pan_params()
 kf = P.pan_keyframes(p, 24, 12)
 check("ключи: 13 отсчётов, кадры 0..24 растут", len(kf) == 13 and kf[0][0] == 0 and kf[-1][0] == 24 and all(kf[i][0] < kf[i + 1][0] for i in range(12)), [k[0] for k in kf])
-check("ключи: первый это покой (повороты нулевые)", all(abs(v[1]) < 1e-12 for v in kf[0][1].values()))
+check("ключи: у основания поворота нет, у подвижных есть", abs(kf[-1][1]["base"]) < 1e-12 and all(abs(kf[-1][1][k]) > 0.01 for k in kf[-1][1] if k != "base"), kf[-1][1])
+check("ключи: первый это покой (повороты нулевые)", all(abs(v) < 1e-12 for v in kf[0][1].values()))
 q = P.pan_quat_x(math.radians(40.0))
 check("кватернион поворота вокруг X единичный", close(sum(c * c for c in q), 1.0))
 check("роли: pantograph_1, pantograph_lower_1, pantograph_upper_f_2", P.pan_role("base", 1) == "pantograph_1" and P.pan_role("lower", 1) == "pantograph_lower_1" and P.pan_role("upper_f", 2) == "pantograph_upper_f_2")
@@ -165,7 +196,7 @@ def pad4(b, fill=b"\0"):
     return b + fill * ((4 - len(b) % 4) % 4)
 
 
-def build_glb(path, parts, kfs, body_box, anim_name="mech_pantograph_1", hc=0.22, compound="pantograph_1"):
+def build_glb(path, parts, kfs, body_box, pan_p, anim_name="mech_pantograph_1", compound="pantograph_1"):
     """Мини-glTF: кузов (коробка) и детали пантографа детьми; анимация по ключам kfs. Оси Blender (x, y, z) переводятся в glTF (x, z, -y)"""
     binb = bytearray()
     views, accs, meshes, nodes = [], [], [], []
@@ -195,31 +226,29 @@ def build_glb(path, parts, kfs, body_box, anim_name="mech_pantograph_1", hc=0.22
     bf = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
     nodes.append({"name": "Wagon_Body", "mesh": add_mesh(bv, bf), "children": [], "extras": {"role": "body"}})
     idx = {}
-    for key, pt in parts.items():
+    for key, pt in parts.items():   # родитель раньше ребёнка
         m = pt["mesh"]
-        o = pt["origin"]
+        o = pt["local"] if pt["parent"] else pt["origin"]
         ex = {"role": pt["role"]}
         if pt["moving"]:
             ex["ec_compound"] = compound
             ex["mech_id"] = compound
-        if key == "head":
-            ex["ec_contact_h"] = hc
+        if key == "base":
+            ex["ec_pan"] = json.dumps(pan_p)
         nodes.append({"name": pt["role"], "mesh": add_mesh(m.verts, m.faces), "translation": [o[0], o[2], -o[1]], "extras": ex})
         idx[key] = len(nodes) - 1
-        nodes[0]["children"].append(idx[key])
+        (nodes[idx[pt["parent"]]].setdefault("children", []) if pt["parent"] else nodes[0]["children"]).append(idx[key])
     times = struct.pack("<%df" % len(kfs), *[k[0] / 24.0 for k in kfs])
     tacc = add_acc(times, 5126, len(kfs), "SCALAR", [kfs[0][0] / 24.0], [kfs[-1][0] / 24.0])
     samplers, channels = [], []
     for key, pt in parts.items():
         if not pt["moving"]:
             continue
-        loc = [(k[1][key][0][0], k[1][key][0][2], -k[1][key][0][1]) for k in kfs]
-        rot = [(math.sin(k[1][key][1] / 2.0), 0.0, 0.0, math.cos(k[1][key][1] / 2.0)) for k in kfs]
-        for chan, vals, ct in (("translation", loc, "VEC3"), ("rotation", rot, "VEC4")):
-            flat = [c for v in vals for c in v]
-            oacc = add_acc(struct.pack("<%df" % len(flat), *flat), 5126, len(vals), ct)
-            samplers.append({"input": tacc, "output": oacc, "interpolation": "LINEAR"})
-            channels.append({"sampler": len(samplers) - 1, "target": {"node": idx[key], "path": chan}})
+        rot = [(math.sin(k[1][key] / 2.0), 0.0, 0.0, math.cos(k[1][key] / 2.0)) for k in kfs]
+        flat = [c for v in rot for c in v]
+        oacc = add_acc(struct.pack("<%df" % len(flat), *flat), 5126, len(rot), "VEC4")
+        samplers.append({"input": tacc, "output": oacc, "interpolation": "LINEAR"})
+        channels.append({"sampler": len(samplers) - 1, "target": {"node": idx[key], "path": "rotation"}})
     j = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": nodes, "meshes": meshes, "accessors": accs, "bufferViews": views,
          "buffers": [{"byteLength": len(binb)}], "animations": [{"name": anim_name, "samplers": samplers, "channels": channels}]}
     js = pad4(json.dumps(j, separators=(",", ":")).encode("utf-8"), b" ")
@@ -236,29 +265,29 @@ def run_preflight(path):
 
 with tempfile.TemporaryDirectory() as td:
     DEBUG = os.environ.get("PAN_DEBUG")
-    for label, roof, kw in (("одноплечевой", 2.7, {}), ("ромб", 2.7, {"kind": "DIAMOND"})):
+    for label, roof, kw in (("одноплечевой", 3.2, {}), ("ромб", 3.2, {"kind": "DIAMOND"})):
         p = P.pan_params(roof_z=roof, **kw)
         parts = P.pan_build(p)
         kfs = P.pan_keyframes(p, 24, 12)
         path = os.path.join(td, "pan.glb")
-        build_glb(path, parts, kfs, (3.0, 14.0, -1.0, roof))
+        build_glb(path, parts, kfs, (3.0, 14.0, -1.0, roof), p)
         out = run_preflight(path)
         pan_lines = [l for l in out.splitlines() if "антограф" in l or "Составной" in l or "pantograph" in l]
         check("preflight %s: составной механизм распознан" % label, any("Составной механизм 'mech_pantograph_1'" in l for l in pan_lines), "\n".join(pan_lines))
         check("preflight %s: нет предупреждения «и сдвиг, и поворот»" % label, not any("и сдвиг, и поворот" in l for l in out.splitlines()), out)
         check("preflight %s: нет ERROR про анимацию без role" % label, not any("без role" in l for l in out.splitlines()))
         check("preflight %s: габарит в покое в норме" % label, any("Пантограф в покое: верх" in l for l in out.splitlines()) and not any(l.startswith("[WARN]") and "габарит" in l for l in out.splitlines()), "\n".join(pan_lines))
-        check("preflight %s: рабочая высота в зоне NEM 202" % label, any("рабочем положении на 6.003" in l for l in out.splitlines()) and not any(l.startswith("[WARN]") and "рабочей зоны" in l for l in out.splitlines()), "\n".join(pan_lines))
+        check("preflight %s: рабочая высота в зоне NEM 202" % label, any("рабочем положении на 69.0 мм" in l for l in out.splitlines()) and not any(l.startswith("[WARN]") and "рабочей зоны" in l for l in out.splitlines()), "\n".join(pan_lines))
     # высокая крыша: габарит H4 превышен (параметры считаем как для 2.7, но кузов и детали выше)
-    p = P.pan_params(roof_z=3.0)
+    p = P.pan_params(roof_z=3.5)
     path = os.path.join(td, "pan_high.glb")
-    build_glb(path, P.pan_build(p), P.pan_keyframes(p, 24, 12), (3.0, 14.0, -1.0, 3.0))
+    build_glb(path, P.pan_build(p), P.pan_keyframes(p, 24, 12), (3.0, 14.0, -1.0, 3.7), p)
     out = run_preflight(path)
     check("preflight: высокая крыша даёт WARN о габарите NEM 301", any(l.startswith("[WARN]") and "NEM 301" in l for l in out.splitlines()), out)
     # имя анимации не совпало с ec_compound
     p = P.pan_params()
     path = os.path.join(td, "pan_name.glb")
-    build_glb(path, P.pan_build(p), P.pan_keyframes(p, 24, 12), (3.0, 14.0, -1.0, 2.7), anim_name="mech_other")
+    build_glb(path, P.pan_build(p), P.pan_keyframes(p, 24, 12), (3.0, 14.0, -1.0, 3.2), p, anim_name="mech_other")
     out = run_preflight(path)
     check("preflight: имя анимации не mech_<ec_compound> даёт WARN", any(l.startswith("[WARN]") and "ожидается mech_<ec_compound>" in l for l in out.splitlines()), out)
     # чужая роль pantograph*
@@ -266,7 +295,7 @@ with tempfile.TemporaryDirectory() as td:
     parts = P.pan_build(p)
     parts["head"]["role"] = "pantograph_top"
     path = os.path.join(td, "pan_role.glb")
-    build_glb(path, parts, P.pan_keyframes(p, 24, 12), (3.0, 14.0, -1.0, 2.7))
+    build_glb(path, parts, P.pan_keyframes(p, 24, 12), (3.0, 14.0, -1.0, 3.2), p)
     out = run_preflight(path)
     check("preflight: роль не по схеме даёт WARN", any(l.startswith("[WARN]") and "не по схеме pantograph" in l for l in out.splitlines()), out)
 
