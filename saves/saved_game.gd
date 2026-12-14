@@ -35,6 +35,9 @@ class_name SavedGame extends Resource
 ## Пусто в сейвах до D2: после загрузки питание 0
 @export var power_state: Dictionary = {}
 
+## Правила автодорог (CSM.save_state, ATTN_28 CS6 A1): уровень сложности машин. Пусто в сейвах до CS6: «Стандарт»
+@export var car_rules: Dictionary = {}
+
 ## 2D-контроллер питания (DCPanelHost.save_state, ATTN_17 U15): {"setting_path": путь настройки или "" (контроллера нет), "open": панель открыта}.
 ## Пусто = сейв до U15: панель mini, как раньше
 @export var dc_panel: Dictionary = {}

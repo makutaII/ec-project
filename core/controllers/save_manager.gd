@@ -150,6 +150,8 @@ func save_game(slot_name: String ='savegame') -> bool:
 
 	# Источники питания и сеть: команды пультов, estop, защита (ATTN_10 D2)
 	_saved_game.power_state = PGM.save_state()
+	# XX claude-car A1: правила автодорог (уровень сложности машин)
+	_saved_game.car_rules = CSM.save_state()
 
 	# 2D-контроллер питания: какой дизайн и открыта ли панель (ATTN_17 U15)
 	var _dc_host := _dc_panel_host()
@@ -334,6 +336,7 @@ func load_game(slot_name: String  ='savegame', dir: String = SAVE_DIR, style_ove
 
 	# Источники питания: команды и защита из сейва, пульты ставят ручки (старый сейв: словарь пуст, остаются нули)
 	PGM.load_state(_saved_game.power_state)
+	CSM.load_state(_saved_game.car_rules)   # XX claude-car A1: в сейве до CS6 поля нет, «Стандарт»
 	# 2D-контроллер: панель из сейва забирает загруженный источник; в старом сейве поля нет, панель mini (ATTN_17 U15)
 	var _dc_host_load := _dc_panel_host()
 	if _dc_host_load:

@@ -14,6 +14,8 @@ var _save_manager: SaveManager
 var _confirm: ConfirmationDialog
 var _preset: OptionButton
 var _rules_label: Label
+var _car_preset: OptionButton   # XX claude-car A1: уровень сложности автодорог
+var _car_label: Label
 var _bus_check: CheckBox
 var _bus_label: Label
 var _bus_limit: SpinBox   # XX claude-car CS4a: предел тока шины, А
@@ -69,6 +71,23 @@ func _init() -> void:
 			+ "детали привода не прячутся. Для сравнения (производительность, вид)", "TrainLod.enabled",
 			func() -> bool: return TrainLod.enabled,
 			func(on: bool) -> void: TrainLod.enabled = on)
+
+	# XX claude-car A1: уровень сложности автодорог (CarRules). Пока выбор и сейв; ворота над логикой ставят A2 и A3, общая страница «Игра» это L0
+	add_child(make_header("Автодороги (Car System, CS6)"))
+	_car_preset = OptionButton.new()
+	for id in CarPresets.ORDER:
+		_car_preset.add_item(CarPresets.TITLES[id])
+		_car_preset.set_item_metadata(_car_preset.item_count - 1, id)
+	_car_preset.add_item(CarPresets.TITLES[CarPresets.CUSTOM])
+	_car_preset.set_item_metadata(_car_preset.item_count - 1, CarPresets.CUSTOM)
+	_car_preset.item_selected.connect(_on_car_preset_selected)
+	add_child(_car_preset)
+	_car_label = Label.new()
+	_car_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_car_label.modulate = Color(1, 1, 1, 0.7)
+	add_child(_car_label)
+	CSM.rules_changed.connect(_sync_car_rules)
+	_sync_car_rules()
 
 	add_child(make_header("Электрика (DCS, D7)"))
 	_preset = OptionButton.new()
@@ -168,6 +187,23 @@ func _on_preset_selected(i: int) -> void:
 	var id: StringName = _preset.get_item_metadata(i)
 	if id != &"custom":
 		PGM.apply_preset(id)
+
+
+func _on_car_preset_selected(i: int) -> void:
+	var id: StringName = _car_preset.get_item_metadata(i)
+	if id != CarPresets.CUSTOM:
+		CSM.apply_preset(id)
+
+
+func _sync_car_rules() -> void:
+	var r := CSM.rules
+	var idx := CarPresets.ORDER.find(r.preset)
+	_car_preset.select(idx if idx >= 0 else _car_preset.item_count - 1)
+	_car_label.text = "Цифровой контроллер %s, дистанция без устройства %s, слияние без устройств %s, аварии %s, конец дороги: %s, датчики и катушки %s, устройства на машине %s, аккумулятор %s, снятие застрявшей %s" % [
+		"виртуальный" if r.virtual_controller else "объект", "да" if r.distance_assist else "нет", "да" if r.merge_assist else "нет",
+		"есть" if r.crashes else "нет", ["разворот или стоп", "стоп", "уход по инерции"][int(r.end_of_road)],
+		"обязательны" if r.sensors_required else "не нужны", "обязательны" if r.devices_required else "не нужны", "есть" if r.battery else "нет",
+		"%d с" % int(r.emergency_timeout) if r.emergency_timeout > 0.0 else "выключено"]
 
 
 func _sync_rules() -> void:

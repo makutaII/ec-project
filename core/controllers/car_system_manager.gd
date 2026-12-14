@@ -45,10 +45,45 @@ var crash_log: Array[Dictionary] = []
 ## XX claude-car R3: левостороннее движение (опция настроек игры, по умолчанию правостороннее). Меняет местами направления полос двустороннего куска
 var left_hand := false
 
+## XX claude-car A1: правила автодорог (уровни сложности, ATTN_28 CS6). Пока только хранятся и пишутся в сейв, ворота над логикой ставят шаги A2 и A3
+var rules: CarRules = CarPresets.make(CarPresets.STANDARD)
+signal rules_changed()
+
 
 ## XX claude-car R3d: значение настройки игры «Левостороннее движение» читается при старте (Settings грузится раньше CSM)
 func _ready() -> void:
 	left_hand = bool(Settings.get_value("game", "left_hand", false))
+
+
+## Применить правила целиком (выбор пресета, загрузка сейва)
+func apply_rules(r: CarRules) -> void:
+	rules = r if r != null else CarPresets.make(CarPresets.STANDARD)
+	rules_changed.emit()
+
+
+func apply_preset(id: StringName) -> void:
+	apply_rules(CarPresets.make(id))
+
+
+## Поменять одну опцию правил (страница «Игра»). Пресет пересчитывается: равны опции пресету, остаётся он, иначе «custom»
+func set_option(key: StringName, value: Variant) -> void:
+	if not CarRules.OPTION_KEYS.has(key):
+		return
+	var r := CarRules.from_dict(rules.to_dict())
+	r.set(key, value)
+	r.preset = CarPresets.identify(r)
+	rules = r
+	rules_changed.emit()
+
+
+## Состояние для сейва (SavedGame.car_rules)
+func save_state() -> Dictionary:
+	return {"rules": rules.to_dict()}
+
+
+## Загрузка из сейва. Пусто (сейв до CS6): «Стандарт»
+func load_state(d: Dictionary) -> void:
+	apply_rules(CarRules.from_dict(d["rules"]) if d.has("rules") else CarPresets.make(CarPresets.STANDARD))
 
 
 ## Сменить сторону движения (окно настроек, R3d): пишет настройку, пересобирает полосы всех двусторонних кусков (C_RoadLanes, группа road_lanes) и
