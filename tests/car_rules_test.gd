@@ -3,7 +3,7 @@ extends Node
 # XX claude-car A1 (новый файл)
 ## Тест правил автодорог (ATTN_28 CS6, A1). Запуск: tests/car_rules_test.tscn, F6, смотреть Output. FAIL быть не должно.
 ## Сценарии: 1) значения пресетов по таблице плана; 2) распознавание пресета и «custom»; 3) сейв и загрузка словаря, старый сейв; 4) CSM: применение, сигнал, правка опции;
-## 5) защита от мусора в словаре; 6) правила пока не меняют поведение (keep_distance, left_hand).
+## 5) защита от мусора в словаре; 6) keep_distance это опция distance_assist (A2), левостороннее от пресета не зависит.
 ## Тест возвращает CSM.rules и флаги как было.
 
 var _fails := 0
@@ -86,10 +86,13 @@ func _ready() -> void:
 	check("слишком большое время обрезается", is_equal_approx(big.emergency_timeout, 600.0))
 
 	print("== 6. Поведение не тронуто")
-	CSM.keep_distance = false
 	CSM.apply_preset(CarPresets.STANDARD)
-	check("пресет Стандарт не включает контроль дистанции (ворота в A2)", not CSM.keep_distance)
+	check("A2: контроль дистанции это опция distance_assist: в Стандарте включён", CSM.keep_distance and CSM.rules.distance_assist)
+	CSM.apply_preset(CarPresets.REALISTIC)
+	check("в Реалистичном выключен", not CSM.keep_distance)
 	check("левостороннее не зависит от пресета", CSM.left_hand == saved_hand)
+	CSM.keep_distance = false
+	check("запись keep_distance пишет опцию и переключает пресет на custom", not CSM.rules.distance_assist and CSM.rules.preset == &"custom")
 
 	CSM.apply_rules(saved_rules)
 	CSM.keep_distance = saved_keep

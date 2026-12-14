@@ -37,8 +37,14 @@ var _vehicles: Array[C_RoadVehicle] = []
 var _devices: Dictionary = {}      # instance_id куска дороги -> C_RoadDevices
 var _groups_occupied: Dictionary = {}   # метка группы -> занят ли какой-либо датчик группы
 var _controllers: Dictionary = {}   # номер -> C_RoadController (CS4f)
-## XX claude-car CS4g: контроль дистанции между машинами (панель Sidedock). Выключен: машина не держит дистанцию и догнавшая врезается (Р7)
-var keep_distance := false
+## XX claude-car CS4g, CS6 A2: контроль дистанции между машинами. Теперь это опция правил `distance_assist` (G2, помощь без устройства на машине): включена в «Простом» и «Стандарте»,
+## в «Реалистичном» выключена (нужен ИК-датчик или цифровой контроллер). Выключена: машина не держит дистанцию и догнавшая врезается (Р7). Переключатель на странице «Игра»,
+## из Sidedock убран. Свойство оставлено, чтобы прежний код и тесты читали и писали одно значение
+var keep_distance: bool:
+	get:
+		return rules.distance_assist
+	set(v):
+		set_option(&"distance_assist", v)
 ## XX claude-car S1: журнал последних аварий (до CRASH_LOG_MAX): время, причина, скорость, снимки обеих машин с ограничениями, которые они видели
 const CRASH_LOG_MAX := 20
 var crash_log: Array[Dictionary] = []
@@ -304,6 +310,8 @@ func _update_controls(dt: float) -> void:
 # ==========================================
 
 func _check_crashes() -> void:
+	if not rules.crashes:   # CS6 A2, ворота G3: в «Простом» машины не бьются (перекрытие кузовов аварией не считается)
+		return
 	var grid := {}
 	var list: Array[C_RoadVehicle] = []
 	for v in _vehicles:

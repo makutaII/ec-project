@@ -92,6 +92,6 @@ func _ready() -> void:
 	check("сегмент без привода выбор не включает", not (plain.get_comp(C_Path) as C_Path).vehicle_routes)
 
 	print("== 4. Дистанция")
-	check("контроль дистанции по умолчанию выключен", not CSM.keep_distance)
+	check("контроль дистанции это опция distance_assist (A2): значение совпадает с правилами", CSM.keep_distance == CSM.rules.distance_assist)
 
 	print("ИТОГ: ", "OK" if _fails == 0 else "ОШИБОК %d" % _fails)

@@ -32,7 +32,6 @@ var _power_row: ToggleRow
 var _terminals_row: ToggleRow   # XX claude-wire W9e: клеммы на объектах
 var _theme_row: OptionRow
 var _hints_row: ToggleRow
-var _distance_row: ToggleRow   # XX claude-car CS4g: контроль дистанции между машинами
 
 
 func _enter_tree() -> void:
@@ -84,11 +83,6 @@ func _ready() -> void:
 	_terminals_row = _add_toggle("Клеммы", true)
 	_terminals_row.value_changed.connect(func(v: Variant) -> void:
 		PGM.set_terminals_visible(bool(v))
-		note_action())
-	# XX claude-car CS4g: аварий от догоняющих машин много, дистанцию держим по желанию (по умолчанию выключено, как решение Р7)
-	_distance_row = _add_toggle("Дистанция машин", false)
-	_distance_row.value_changed.connect(func(v: Variant) -> void:
-		CSM.keep_distance = bool(v)
 		note_action())
 	_theme_row = _add_option("Тема", [&"dark", &"light"], ["Тёмная", "Светлая"], &"dark")
 	_theme_row.value_changed.connect(func(v: Variant) -> void:
@@ -145,7 +139,6 @@ func _refresh() -> void:
 	_shadows_row.set_value(GFX.is_track_shadows())
 	_power_row.set_value(PGM.is_power_layer_active)
 	_terminals_row.set_value(PGM.terminals_visible)
-	_distance_row.set_value(CSM.keep_distance)
 	_theme_row.set_value(&"light" if String(Settings.get_value("ui", "theme", "dark")) == "light" else &"dark")
 	_hints_row.set_value(Hints.enabled)
 	_sync_style(TSM.current_id)

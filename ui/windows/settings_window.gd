@@ -34,6 +34,9 @@ var _hints_pos_row: OptionRow
 var _hover_row: ToggleRow
 var _hover_delay_row: OptionRow
 var _hand_row: ToggleRow   # XX claude-car R3d: сторона движения машин
+var _distance_row: ToggleRow   # XX claude-car CS6 A2: помощь «дистанция машин» (опция правил автодорог, раньше была в Sidedock)
+var _crashes_row: ToggleRow
+var _merge_row: ToggleRow
 
 var _keys_msg: Label
 var _key_buttons: Dictionary = {}
@@ -303,7 +306,24 @@ func _build_game() -> void:
 	var box := _add_page(&"game", "Игра")
 	_hand_row = _add_toggle(box, "Левостороннее движение", false)
 	_hand_row.value_changed.connect(func(v: Variant) -> void: CSM.set_left_hand(bool(v)))
+	# CS6 A2: отдельные опции правил автодорог. Общая раскладка по уровням сложности это шаг L0, пока три помощи и аварии рядом
+	_distance_row = _add_toggle(box, "Дистанция машин без устройства", true)
+	_distance_row.value_changed.connect(func(v: Variant) -> void: CSM.set_option(&"distance_assist", bool(v)))
+	_merge_row = _add_toggle(box, "Очередь на слиянии без устройств", true)
+	_merge_row.value_changed.connect(func(v: Variant) -> void: CSM.set_option(&"merge_assist", bool(v)))
+	_crashes_row = _add_toggle(box, "Аварии машин", true)
+	_crashes_row.value_changed.connect(func(v: Variant) -> void: CSM.set_option(&"crashes", bool(v)))
+	CSM.rules_changed.connect(_sync_car_rows)
 	_add_note(box, "Машины на двусторонних дорогах едут по левой полосе. Стоящие на них машины развернутся. Односторонние дороги не затрагиваются.")
+
+
+## Строки опций автодорог показывают текущие правила (пресет или ручная правка)
+func _sync_car_rows() -> void:
+	if _distance_row == null:
+		return
+	_distance_row.set_value(CSM.rules.distance_assist)
+	_merge_row.set_value(CSM.rules.merge_assist)
+	_crashes_row.set_value(CSM.rules.crashes)
 
 
 # ---------------- Интерфейс ----------------
@@ -355,6 +375,7 @@ func _refresh_values() -> void:
 	_hints_pos_row.set_value(Hints.position_mode)
 	_hover_row.set_value(InfoTips.hover_enabled)
 	_hand_row.set_value(CSM.left_hand)
+	_sync_car_rows()
 	_hover_delay_row.set_value(InfoTips.hover_delay)
 	for id in _key_buttons:
 		_refresh_key_button(id)

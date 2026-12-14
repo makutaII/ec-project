@@ -327,7 +327,7 @@ func _plan_speed() -> float:
 		var fl := _follow_limit(others, state, 0.0, br)
 		why.follow = _fin(fl)
 		best = minf(best, fl)
-	var ml := _merge_limit(br)
+	var ml := _merge_limit(br) if CSM.rules.merge_assist else INF   # CS6 A2, ворота G2: без помощи уступку на слиянии должны давать устройства
 	why.merge = _fin(ml)
 	best = minf(best, ml)
 	# Элемент управления на текущем куске (стоп-секция, парковка): тормозим до точки остановки
