@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dk7fvttubewir"
-path="res://.godot/imported/decal_02.png-a70ed3a006e7c4c2663a17052cbe46b1.ctex"
+path="res://.godot/imported/decal_02.png-4e27b05542dca2ecc25785112c69821f.ctex"
 metadata={
 "vram_texture": false
 }
@@ -11,7 +11,7 @@ metadata={
 [deps]
 
 source_file="res://data/library/paint_decals/decal_02.png"
-dest_files=["res://.godot/imported/decal_02.png-a70ed3a006e7c4c2663a17052cbe46b1.ctex"]
+dest_files=["res://.godot/imported/decal_02.png-4e27b05542dca2ecc25785112c69821f.ctex"]
 
 [params]
 
