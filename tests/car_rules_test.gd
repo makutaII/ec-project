@@ -91,8 +91,9 @@ func _ready() -> void:
 	CSM.apply_preset(CarPresets.REALISTIC)
 	check("в Реалистичном выключен", not CSM.keep_distance)
 	check("левостороннее не зависит от пресета", CSM.left_hand == saved_hand)
-	CSM.keep_distance = false
-	check("запись keep_distance пишет опцию и переключает пресет на custom", not CSM.rules.distance_assist and CSM.rules.preset == &"custom")
+	CSM.apply_preset(CarPresets.REALISTIC)
+	CSM.keep_distance = true
+	check("запись keep_distance пишет опцию и переключает пресет на custom", CSM.rules.distance_assist and CSM.rules.preset == &"custom")
 
 	CSM.apply_rules(saved_rules)
 	CSM.keep_distance = saved_keep

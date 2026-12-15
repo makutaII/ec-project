@@ -235,12 +235,25 @@ func hosts_of_controller(id: int) -> Array[C_RoadDevices]:
 
 ## Подходит ли машина v датчикам группы group (CS4g): хотя бы один сенсор группы без флага или с флагом, который есть у машины. Пустая группа: сенсоры самого хозяина host
 func group_accepts(group: StringName, v: C_RoadVehicle, host: C_RoadDevices) -> bool:
+	# CS6 A3, ворота G4: датчиков в группе нет и они не обязательны (Простой): подходит машина с флагом, равным названию группы (автобус для группы bus)
+	if not rules.sensors_required and not group.is_empty() and not _group_has_sensor(group):
+		return v.has_flag(group)
 	var hosts: Array = [host] if group.is_empty() else _devices.values()
 	for h in hosts:
 		if h == null or not is_instance_valid(h):
 			continue
 		for d in (h as C_RoadDevices).devices:
 			if d.kind == RoadDevice.KIND_SENSOR and (group.is_empty() or d.group == group) and (d.flag.is_empty() or v.has_flag(d.flag)):
+				return true
+	return false
+
+
+func _group_has_sensor(group: StringName) -> bool:
+	for h in _devices.values():
+		if h == null or not is_instance_valid(h):
+			continue
+		for d in (h as C_RoadDevices).devices:
+			if d.kind == RoadDevice.KIND_SENSOR and d.group == group:
 				return true
 	return false
 

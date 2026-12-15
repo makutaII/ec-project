@@ -2,13 +2,15 @@ extends Node
 
 # XX claude-car A2 (новый файл)
 ## Тест ворот уровней сложности автодорог (ATTN_28 CS6, A2): матрица «опция × уровень». Запуск: tests/car_gates_test.tscn, F6, смотреть Output. FAIL быть не должно.
-## Сценарии: 1) distance_assist и keep_distance; 2) crashes: в «Простом» перекрытие не даёт аварию, в остальных даёт; 3) merge_assist: без помощи машина из кармана не уступает.
+## Сценарии: 1) distance_assist и keep_distance; 2) crashes: в «Простом» перекрытие не даёт аварию, в остальных даёт; 3) merge_assist: без помощи машина из кармана не уступает;
+## 4) virtual_controller (A3): в «Простом» навесы запитаны без шины; 5) sensors_required: стоп группы держит без занятого датчика; 6) привод перевода работает по флагу без сенсора.
 ## Тест возвращает правила как были.
 
 const ROAD_PATH := "res://data/roads/objects/road_s20.tres"
 const BAY_PATH := "res://data/roads/objects/road_busstop_l.tres"
 const CAR_PATH := "res://data/cars/objects/car_red.tres"
 const BUS_PATH := "res://data/cars/objects/car_bus.tres"
+const STOP_PATH := "res://data/roads/objects/road_stop_10.tres"
 
 var _fails := 0
 
@@ -82,6 +84,44 @@ func _ready() -> void:
 	check("в журнале ограничений слияния нет", float(bus.why.get("merge", 0.0)) < 0.0)
 	CSM.apply_preset(CarPresets.SIMPLE)
 	check("Простой: помощь включена, автобус уступает", bus._plan_speed() < 0.5)
+
+	print("== 4. A3: virtual_controller")
+	var sp := piece(STOP_PATH, Vector3(0, 0, 200))
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var sh := sp.get_comp(C_RoadDevices) as C_RoadDevices
+	var stop_dev: RoadDevice = sh.devices[0]
+	var bus_was := PGM.bus.enabled
+	PGM.bus.enabled = false
+	CSM.apply_preset(CarPresets.STANDARD)
+	check("Стандарт: шина выключена, навесы без питания", not sh.bus_powered() and not stop_dev.bus_ok())
+	CSM.apply_preset(CarPresets.REALISTIC)
+	check("Реалистичный: то же", not sh.bus_powered())
+	CSM.apply_preset(CarPresets.SIMPLE)
+	check("Простой: виртуальный контроллер, навесы запитаны без шины и провода", sh.bus_powered() and stop_dev.bus_ok() and sh.power_text().contains("виртуальное"))
+	PGM.bus.enabled = bus_was
+
+	print("== 5. A3: sensors_required для стопа группы")
+	stop_dev.group = &"g1"
+	CSM.apply_preset(CarPresets.STANDARD)
+	check("Стандарт: стоп группы без занятого датчика не держит", not stop_dev.holds_for(null))
+	CSM.apply_preset(CarPresets.SIMPLE)
+	check("Простой: датчик не нужен, стоп группы держит сам", stop_dev.holds_for(null))
+	stop_dev.group = &""
+
+	print("== 6. A3: sensors_required для привода перевода")
+	var drive: RoadDevice = null
+	var bay_host := bay.get_comp(C_RoadDevices) as C_RoadDevices
+	for d in bay_host.devices.duplicate():
+		if d.kind == RoadDevice.KIND_SENSOR:
+			bay_host.remove_device(d)
+		elif d.kind == RoadDevice.KIND_DRIVE:
+			drive = d
+	CSM.apply_preset(CarPresets.STANDARD)
+	check("Стандарт: сенсора в группе нет, автобус привод не вызывает", drive.route_for_vehicle(bus) == drive.idle_route)
+	CSM.apply_preset(CarPresets.SIMPLE)
+	check("Простой: датчик не нужен, автобус с флагом группы идёт в карман", drive.route_for_vehicle(bus) == drive.target_route)
+	check("Простой: легковая без флага проезжает мимо", drive.route_for_vehicle(main) == drive.idle_route)
 
 	CSM.apply_rules(saved)
 	print("ИТОГ: ", "OK" if _fails == 0 else "ОШИБОК %d" % _fails)

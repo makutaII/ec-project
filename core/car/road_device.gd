@@ -156,7 +156,8 @@ func holds_for(v: C_RoadVehicle) -> bool:
 	if not can_hold() or _released.has(v):
 		return false
 	if kind == KIND_STOP:
-		return enabled and bus_ok() and (group.is_empty() or CSM.group_occupied(group))
+		# CS6 A3, ворота G4: без обязательных датчиков (Простой) стоп группы держит сам, занятость датчика не нужна
+		return enabled and bus_ok() and (group.is_empty() or not CSM.rules.sensors_required or CSM.group_occupied(group))
 	return true   # парковка: постоянный магнит, питание не нужно
 
 

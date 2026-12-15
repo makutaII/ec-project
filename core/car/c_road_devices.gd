@@ -284,6 +284,8 @@ func effective_controller_id() -> int:
 
 ## Запитаны ли навесы: общая шина или шина контроллера (CS4f)
 func bus_powered() -> bool:
+	if CSM.rules.virtual_controller:   # CS6 A3, ворота G4: в «Простом» питание и подключение навесов делает игра сама, контроллер и провод не нужны
+		return true
 	if effective_controller_id() <= 0:
 		return PGM.bus_powered()
 	var c := controller()
@@ -300,6 +302,8 @@ func set_controller(id: int) -> void:
 
 ## Питание словами для инфопанели
 func power_text() -> String:
+	if CSM.rules.virtual_controller:
+		return "питание виртуальное (контроллер и провод не нужны)"
 	var id := effective_controller_id()
 	if id <= 0:
 		return "питание есть" if PGM.bus_powered() else "нет питания шины"
