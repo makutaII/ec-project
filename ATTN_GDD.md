@@ -56,6 +56,8 @@ Challenge задаёт **что должно быть достигнуто**, н
 - Optional Goals
 
 
+**Уровни сложности** (Простой, Стандарт, Реалистичный, Пользовательский): пресеты настроек систем игры, общие для всех разделов. Описание, ворота и путь разработки в [ATTN_30](ATTN_30_difficulty.md); система сложности не меняет режим игры (Build, Operate, Observe, Library).
+
 ## 6. Success and Failure
 Успех может оцениваться как:
 - Completed
@@ -177,4 +179,5 @@ Build UI, Operate UI, InfoPanel, Power Layer, диагностические п�
 - [ATTN_25_rooms.md](ATTN_25_rooms.md) — Комнаты: активная комната, Room Studio, Observe без комнаты, пайплайн Blender для комнат, инструкции.
 - [ATTN_26_sound.md](ATTN_26_sound.md) — Звук: движение на DC, объекты, интерфейс, музыка, звук локо (DC, потом DCC).
 - [ATTN_27_coaster.md](docs/ATTN_27_coaster.md) — Coaster: микроигра «горки» (траки-лотки, вагоны по инерции, цепной подъёмник, бустеры, заезд на время).
+- [ATTN_30_difficulty.md](ATTN_30_difficulty.md) — Уровни сложности: общие пресеты и ворота для всех систем.
 - [ATTN_28_car_system.md](ATTN_28_car_system.md) — Car System: автодороги и машины (аналоговый уровень, справка по реальным системам, план).

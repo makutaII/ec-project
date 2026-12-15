@@ -621,4 +621,5 @@ Observe это созерцательная награда за Build/Operate: �
 - [ATTN_25_rooms.md](ATTN_25_rooms.md) — Комнаты: активная комната, Room Studio, Observe без комнаты, пайплайн Blender для комнат, инструкции.
 - [ATTN_26_sound.md](ATTN_26_sound.md) — Звук: аудит, архитектура, план S1–S4, звук движения локо и вагонов на DC, декодер после основы DCC.
 - [ATTN_27_coaster.md](docs/ATTN_27_coaster.md) — Coaster: режим, геометрия, физика заезда, привод, flex и крен, заезд на время.
+- [ATTN_30_difficulty.md](ATTN_30_difficulty.md) — Уровни сложности: общие пресеты, ворота G1–G4, путь разработки сверху вниз, статус по системам.
 - [ATTN_28_car_system.md](ATTN_28_car_system.md) — Car System: автодороги и машины, аналоговый уровень, справка по реальным системам, план CS0–CS7.
