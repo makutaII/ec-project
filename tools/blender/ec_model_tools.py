@@ -13,6 +13,7 @@
   роли, имена, масштаб и поворот, материалы (paint_*), UV и UV2, треугольники, анимации mech_*, метка Z=0 (ось буферов), стандартная высота буферов.
   Помощники: назначить роль, применить трансформы правильно (кузов целиком, детали только поворот и масштаб), эталон «рельс и колёса»,
   ключи покоя и рабочего положения механизма.
+  Эталонные плоскости (блок 2) и масштаб модели по известному размеру (блок «2в»): ATTN_24 §24.17.
   Пантограф (блок «3б»): простой процедурный пантограф по NEM 201/202/301 (H0): детали с ролями и origin в шарнирах, ключи подъёма одним действием (ATTN_24 §24.16).
   Надписи (блок «2б»): «Текст в текстуру» запекает объекты Text в атлас PNG и один меш Inscriptions (ATTN_22 I5, CHEATSHEET шаг 13), с табличкой (цвет фона и рамки) по Custom Properties Text (I8c);
   «Текст в меш» превращает крупные рельефные буквы в один экономный меш Lettering (ATTN_22 I6).
@@ -53,7 +54,8 @@ DEBUG_NAMES = {"sphere", "frontmarker", "ax", "ay", "az", "marker"}
 MAT_PREFIXES = ("paint_", "trim_", "glass_", "emit_", "rubber_", "metal_")
 TRI_BUDGET = {"trains": 50000, "buildings": 30000}
 # NEM 303 «Puffer» (2015), H0: высота середины буфера 12.2 ±0.5 мм. Проверяется только высота оси буфера.
-# В единицах игры (1 единица = 1 м прототипа, 1:87): 1.061 ±0.043
+# В единицах игры «1 единица = 1 м прототипа» (так считалась высота): 1.061 ±0.043. Единица инструментов EC сейчас 10 мм модели (UNIT_MM), в ней
+# 12.2 мм это 1.22: расхождение описано в ATTN_24 §24.14 (единицы), решение за автором
 BUFFER_H = 1.061
 BUFFER_TOL = 0.043
 # Рабочие папки автора (меняются в панели): исходники .blend и каталог моделей игры
@@ -1279,6 +1281,48 @@ def pan_uv2(faces):
 # <<< pantograph-math
 
 
+# >>> scale-math
+# Масштаб модели и эталонные плоскости: чистая математика без bpy (проверяется tools/test_scale_tools.py; ATTN_24 §24.17).
+# Опорные размеры: известная величина (мм модели H0 или метры прототипа) переводится в единицы игры через UNIT_MM и PROTO_M_PER_UNIT (блок pantograph-math).
+SCALE_PRESETS = {
+    "GAUGE": ("Колея H0 16.5 мм (между внутренними гранями рельсов)", 16.5, "MM"),
+    "BUFFER": ("Высота оси буфера над головкой рельса, NEM 303: 12.2 мм", 12.2, "MM"),
+}
+
+
+def scale_target_units(value, unit):
+    """Известный размер в единицах игры. unit: MM (мм модели H0) или M (метры прототипа)"""
+    if value <= 0:
+        raise ValueError("известный размер должен быть больше нуля")
+    if unit == "MM":
+        return value / UNIT_MM
+    if unit == "M":
+        return value / PROTO_M_PER_UNIT
+    raise ValueError("единица: MM или M")
+
+
+def scale_factor(measured, target):
+    """Во сколько раз масштабировать модель, чтобы измеренный размер стал равен целевому"""
+    if measured <= 1e-9:
+        raise ValueError("измеренный размер равен нулю: нечего масштабировать")
+    return target / measured
+
+
+def scale_describe(units):
+    """(мм модели H0, метры прототипа) для размера в единицах игры"""
+    return units * UNIT_MM, units * PROTO_M_PER_UNIT
+
+
+def ref_grid(width, length, step, z):
+    """Сетка плоскости: (вершины, грани) прямоугольника width по X и length по Y с центром в нуле на высоте z, клетки step. Грани вверх"""
+    nx = max(1, int(round(width / step)))
+    ny = max(1, int(round(length / step)))
+    verts = [(-width / 2.0 + width * i / nx, -length / 2.0 + length * j / ny, z) for j in range(ny + 1) for i in range(nx + 1)]
+    faces = [(j * (nx + 1) + i, j * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i) for j in range(ny) for i in range(nx)]
+    return verts, faces
+# <<< scale-math
+
+
 def _rows(m):
     return [[float(m[r][c]) for c in range(4)] for r in range(4)]
 
@@ -1895,6 +1939,118 @@ def check_pantographs(objs, buffer_h):
                 out.append(("WARN", "Пантограф %d: рабочая высота контакта %.1f мм вне рабочей зоны NEM 202 (%.0f..%.0f мм)." %
                             (n, work / NEM_MM, NEM_WORK[0] / NEM_MM, NEM_WORK[1] / NEM_MM), None))
     return out
+
+
+# ---------------------------------------------------------------- Эталонные плоскости и масштаб модели (ATTN_24 §24.17)
+
+PLANE_NAMES = (("EC_ref_plane_zero", (0.10, 0.45, 1.0, 0.22)), ("EC_ref_plane_rail", (0.15, 0.85, 0.30, 0.22)))
+
+
+def make_ref_planes(scene, buffer_h, width, length, step=1.0):
+    """Две видимые плоскости с сеткой (коллекция EC_ref, в экспорт не входят, выбрать мышью нельзя): EC_ref_plane_zero на Z=0 (ось буферов, нулевая
+    точка модели) и EC_ref_plane_rail на Z=-buffer_h (головка рельса). Клетка сетки step единиц (1 единица = 10 мм модели). Возвращает число плоскостей"""
+    col = bpy.data.collections.get(REF_COLLECTION) or bpy.data.collections.new(REF_COLLECTION)
+    if col.name not in scene.collection.children:
+        scene.collection.children.link(col)
+    for o in list(bpy.data.objects):
+        if o.name.startswith("EC_ref_plane_"):
+            me = o.data
+            bpy.data.objects.remove(o, do_unlink=True)
+            if me is not None and me.users == 0:
+                bpy.data.meshes.remove(me)
+    for (name, color), z in zip(PLANE_NAMES, (0.0, -buffer_h)):
+        verts, faces = ref_grid(width, length, step, z)
+        me = bpy.data.meshes.new(name + "_mesh")
+        me.from_pydata(verts, [], faces)
+        me.update()
+        mat = bpy.data.materials.get(name + "_mat") or bpy.data.materials.new(name + "_mat")
+        _set_attrs(mat, diffuse_color=color)
+        me.materials.append(mat)
+        ob = bpy.data.objects.new(name, me)
+        col.objects.link(ob)
+        _set_attrs(ob, display_type="SOLID", show_wire=True, show_transparent=True, hide_render=True, hide_select=True)
+        _set_attrs(ob, visible_shadow=False)
+    return len(PLANE_NAMES)
+
+
+def scale_measure(context, s):
+    """Измеренный размер в единицах игры по источнику s.scale_src. Возвращает (значение, описание, текст ошибки или None)"""
+    scene = context.scene
+    if s.scale_src == "VERTS":
+        ob = context.active_object
+        if ob is None or ob.type != "MESH":
+            return None, "", "Выберите меш и два вершины в Edit Mode (расстояние между ними и есть измеряемый размер)"
+        if ob.mode == "EDIT":
+            ob.update_from_editmode()
+        sel = [v for v in ob.data.vertices if v.select]
+        if len(sel) != 2:
+            return None, "", "Нужно ровно 2 выделенных вершины, выделено %d" % len(sel)
+        a, b = ob.matrix_world @ sel[0].co, ob.matrix_world @ sel[1].co
+        return (a - b).length, "расстояние между двумя выделенными вершинами '%s'" % ob.name, None
+    bodies = find_body(scene)
+    if len(bodies) != 1:
+        return None, "", "Нужен ровно один объект с role = body"
+    axis = {"BODY_X": 0, "BODY_Y": 1, "BODY_Z": 2}[s.scale_src]
+    with at_rest_frame(scene):
+        boxes = [world_bbox(o) for o in export_set(bodies[0]) if o.type == "MESH"]
+    if not boxes:
+        return None, "", "В модели нет мешей"
+    lo = min(b[0][axis] for b in boxes)
+    hi = max(b[1][axis] for b in boxes)
+    return hi - lo, "габарит модели по %s (в покое)" % "XYZ"[axis], None
+
+
+def scale_target(s):
+    """Известный размер в единицах игры: по шаблону или по введённому значению. Возвращает (единицы, описание)"""
+    if s.scale_preset != "CUSTOM":
+        label, value, unit = SCALE_PRESETS[s.scale_preset]
+        return scale_target_units(value, unit), label
+    return scale_target_units(s.scale_value, s.scale_unit), "%.4g %s" % (s.scale_value, "мм модели" if s.scale_unit == "MM" else "м прототипа")
+
+
+def scale_model(scene, f):
+    """Масштабирует модель (кузов и все потомки) в f раз вокруг начала координат: меши, положения, пустышки, ключи положения (двери и подобное),
+    параметры пантографа. Z=0 (ось буферов) остаётся на месте. EC_ref не трогается. Возвращает (число объектов, предупреждения)"""
+    bodies = find_body(scene)
+    if len(bodies) != 1:
+        return 0, ["Нужен ровно один объект с role = body"]
+    warns = []
+    done = set()
+    objs = list(export_set(bodies[0]))
+    for o in objs:
+        if o.type == "MESH" and o.data is not None and o.data.name not in done:
+            done.add(o.data.name)
+            if o.data.users > len([x for x in objs if x.data is o.data]):
+                warns.append("Меш '%s' общий с объектами вне модели: они тоже масштабированы" % o.data.name)
+            o.data.transform(Matrix.Scale(f, 4))
+            o.data.update()
+        o.location = o.location * f
+        mpi = o.matrix_parent_inverse.copy()
+        mpi.translation = mpi.translation * f
+        o.matrix_parent_inverse = mpi
+        if o.type == "EMPTY":
+            o.empty_display_size *= f
+        if len(o.modifiers):
+            warns.append("У '%s' есть модификаторы: их размеры не масштабируются" % o.name)
+        ad = o.animation_data
+        if ad is not None and ad.action is not None:
+            for fc in object_fcurves(o, ad.action):
+                if fc.data_path == "location":
+                    for kp in fc.keyframe_points:
+                        kp.co[1] *= f
+                        kp.handle_left[1] *= f
+                        kp.handle_right[1] *= f
+                    fc.update()
+        if isinstance(o.get("ec_pan"), str):
+            try:
+                pj = json.loads(o["ec_pan"])
+                for k in ("y0", "z0", "roof_z", "base_h", "L", "db", "hc"):   # длины пантографа; высота контакта над рельсом и buffer_h это числа игры, их масштаб не трогает
+                    if k in pj:
+                        pj[k] *= f
+                o["ec_pan"] = json.dumps(pj)
+            except ValueError:
+                warns.append("Параметры ec_pan у '%s' не читаются" % o.name)
+    return len(objs), warns
 
 
 def mesh_datas(scene):
@@ -3306,6 +3462,18 @@ class ECSettings(bpy.types.PropertyGroup):
     copy_center: BoolProperty(name="Origin в центр габарита", description="Для копий колёсных пар: origin в центр оси (центр габарита)", default=True)
     cycle_id: StringProperty(name="Id цикла", description="Действие цикла привода станет mech_<id>", default="drive")
     mech_frames: IntProperty(name="Кадров хода", description="Длина хода механизма в кадрах (24 кадра = 1 с при 24 к/с)", default=24, min=2, max=600)
+    plane_w: FloatProperty(name="Ширина плоскостей", description="По X, единицы игры", default=8.0, min=1.0, max=60.0, precision=1)
+    plane_l: FloatProperty(name="Длина плоскостей", description="По Y, единицы игры (по умолчанию как рельсы эталона)", default=RAIL_LEN, min=1.0, max=100.0, precision=1)
+    scale_src: EnumProperty(name="Что измерять", description="Источник измеряемого размера модели",
+                            items=[("VERTS", "Две вершины", "Расстояние между двумя выделенными вершинами активного меша (Edit Mode): например, колёса или буфер и рельс эталона"),
+                                   ("BODY_Y", "Длина модели (Y)", "Габарит всех мешей модели по Y в покое: длина по буферам"),
+                                   ("BODY_X", "Ширина модели (X)", "Габарит по X"), ("BODY_Z", "Высота модели (Z)", "Габарит по Z")], default="VERTS")
+    scale_preset: EnumProperty(name="Известный размер", description="Размер, который должен получиться",
+                               items=[("GAUGE", SCALE_PRESETS["GAUGE"][0], "Измерьте расстояние между колёсами или рельсами модели"),
+                                      ("BUFFER", SCALE_PRESETS["BUFFER"][0], "Измерьте от центра буфера до головки рельса"),
+                                      ("CUSTOM", "Своё значение", "Любой известный размер прототипа или модели")], default="GAUGE")
+    scale_value: FloatProperty(name="Значение", description="Известный размер: метры прототипа или мм модели H0", default=14.0, min=0.001, max=1000.0, precision=3)
+    scale_unit: EnumProperty(name="Единица", items=[("M", "м прототипа", ""), ("MM", "мм модели H0", "")], default="M")
     pan_kind: EnumProperty(name="Тип", description="Одноплечевой (Z-образный, колено в сторону) или ромб (две пары рычагов, ножницы)",
                            items=[("SINGLE", "Одноплечевой", ""), ("DIAMOND", "Ромб (ножницы)", "")], default="SINGLE")
     pan_system: EnumProperty(name="Система", description="NEM 201 и 202: Breit (DB, ÖBB: широкий полоз 1.95 м, нужная ширина вставки 18 мм) или Schmal (SBB, FS, SNCF: полоз 1.45 м, 10 мм)",
@@ -3868,6 +4036,79 @@ class EC_OT_mech_id_from_action(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class EC_OT_ref_planes(bpy.types.Operator):
+    bl_idname = "ec.ref_planes"
+    bl_label = "Эталон: плоскости"
+    bl_description = ("Две видимые плоскости с сеткой 1 единица (10 мм модели): синяя на Z=0 (ось буферов, нулевая точка модели) и зелёная на Z=-высота буферов "
+                      "(головка рельса). Лежат в коллекции EC_ref, выбрать мышью нельзя (в Outliner можно включить), в экспорт не входят. Повторное нажатие пересоздаёт их")
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        s = settings(context.scene)
+        k = make_ref_planes(context.scene, s.buffer_h, s.plane_w, s.plane_l)
+        self.report({"INFO"}, "Плоскостей: %d (Z=0 и Z=%.3f, клетка 1 единица)" % (k, -s.buffer_h))
+        return {"FINISHED"}
+
+
+class EC_OT_scale_measure(bpy.types.Operator):
+    bl_idname = "ec.scale_measure"
+    bl_label = "Измерить"
+    bl_description = "Показывает измеренный размер в единицах игры, в мм модели H0 и в метрах прототипа, и во сколько раз его нужно изменить до известного размера. Ничего не меняет"
+
+    def execute(self, context):
+        s = settings(context.scene)
+        val, what, err = scale_measure(context, s)
+        if err:
+            self.report({"ERROR"}, err)
+            return {"CANCELLED"}
+        mm, m = scale_describe(val)
+        msg = "%s: %.4f ед. = %.2f мм модели H0 = %.3f м прототипа" % (what, val, mm, m)
+        try:
+            tgt, label = scale_target(s)
+            msg += ". Известный размер (%s) %.4f ед.: масштаб ×%.4f" % (label, tgt, scale_factor(val, tgt))
+        except ValueError as e:
+            msg += ". " + str(e)
+        self.report({"INFO"}, msg)
+        print(msg)
+        return {"FINISHED"}
+
+
+class EC_OT_scale_apply(bpy.types.Operator):
+    bl_idname = "ec.scale_apply"
+    bl_label = "Масштабировать модель"
+    bl_description = ("Масштабирует кузов и все его части в нужное число раз вокруг начала координат так, чтобы измеренный размер стал равен известному "
+                      "(меши, положения, ключи положения, параметры пантографа). Z=0 остаётся на оси буферов; эталон EC_ref не трогается. Отмена: Ctrl+Z")
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        s = settings(context.scene)
+        val, what, err = scale_measure(context, s)
+        if err:
+            self.report({"ERROR"}, err)
+            return {"CANCELLED"}
+        try:
+            tgt, label = scale_target(s)
+            f = scale_factor(val, tgt)
+        except ValueError as e:
+            self.report({"ERROR"}, str(e))
+            return {"CANCELLED"}
+        if not 0.05 <= f <= 20.0:
+            self.report({"ERROR"}, "Множитель ×%.4f слишком велик или мал: проверьте источник измерения и известный размер" % f)
+            return {"CANCELLED"}
+        if abs(f - 1.0) < 1e-4:
+            self.report({"INFO"}, "Размер уже правильный (×%.5f), ничего не меняю" % f)
+            return {"CANCELLED"}
+        n, warns = scale_model(context.scene, f)
+        if not n:
+            self.report({"ERROR"}, warns[0] if warns else "Нечего масштабировать")
+            return {"CANCELLED"}
+        text = "Модель масштабирована ×%.4f (%d объектов): %s был %.4f ед., стал %.4f. Положения света и якорей, travel и позиции в паспорте Godot (MechanismConfig, LightConfig) хранятся числами: пересчитайте их.%s" % (
+            f, n, what, val, val * f, (" Предупреждения: " + "; ".join(warns)) if warns else "")
+        print(text)
+        self.report({"WARNING"} if warns else {"INFO"}, text)
+        return {"FINISHED"}
+
+
 class EC_OT_pantograph_make(bpy.types.Operator):
     bl_idname = "ec.pantograph_make"
     bl_label = "Создать пантограф"
@@ -4126,9 +4367,31 @@ class EC_PT_prep(_ECSub):
         col.prop(s, "wheel_ys")
         box.operator("ec.refs", icon="MESH_CYLINDER")
         row = box.row(align=True)
+        row.prop(s, "plane_w", text="Ширина")
+        row.prop(s, "plane_l", text="Длина")
+        box.operator("ec.ref_planes", icon="MESH_GRID")
+        row = box.row(align=True)
         row.prop(s, "name_prefix", text="")
         row.operator("ec.prefix_add", text="Префикс +")
         row.operator("ec.prefix_remove", text="Префикс -")
+
+
+class EC_PT_scale(_ECSub):
+    bl_label = "2в. Масштаб модели"
+    bl_idname = "EC_PT_scale"
+
+    def draw(self, context):
+        box = self.layout
+        s = settings(context.scene)
+        col = box.column(align=True)
+        col.prop(s, "scale_src")
+        col.prop(s, "scale_preset")
+        if s.scale_preset == "CUSTOM":
+            row = col.row(align=True)
+            row.prop(s, "scale_value", text="")
+            row.prop(s, "scale_unit", text="")
+        box.operator("ec.scale_measure", icon="DRIVER_DISTANCE")
+        box.operator("ec.scale_apply", icon="FULLSCREEN_ENTER")
 
 
 class EC_PT_text(_ECSub):
@@ -4287,8 +4550,8 @@ class EC_PT_report(_ECSub):
 
 
 CLASSES = (ECSettings, EC_OT_check, EC_OT_show_report, EC_OT_copy_report, EC_OT_open_report, EC_OT_set_role, EC_OT_clear_role, EC_OT_add_buffers,
-           EC_OT_prepare, EC_OT_static_body, EC_OT_clean_copy, EC_OT_parent_body, EC_OT_make_unit, EC_OT_linear_keys, EC_OT_bake_cycle, EC_OT_make_uvs, EC_OT_remove_uv2, EC_OT_add_uv2_weight, EC_OT_pack_uv2, EC_OT_uv2_report, EC_OT_trim_uvs, EC_OT_refs, EC_OT_text_to_tex, EC_OT_text_plate, EC_OT_text_plate_clear, EC_OT_text_to_mesh, EC_OT_mech_key, EC_OT_mech_id_from_action, EC_OT_pantograph_make, EC_OT_pantograph_keys, EC_OT_pantograph_remove, EC_OT_prefix_add, EC_OT_prefix_remove, EC_OT_export,
-           EC_PT_panel, EC_PT_roles, EC_PT_prep, EC_PT_text, EC_PT_mech, EC_PT_pantograph, EC_PT_export, EC_PT_check, EC_PT_report)
+           EC_OT_prepare, EC_OT_static_body, EC_OT_clean_copy, EC_OT_parent_body, EC_OT_make_unit, EC_OT_linear_keys, EC_OT_bake_cycle, EC_OT_make_uvs, EC_OT_remove_uv2, EC_OT_add_uv2_weight, EC_OT_pack_uv2, EC_OT_uv2_report, EC_OT_trim_uvs, EC_OT_refs, EC_OT_text_to_tex, EC_OT_text_plate, EC_OT_text_plate_clear, EC_OT_text_to_mesh, EC_OT_ref_planes, EC_OT_scale_measure, EC_OT_scale_apply, EC_OT_mech_key, EC_OT_mech_id_from_action, EC_OT_pantograph_make, EC_OT_pantograph_keys, EC_OT_pantograph_remove, EC_OT_prefix_add, EC_OT_prefix_remove, EC_OT_export,
+           EC_PT_panel, EC_PT_roles, EC_PT_prep, EC_PT_scale, EC_PT_text, EC_PT_mech, EC_PT_pantograph, EC_PT_export, EC_PT_check, EC_PT_report)
 
 
 def register():
