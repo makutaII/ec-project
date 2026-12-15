@@ -286,6 +286,26 @@ func effective_palette() -> int:
 	return 0
 
 
+## XX claude-wire W10b: строки подсказки при наведении и вкладки «Подсказки»: смешение сетей на узле провода и недопустимое по правилам
+func get_hover_lines() -> Array:
+	var res: Array = []
+	if is_illegal():
+		res.append(HoverLines.line("Недопустимо по правилам: клеммы разных сетей", &"bad"))
+		return res
+	var mix := PGM.mix_of_wire(self)
+	if not mix.is_empty():
+		res.append(HoverLines.line(WireMix.text(mix), &"warn"))
+	return res
+
+
+## Строка «Смешение» для вкладки провода: пусто, если на узле провода всё в порядке
+func mix_text() -> String:
+	if is_illegal():
+		return "Недопустимо по правилам: клеммы разных сетей, провод ничего не проводит"
+	var mix := PGM.mix_of_wire(self)
+	return WireMix.text(mix) if not mix.is_empty() else ""
+
+
 ## XX claude-wire W10r: провод недопустим по правилам электрики партии (клеммы разных видов при STRICT). Не удаляется, ничего не питает,
 ## считается каждый раз заново: вернуть «Реалистичную» значит снять пометку
 func is_illegal() -> bool:

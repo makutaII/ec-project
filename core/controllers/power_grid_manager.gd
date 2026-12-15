@@ -102,6 +102,8 @@ signal solver_stepped()
 signal output_event(label: int, kind: String, reason: String)
 ## ⚡Правила электрики сменились (пресет или тумблер): UI обновляет подписи и скрывает отключённые опции
 signal rules_changed()
+## XX claude-wire W10b: появилось, исчезло или изменилось смешение сетей (острова проводки, WireMix); count это число смешанных островов
+signal mix_changed(count: int)
 ## ⚡Участок цепи занят или освобождён тележкой (D6): net это метка питающего вывода участка (0: участок без питания)
 signal net_occupied(net: int, occupied: bool)
 ## ⚡Датчик занятости сменил состояние (D6)
@@ -189,6 +191,9 @@ var _bus_ties: Dictionary = {}
 ## XX claude-wire W10a: острова проводки (связные группы клемм по проводам), пересобираются в _solve_wiring вместе с графом устройств.
 ## Расчёт не меняют, это основа для классификации смешения сетей (ATTN_23 §23.12.3)
 var islands := WireIslands.new()
+## Смешанные острова текущей проводки: id острова -> разбор WireMix.analyze (только смешанные). Пересчитывается вместе с островами
+var mix_by_island: Dictionary = {}
+var _mix_sig := ""
 
 
 ## Выводы, соединённые перемычками с выводом t (включая сам t): цепь пультов, мощность которых складывается
@@ -1081,6 +1086,43 @@ func recalculate_grid() -> void:
 
 
 ## Физическая проводка (DeviceGraph): провода и устройства определяют метку и чётность каждого клипа
+## Разбор смешения на островах (W10b): только классификация и сигнал, на расчёт не влияет
+func _update_mix() -> void:
+	mix_by_island.clear()
+	var sig: PackedStringArray = []
+	for id in islands.count():
+		var a := WireMix.analyze(islands, id)
+		if not bool(a["mixed"]):
+			continue
+		a["id"] = id
+		mix_by_island[id] = a
+		var ids: Array = []
+		for w in islands.wires(id):
+			ids.append(int((w as Object).get_instance_id()))
+		ids.sort()
+		sig.append("%d:%s:%s" % [int(a["class"]), ",".join(PackedStringArray(a["cases"].map(func(c): return str(c)))), ",".join(PackedStringArray(ids.map(func(i): return str(i))))])
+	sig.sort()
+	var joined := "|".join(sig)
+	if joined != _mix_sig:
+		_mix_sig = joined
+		mix_changed.emit(mix_by_island.size())
+
+
+## Разбор смешения для острова клеммы или пусто, если клемма не в смешанном острове
+func mix_of_terminal(t) -> Dictionary:
+	if t == null or not is_instance_valid(t):
+		return {}
+	var id := islands.island_of(t)
+	return mix_by_island.get(id, {}) if id >= 0 else {}
+
+
+## Разбор смешения для провода (по острову его клемм) или пусто
+func mix_of_wire(w: C_Wire) -> Dictionary:
+	if w == null or not is_instance_valid(w):
+		return {}
+	return mix_of_terminal(w.a if is_instance_valid(w.a) else w.b)
+
+
 func _solve_wiring() -> void:
 	get_tree().call_group(&"power_device", "sync_terminals")
 	var g := DeviceGraph.new()
@@ -1094,6 +1136,7 @@ func _solve_wiring() -> void:
 			if PowerTerminal.is_bus_tie(cw.a, cw.b):   # XX claude-wire W9b
 				(_bus_ties.get_or_add(cw.a, []) as Array).append(cw.b)
 				(_bus_ties.get_or_add(cw.b, []) as Array).append(cw.a)
+	_update_mix()   # XX claude-wire W10b: смешение сетей на островах (показ, без влияния на расчёт)
 	for clip in active_clips:
 		if not is_instance_valid(clip) or clip.terminal == null or not is_instance_valid(clip.terminal):
 			continue

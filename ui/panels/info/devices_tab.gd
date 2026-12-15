@@ -98,6 +98,9 @@ func refresh() -> void:
 		lines2.append("Скрутка: %s" % ("да" if w.twist else "нет"))
 		if not w.is_valid_wire():
 			lines2.append("Не подключён: свободный конец, тока нет")   # XX claude-wire W5
+		var mixed_text := w.mix_text()   # XX claude-wire W10b: смешение сетей на узле провода
+		if mixed_text != "":
+			lines2.append(mixed_text)
 		_wire_info.text = "\n".join(lines2)
 		_twist.set_pressed_no_signal(w.twist)
 		_color.select(w.palette + 1)
