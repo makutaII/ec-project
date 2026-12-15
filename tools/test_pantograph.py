@@ -55,6 +55,16 @@ def signed_volume(verts, faces):
 
 
 # ---- 1. нормы (1 единица = 10 мм модели)
+import re as _re
+_bh = float(_re.search(r"^BUFFER_H = ([0-9.]+)", text, _re.M).group(1))
+_bt = float(_re.search(r"^BUFFER_TOL = ([0-9.]+)", text, _re.M).group(1))
+_fd = float(_re.search(r"^FLANGE_DEPTH = ([0-9.]+)", text, _re.M).group(1))
+check("высота буфера NEM 303: 12.2 мм модели = 1.22 единицы, допуск ±0.5 мм = ±0.05", close(_bh, 1.22) and close(_bt, 0.05) and close(_bh, P.nem_mm(12.2)), (_bh, _bt))
+check("высота гребня колеса по NEM 310: до 1.2 мм = 0.12 единицы", close(_fd, 0.12), _fd)
+_pre = open(os.path.join(HERE, "glb_preflight.py"), encoding="utf-8").read()
+check("glb_preflight держит те же буфер и гребень, что скрипт Blender", close(float(_re.search(r"^BUFFER_H = ([0-9.]+)", _pre, _re.M).group(1)), _bh) and close(float(_re.search(r"^BUFFER_TOL = ([0-9.]+)", _pre, _re.M).group(1)), _bt)
+      and close(float(_re.search(r"^FLANGE_DEPTH = ([0-9.]+)", _pre, _re.M).group(1)), _fd) and close(float(_re.search(r"^UNIT_MM = ([0-9.]+)", _pre, _re.M).group(1)), P.UNIT_MM))
+check("pan_params по умолчанию берёт буфер 12.2 мм", close(P.pan_params()["buffer_h"], 1.22))
 check("масштаб проекта: 1 единица = 10 мм модели, 0.87 м прототипа", close(P.UNIT_MM, 10.0) and close(P.PROTO_M_PER_UNIT, 0.87) and close(P.PK * 0.87, 1.0))
 check("NEM H0: провод 60/69/73 мм", close(P.NEM_WIRE[0], 6.0) and close(P.NEM_WIRE[1], 6.9) and close(P.NEM_WIRE[2], 7.3), P.NEM_WIRE)
 check("NEM H0: рабочая зона 60..75 мм", close(P.NEM_WORK[0], 6.0) and close(P.NEM_WORK[1], 7.5), P.NEM_WORK)
@@ -81,7 +91,7 @@ def chain_world(p, u):
     return out
 
 
-CASES = [dict(kind="SINGLE", knee=-1), dict(kind="SINGLE", knee=1), dict(kind="DIAMOND"), dict(kind="SINGLE", system="NARROW", y0=2.5, roof_z=3.1),
+CASES = [dict(kind="SINGLE", knee=-1), dict(kind="SINGLE", knee=1), dict(kind="DIAMOND"), dict(kind="SINGLE", system="NARROW", y0=2.5, roof_z=3.0),
          dict(kind="DIAMOND", system="NARROW", y0=-3.0, arm_len=1.5, db=0.5)]
 for kw in CASES:
     p = P.pan_params(**kw)
@@ -158,12 +168,12 @@ for system in ("WIDE", "NARROW"):
     parts = P.pan_build(p)
     top, width = P.pan_rest_envelope(parts)
     rep = P.pan_report(p, parts)
-    check("сложенный пантограф в габарите NEM 301 (крыша 3.2): " + system, top + p["buffer_h"] <= P.NEM_ENV_H and width <= P.NEM_ENV_W and not any(lv == "WARN" for lv, _ in rep), (top + p["buffer_h"], width, rep))
+    check("сложенный пантограф в габарите NEM 301 (крыша 3.0): " + system, top + p["buffer_h"] <= P.NEM_ENV_H and width <= P.NEM_ENV_W and not any(lv == "WARN" for lv, _ in rep), (top + p["buffer_h"], width, rep))
 high = P.pan_params(roof_z=3.5)
 hp = P.pan_build(high)
 check("высокая крыша: отчёт предупреждает о габарите H4", any(lv == "WARN" and "NEM 301" in tx for lv, tx in P.pan_report(high, hp)))
 check("запас хода достигает HS2 при подборе по углу 30°", P.pan_reach(P.pan_params()) >= P.NEM_WORK[1], P.pan_reach(P.pan_params()))
-short = P.pan_params(arm_len=1.0)
+short = P.pan_params(arm_len=1.05)
 check("короткий рычаг: предупреждение о запасе хода", any(lv == "WARN" and "не достают" in tx for lv, tx in P.pan_report(short, P.pan_build(short))), P.pan_report(short, P.pan_build(short)))
 
 # ---- 5. ошибки параметров
@@ -265,7 +275,7 @@ def run_preflight(path):
 
 with tempfile.TemporaryDirectory() as td:
     DEBUG = os.environ.get("PAN_DEBUG")
-    for label, roof, kw in (("одноплечевой", 3.2, {}), ("ромб", 3.2, {"kind": "DIAMOND"})):
+    for label, roof, kw in (("одноплечевой", 3.0, {}), ("ромб", 3.0, {"kind": "DIAMOND"})):
         p = P.pan_params(roof_z=roof, **kw)
         parts = P.pan_build(p)
         kfs = P.pan_keyframes(p, 24, 12)
@@ -287,7 +297,7 @@ with tempfile.TemporaryDirectory() as td:
     # имя анимации не совпало с ec_compound
     p = P.pan_params()
     path = os.path.join(td, "pan_name.glb")
-    build_glb(path, P.pan_build(p), P.pan_keyframes(p, 24, 12), (3.0, 14.0, -1.0, 3.2), p, anim_name="mech_other")
+    build_glb(path, P.pan_build(p), P.pan_keyframes(p, 24, 12), (3.0, 14.0, -1.0, 3.0), p, anim_name="mech_other")
     out = run_preflight(path)
     check("preflight: имя анимации не mech_<ec_compound> даёт WARN", any(l.startswith("[WARN]") and "ожидается mech_<ec_compound>" in l for l in out.splitlines()), out)
     # чужая роль pantograph*
@@ -295,7 +305,7 @@ with tempfile.TemporaryDirectory() as td:
     parts = P.pan_build(p)
     parts["head"]["role"] = "pantograph_top"
     path = os.path.join(td, "pan_role.glb")
-    build_glb(path, parts, P.pan_keyframes(p, 24, 12), (3.0, 14.0, -1.0, 3.2), p)
+    build_glb(path, parts, P.pan_keyframes(p, 24, 12), (3.0, 14.0, -1.0, 3.0), p)
     out = run_preflight(path)
     check("preflight: роль не по схеме даёт WARN", any(l.startswith("[WARN]") and "не по схеме pantograph" in l for l in out.splitlines()), out)
 

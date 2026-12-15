@@ -4,7 +4,7 @@
 Запуск (из корня репозитория, Godot не нужен, только Python 3.8+):
 
     python tools/glb_preflight.py data/models/wagon_coal_01/wagon_coal_01.glb
-    python tools/glb_preflight.py model.glb                                        # новая модель: Z=0 это ось буферов, offset_mesh_y = 1.061
+    python tools/glb_preflight.py model.glb                                        # новая модель: Z=0 это ось буферов, offset_mesh_y = 1.22
     python tools/glb_preflight.py old.gltf --config data/trains/objects/wagon_03.tres --offset-y 1.15   # старая модель: её offset_mesh_y
     python tools/glb_preflight.py model.glb --brush      # нужна ли UV2 для кисти Library
 
@@ -37,7 +37,7 @@ ROLE_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 UNIT_RE = re.compile(r"^unit_(?:bogie_)?(\d+)$")      # unit_bogie_<n>; прежнее unit_<n> принимается (старые модели)
 UNIT_OLD_RE = re.compile(r"^unit_\d+$")
 WHEEL_ROLE_RE = re.compile(r"^wheel_(\d+)_(\d+)$")
-FLANGE_DEPTH = 0.05   # реборда колеса уходит ниже головки рельса (единицы = метры прототипа)
+FLANGE_DEPTH = 0.12   # гребень колеса уходит ниже головки рельса: NEM 310, H0, высота гребня D до 1.2 мм (единицы = см модели)
 # Префиксы материалов (см. ATTN_24 §24.4). Остальные материалы считаются «как есть», не красятся
 MAT_PREFIXES = ("paint_", "trim_", "glass_", "emit_", "rubber_", "metal_")
 # Запечённые надписи (ATTN_22 I5, кнопка «Текст в текстуру»): один материал с атласом, квадраты по два треугольника, UV2 не нужна, не перекрашивается
@@ -48,10 +48,10 @@ LET_MATERIAL = "trim_lettering"
 LET_TRI_WARN = 2000
 LET_SHARE_WARN = 0.10
 ANCHOR_PREFIXES = ("anchor_", "light_", "lamp_", "headlight", "taillight", "cab_", "emit_", "coupler_")
-# NEM 303 «Puffer» (обязательная норма, издание 2015), H0: высота середины буфера над головкой рельса 12.2 ±0.5 мм.
-# Проверяется только высота оси буфера. В единицах игры (1 единица = 1 м прототипа, масштаб 1:87): 12.2 мм = 1.061, ±0.5 мм = ±0.043
-BUFFER_H = 1.061
-BUFFER_TOL = 0.043
+# NEM 303 «Puffer» (обязательная норма, издание 2015), H0: высота середины буфера над головкой рельса 12.2 ±0.5 мм МОДЕЛИ (таблица «Maße in mm»).
+# Проверяется только высота оси буфера. Единица игры = 1 см модели: 12.2 мм = 1.22, ±0.5 мм = ±0.05 (метры прототипа переводить не нужно)
+BUFFER_H = 1.22
+BUFFER_TOL = 0.05
 # Пантограф (ATTN_24 §24.16), H0, нормальная колея. UNIT_MM: мм модели H0 в одной единице игры (1 единица = 1 см модели). Держать в синхроне
 # с tools/blender/ec_model_tools.py (блок pantograph-math)
 UNIT_MM = 10.0
@@ -844,7 +844,7 @@ def main():
         rep.add("INFO", "Коллизия кузова (BoxShape3D, до подъёма кузова на его высоту): size = (%.3f, %.3f, %.3f), position = (%.3f, %.3f, %.3f)." %
                 (width, height, length, cx, (hi[1] + lo[1]) / 2.0, cz))
         if args.kind in ("wagon", "loco") and width > 4.5:
-            rep.add("WARN", "Ширина %.2f: для подвижного состава HO это много (проверьте масштаб: 1 единица Blender = 1 м прототипа)." % width)
+            rep.add("WARN", "Ширина %.2f: для подвижного состава HO это много (проверьте масштаб: 1 единица Blender = 1 см модели)." % width)
         if length < 3.0 or length > 40.0:
             rep.add("WARN", "Длина %.2f вне ожидаемых 3..40 единиц: проверьте масштаб (Unit Scale 1.0, Apply Scale)." % length)
 
@@ -1021,7 +1021,7 @@ def main():
             rep.add("ERROR", "Колёсная пара '%s': нет extras radius (число больше 0: радиус круга катания)." % nm)
             continue
         if not 0.2 <= rad <= 1.5:
-            rep.add("WARN", "Колёсная пара '%s': radius %.3f вне ожидаемых 0.2..1.5 (единицы = метры прототипа)." % (nm, rad))
+            rep.add("WARN", "Колёсная пара '%s': radius %.3f вне ожидаемых 0.2..1.5 (диаметр 4..30 мм модели; единицы = см модели)." % (nm, rad))
         wx, wy, wz = world_translation(i)
         if abs(wy - (rad - abs_y)) > 0.02:
             rep.add("WARN", "Колёсная пара '%s': центр оси на высоте Y=%.3f, а по радиусу %.3f должен быть на Y=%.3f (радиус минус высота буферов). Проверьте origin и положение." %

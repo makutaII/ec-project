@@ -61,7 +61,7 @@ def build(radius=0.9, with_radius=True, close_cycle=True, interp="LINEAR", pos_r
     j, binb = load(SRC)
     nodes = j["nodes"]
     body = next(i for i, n in enumerate(nodes) if (n.get("extras") or {}).get("role") == "body")
-    abs_y = 1.061
+    abs_y = 1.22   # BUFFER_H из glb_preflight (NEM 303: 12.2 мм = 1.22 единицы)
     y = (radius if pos_radius is None else pos_radius) - abs_y   # положение узла по высоте оси, radius в extras задаётся отдельно
 
     def add(node):

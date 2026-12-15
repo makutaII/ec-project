@@ -193,7 +193,7 @@ check("заготовка: три оси требуют axle_offsets", "axle_off
 d2 = ns["unit_draft"](0.0, [-1.5, 1.5], 0.9)
 check("заготовка: две симметричные оси дают wheel_pair_position", "wheel_pair_position = Vector3(0, 0.900, 1.500)" in ns["unit_draft_text"]("unit_1", d2))
 check("роли узлов и колёс", ns["UNIT_RE"].match("unit_12") and ns["WHEEL_ROLE_RE"].match("wheel_2_3") and not ns["WHEEL_ROLE_RE"].match("wheel_2"))
-check("допуск на реборду задан", 0.02 <= ns["FLANGE_DEPTH"] <= 0.1)
+check("допуск на гребень задан по NEM 310 (D 0.6..1.2 мм = 0.06..0.12)", 0.06 <= ns["FLANGE_DEPTH"] <= 0.12)
 
 print()
 print("FAIL: %d" % len(fails) if fails else "Все проверки пройдены")

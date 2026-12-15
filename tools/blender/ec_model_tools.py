@@ -53,11 +53,13 @@ DEFAULT_NAMES = re.compile(r"^(Cube|Plane|Sphere|Cylinder|Cone|Torus|Circle|Empt
 DEBUG_NAMES = {"sphere", "frontmarker", "ax", "ay", "az", "marker"}
 MAT_PREFIXES = ("paint_", "trim_", "glass_", "emit_", "rubber_", "metal_")
 TRI_BUDGET = {"trains": 50000, "buildings": 30000}
-# NEM 303 «Puffer» (2015), H0: высота середины буфера 12.2 ±0.5 мм. Проверяется только высота оси буфера.
-# В единицах игры «1 единица = 1 м прототипа» (так считалась высота): 1.061 ±0.043. Единица инструментов EC сейчас 10 мм модели (UNIT_MM), в ней
-# 12.2 мм это 1.22: расхождение описано в ATTN_24 §24.14 (единицы), решение за автором
-BUFFER_H = 1.061
-BUFFER_TOL = 0.043
+# NEM 303 «Puffer» (2015), H0: высота середины буфера 12.2 ±0.5 мм МОДЕЛИ (таблица «Maße in mm»). Проверяется только высота оси буфера.
+# Единица игры = 1 см модели (UNIT_MM = 10): 12.2 мм = 1.22, ±0.5 мм = ±0.05. Метры прототипа переводить не нужно.
+BUFFER_H = 1.22
+BUFFER_TOL = 0.05
+# ВРЕМЕННО: прежняя высота 1.061 (ошибочный пересчёт 12.2 мм в «метры прототипа»). Нужна только для контрольной плоскости EC_ref_plane_legacy, пока
+# модели не переделаны под 1.22; после этого удалить константу, поле «Старая высота» и третью плоскость
+LEGACY_BUFFER_H = 1.061
 # Рабочие папки автора (меняются в панели): исходники .blend и каталог моделей игры
 DEFAULT_ART_DIR = r"E:\GodotCopy\Blender\Art"
 DEFAULT_MODELS_DIR = r"D:\Godot\ec-project\data\models"
@@ -370,7 +372,7 @@ def _check_model(scene, buffer_h, kind, brush):
             add("WARN", "Низ модели Z=%.3f ниже головки рельса (рельс на Z=%.3f при метке Z=0 на оси буферов; реборды колёс уходят ниже головки до %.2f, это допустимо)." %
                 (lo[2], -buffer_h, FLANGE_DEPTH), body)
         if length < 3.0 or length > 40.0:
-            add("WARN", "Длина %.2f вне ожидаемых 3..40: проверьте масштаб (Unit Scale 1.0, 1 единица = 1 м прототипа)." % length, body)
+            add("WARN", "Длина %.2f вне ожидаемых 3..40: проверьте масштаб (Unit Scale 1.0, 1 единица = 1 см модели)." % length, body)
         if kind == "trains" and width > 4.5:
             add("WARN", "Ширина %.2f велика для подвижного состава: проверьте масштаб." % width, body)
         add("INFO", "Метка Z=0 это ось буферов; рельс на Z=%.3f. Нос модели смотрит в +Y. В паспорте offset_mesh_y = %.3f." % (-buffer_h, buffer_h))
@@ -393,7 +395,7 @@ def _check_model(scene, buffer_h, kind, brush):
             add("ERROR", "Колёсная пара '%s': нет свойства radius (число больше 0: радиус круга катания). Его ставит кнопка «Узел из выделенных колёс»." % w.name, w)
             continue
         if not 0.2 <= rad <= 1.5:
-            add("WARN", "Колёсная пара '%s': radius %.3f вне ожидаемых 0.2..1.5 (единицы = метры прототипа)." % (w.name, rad), w)
+            add("WARN", "Колёсная пара '%s': radius %.3f вне ожидаемых 0.2..1.5 (диаметр 4..30 мм модели; единицы = см модели)." % (w.name, rad), w)
         pw = (inv_b @ w.matrix_world).translation
         if abs(pw.z - (rad - buffer_h)) > 0.02:
             add("WARN", "Колёсная пара '%s': origin на Z=%.3f, а по радиусу %.3f центр оси должен быть на Z=%.3f (радиус минус высота буферов). Проверьте origin и положение." %
@@ -868,7 +870,7 @@ def drive_role(name, prefix="drv_"):
 UNIT_RE = re.compile(r"^unit_(?:bogie_)?(\d+)$")      # unit_bogie_<n>; прежнее unit_<n> принимается (старые модели)
 UNIT_OLD_RE = re.compile(r"^unit_\d+$")
 WHEEL_ROLE_RE = re.compile(r"^wheel_(\d+)_(\d+)$")
-FLANGE_DEPTH = 0.05   # реборда колеса уходит ниже головки рельса (единицы = метры прототипа)
+FLANGE_DEPTH = 0.12   # гребень колеса уходит ниже головки рельса: NEM 310, H0, высота гребня D до 1.2 мм (единицы = см модели)
 
 
 def next_unit_number(roles):
@@ -936,7 +938,7 @@ PAN_HC = _m(0.22)                                  # верх контактно
 PAN_BASE_MIN = _m(0.32)                            # ось шарниров над крышей не ниже (изоляторам нужно место)
 
 
-def pan_params(kind="SINGLE", system="WIDE", n=1, y0=0.0, roof_z=3.2, base_h=None, work_rail=None, buffer_h=1.061,
+def pan_params(kind="SINGLE", system="WIDE", n=1, y0=0.0, roof_z=3.0, base_h=None, work_rail=None, buffer_h=1.22,
                knee=-1, a_rest_deg=4.0, a_work_deg=30.0, arm_len=0.0, db=None):
     """Проверяет и дополняет параметры (всё в единицах игры). kind: SINGLE (одноплечевой, колено в сторону knee: +1 нос, -1 хвост) или DIAMOND
     (ромб, две пары рычагов). roof_z: верх крыши по Z модели; base_h: ось шарниров над крышей (по умолчанию 0.4 м прототипа);
@@ -1284,9 +1286,12 @@ def pan_uv2(faces):
 # >>> scale-math
 # Масштаб модели и эталонные плоскости: чистая математика без bpy (проверяется tools/test_scale_tools.py; ATTN_24 §24.17).
 # Опорные размеры: известная величина (мм модели H0 или метры прототипа) переводится в единицы игры через UNIT_MM и PROTO_M_PER_UNIT (блок pantograph-math).
-SCALE_PRESETS = {
-    "GAUGE": ("Колея H0 16.5 мм (между внутренними гранями рельсов)", 16.5, "MM"),
-    "BUFFER": ("Высота оси буфера над головкой рельса, NEM 303: 12.2 мм", 12.2, "MM"),
+SCALE_PRESETS = {   # ключ: (подпись, значение в мм модели H0, единица, пояснение). Значения: NEM 110/310 (H0, колея 16.5 мм), NEM 311, NEM 303
+    "GAUGE": ("Колея 16.5 мм (рельсы: внутренние грани)", 16.5, "MM", "Расстояние между внутренними гранями головок рельсов (NEM 110); у модели это расстояние между центрами колёс одной оси: допущение эталона"),
+    "BUFFER": ("Высота оси буфера 12.2 мм над головкой рельса (NEM 303)", 12.2, "MM", "От центра буфера до головки рельса (допуск ±0.5 мм)"),
+    "WHEEL_B": ("Колёсная пара внутри B: 14.3..14.5 мм (берётся 14.4)", 14.4, "MM", "Расстояние между внутренними (тыльными) гранями ободов колёс (NEM 310, 311)"),
+    "WHEEL_FLANGE": ("Колёсная пара по гребням B+2T: 15.7..16.3 мм (берётся 16.0)", 16.0, "MM", "B = 14.4 плюс два гребня T = 0.7..0.9 мм (NEM 310): измерять между внешними сторонами гребней у начала гребня"),
+    "WHEEL_RIM": ("Колёсная пара по ободам B+2N: не меньше 20.0 мм", 20.0, "MM", "B = 14.4 плюс два обода N не меньше 2.8 мм (NEM 310): у модели с шире ободом размер больше"),
 }
 
 
@@ -1943,12 +1948,13 @@ def check_pantographs(objs, buffer_h):
 
 # ---------------------------------------------------------------- Эталонные плоскости и масштаб модели (ATTN_24 §24.17)
 
-PLANE_NAMES = (("EC_ref_plane_zero", (0.10, 0.45, 1.0, 0.22)), ("EC_ref_plane_rail", (0.15, 0.85, 0.30, 0.22)))
+PLANE_NAMES = (("EC_ref_plane_zero", (0.10, 0.45, 1.0, 0.22)), ("EC_ref_plane_rail", (0.15, 0.85, 0.30, 0.22)), ("EC_ref_plane_legacy", (1.0, 0.55, 0.10, 0.22)))
 
 
-def make_ref_planes(scene, buffer_h, width, length, step=1.0):
-    """Две видимые плоскости с сеткой (коллекция EC_ref, в экспорт не входят, выбрать мышью нельзя): EC_ref_plane_zero на Z=0 (ось буферов, нулевая
-    точка модели) и EC_ref_plane_rail на Z=-buffer_h (головка рельса). Клетка сетки step единиц (1 единица = 10 мм модели). Возвращает число плоскостей"""
+def make_ref_planes(scene, buffer_h, width, length, step=1.0, legacy=True):
+    """Видимые плоскости с сеткой (коллекция EC_ref, в экспорт не входят, выбрать мышью нельзя): EC_ref_plane_zero на Z=0 (ось буферов, нулевая
+    точка модели), EC_ref_plane_rail на Z=-buffer_h (головка рельса) и, пока legacy, EC_ref_plane_legacy на Z=-LEGACY_BUFFER_H (прежняя высота 1.061,
+    для моделей, ещё не переделанных под 1.22). Клетка сетки step единиц (1 единица = 10 мм модели). Возвращает число плоскостей"""
     col = bpy.data.collections.get(REF_COLLECTION) or bpy.data.collections.new(REF_COLLECTION)
     if col.name not in scene.collection.children:
         scene.collection.children.link(col)
@@ -1958,7 +1964,8 @@ def make_ref_planes(scene, buffer_h, width, length, step=1.0):
             bpy.data.objects.remove(o, do_unlink=True)
             if me is not None and me.users == 0:
                 bpy.data.meshes.remove(me)
-    for (name, color), z in zip(PLANE_NAMES, (0.0, -buffer_h)):
+    zs = (0.0, -buffer_h) + ((-LEGACY_BUFFER_H,) if legacy else ())
+    for (name, color), z in zip(PLANE_NAMES, zs):
         verts, faces = ref_grid(width, length, step, z)
         me = bpy.data.meshes.new(name + "_mesh")
         me.from_pydata(verts, [], faces)
@@ -1970,7 +1977,7 @@ def make_ref_planes(scene, buffer_h, width, length, step=1.0):
         col.objects.link(ob)
         _set_attrs(ob, display_type="SOLID", show_wire=True, show_transparent=True, hide_render=True, hide_select=True)
         _set_attrs(ob, visible_shadow=False)
-    return len(PLANE_NAMES)
+    return len(zs)
 
 
 def scale_measure(context, s):
@@ -2003,7 +2010,7 @@ def scale_measure(context, s):
 def scale_target(s):
     """Известный размер в единицах игры: по шаблону или по введённому значению. Возвращает (единицы, описание)"""
     if s.scale_preset != "CUSTOM":
-        label, value, unit = SCALE_PRESETS[s.scale_preset]
+        label, value, unit = SCALE_PRESETS[s.scale_preset][:3]
         return scale_target_units(value, unit), label
     return scale_target_units(s.scale_value, s.scale_unit), "%.4g %s" % (s.scale_value, "мм модели" if s.scale_unit == "MM" else "м прототипа")
 
@@ -3451,7 +3458,7 @@ class ECSettings(bpy.types.PropertyGroup):
                                subtype="DIR_PATH", default=DEFAULT_MODELS_DIR)
     gauge: FloatProperty(name="Колея", description="Расстояние между внутренними гранями рельсов, единицы игры", default=GAUGE, min=0.5, max=4.0, precision=3)
     name_prefix: StringProperty(name="Префикс", description="Префикс для кнопок «Префикс +» и «Префикс -»: добавляет или убирает его в именах выделенных объектов (пакетное переименование, как Ctrl+F2). Объекты с именем EC_ref_* считаются эталоном: в проверку «рядом с кузовом» и в экспорт не входят", default="EC_ref_")
-    buffer_h: FloatProperty(name="Высота буферов", description="Ось буферов над головкой рельса, единицы игры (1 = 1 м прототипа), NEM 303: 12.2 мм в H0 = 1.061",
+    buffer_h: FloatProperty(name="Высота буферов", description="Ось буферов над головкой рельса, единицы игры (1 единица = 1 см модели), NEM 303: 12.2 мм в H0 = 1.22",
                             default=BUFFER_H, min=0.5, max=2.0, precision=3)
     wheel_d: FloatProperty(name="Диаметр колеса", description="Для эталонных колёсных пар", default=1.0, min=0.3, max=3.0, precision=3)
     wheel_ys: StringProperty(name="Колёсные пары по Y", description="Положения колёсных пар вдоль вагона через запятую (+Y нос)", default="-5, -3.5, 3.5, 5")
@@ -3463,15 +3470,15 @@ class ECSettings(bpy.types.PropertyGroup):
     cycle_id: StringProperty(name="Id цикла", description="Действие цикла привода станет mech_<id>", default="drive")
     mech_frames: IntProperty(name="Кадров хода", description="Длина хода механизма в кадрах (24 кадра = 1 с при 24 к/с)", default=24, min=2, max=600)
     plane_w: FloatProperty(name="Ширина плоскостей", description="По X, единицы игры", default=8.0, min=1.0, max=60.0, precision=1)
+    plane_legacy: BoolProperty(name="Старая высота 1.061", description="Третья плоскость на Z=-1.061 (прежняя высота буферов) для моделей, ещё не переделанных под 1.22. Временно: уберём после переделки", default=True)
     plane_l: FloatProperty(name="Длина плоскостей", description="По Y, единицы игры (по умолчанию как рельсы эталона)", default=RAIL_LEN, min=1.0, max=100.0, precision=1)
     scale_src: EnumProperty(name="Что измерять", description="Источник измеряемого размера модели",
                             items=[("VERTS", "Две вершины", "Расстояние между двумя выделенными вершинами активного меша (Edit Mode): например, колёса или буфер и рельс эталона"),
                                    ("BODY_Y", "Длина модели (Y)", "Габарит всех мешей модели по Y в покое: длина по буферам"),
                                    ("BODY_X", "Ширина модели (X)", "Габарит по X"), ("BODY_Z", "Высота модели (Z)", "Габарит по Z")], default="VERTS")
     scale_preset: EnumProperty(name="Известный размер", description="Размер, который должен получиться",
-                               items=[("GAUGE", SCALE_PRESETS["GAUGE"][0], "Измерьте расстояние между колёсами или рельсами модели"),
-                                      ("BUFFER", SCALE_PRESETS["BUFFER"][0], "Измерьте от центра буфера до головки рельса"),
-                                      ("CUSTOM", "Своё значение", "Любой известный размер прототипа или модели")], default="GAUGE")
+                               items=[(k, v[0], v[3]) for k, v in SCALE_PRESETS.items()] + [("CUSTOM", "Своё значение", "Любой известный размер прототипа или модели: диаметр колеса и другие")],
+                               default="GAUGE")
     scale_value: FloatProperty(name="Значение", description="Известный размер: метры прототипа или мм модели H0", default=14.0, min=0.001, max=1000.0, precision=3)
     scale_unit: EnumProperty(name="Единица", items=[("M", "м прототипа", ""), ("MM", "мм модели H0", "")], default="M")
     pan_kind: EnumProperty(name="Тип", description="Одноплечевой (Z-образный, колено в сторону) или ромб (две пары рычагов, ножницы)",
@@ -4039,14 +4046,15 @@ class EC_OT_mech_id_from_action(bpy.types.Operator):
 class EC_OT_ref_planes(bpy.types.Operator):
     bl_idname = "ec.ref_planes"
     bl_label = "Эталон: плоскости"
-    bl_description = ("Две видимые плоскости с сеткой 1 единица (10 мм модели): синяя на Z=0 (ось буферов, нулевая точка модели) и зелёная на Z=-высота буферов "
-                      "(головка рельса). Лежат в коллекции EC_ref, выбрать мышью нельзя (в Outliner можно включить), в экспорт не входят. Повторное нажатие пересоздаёт их")
+    bl_description = ("Видимые плоскости с сеткой 1 единица (10 мм модели): синяя на Z=0 (ось буферов, нулевая точка модели), зелёная на Z=-высота буферов "
+                      "(головка рельса) и оранжевая на Z=-1.061 (прежняя высота, для моделей до переделки; галка «Старая высота»). Лежат в коллекции EC_ref, "
+                      "выбрать мышью нельзя (в Outliner можно включить), в экспорт не входят. Повторное нажатие пересоздаёт их")
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
         s = settings(context.scene)
-        k = make_ref_planes(context.scene, s.buffer_h, s.plane_w, s.plane_l)
-        self.report({"INFO"}, "Плоскостей: %d (Z=0 и Z=%.3f, клетка 1 единица)" % (k, -s.buffer_h))
+        k = make_ref_planes(context.scene, s.buffer_h, s.plane_w, s.plane_l, legacy=s.plane_legacy)
+        self.report({"INFO"}, "Плоскостей: %d (Z=0, Z=%.3f%s, клетка 1 единица)" % (k, -s.buffer_h, (", Z=%.3f прежняя" % -LEGACY_BUFFER_H) if s.plane_legacy else ""))
         return {"FINISHED"}
 
 
@@ -4369,6 +4377,7 @@ class EC_PT_prep(_ECSub):
         row = box.row(align=True)
         row.prop(s, "plane_w", text="Ширина")
         row.prop(s, "plane_l", text="Длина")
+        box.prop(s, "plane_legacy")
         box.operator("ec.ref_planes", icon="MESH_GRID")
         row = box.row(align=True)
         row.prop(s, "name_prefix", text="")

@@ -38,7 +38,10 @@ check("колея 16.5 мм это 1.65 единицы (как у эталонн
 check("высота оси буфера 12.2 мм это 1.22 единицы", close(P.scale_target_units(12.2, "MM"), 1.22))
 check("колея прототипа 1.435 м совпадает с 1.65 единицы (в пределах 0.1%)", abs(P.scale_target_units(1.435, "M") - 1.65) < 0.002, P.scale_target_units(1.435, "M"))
 check("16 единиц это 160 мм модели и 13.92 м прототипа", close(P.scale_describe(16.0)[0], 160.0) and close(P.scale_describe(16.0)[1], 13.92))
-check("шаблоны: колея и буфер заданы в мм модели", P.SCALE_PRESETS["GAUGE"][1:] == (16.5, "MM") and P.SCALE_PRESETS["BUFFER"][1:] == (12.2, "MM"))
+check("шаблоны: колея и буфер заданы в мм модели", P.SCALE_PRESETS["GAUGE"][1:3] == (16.5, "MM") and P.SCALE_PRESETS["BUFFER"][1:3] == (12.2, "MM"))
+check("шаблоны колёсной пары: B 14.4, по гребням B+2T 16.0, по ободам B+2N 20.0 мм", P.SCALE_PRESETS["WHEEL_B"][1] == 14.4 and close(P.SCALE_PRESETS["WHEEL_FLANGE"][1], 14.4 + 2 * 0.8) and close(P.SCALE_PRESETS["WHEEL_RIM"][1], 14.4 + 2 * 2.8))
+check("шаблоны колёсной пары в единицах: 1.44, 1.60, 2.00", close(P.scale_target_units(14.4, "MM"), 1.44) and close(P.scale_target_units(16.0, "MM"), 1.6) and close(P.scale_target_units(20.0, "MM"), 2.0))
+check("у каждого шаблона подпись, значение, единица и пояснение", all(len(v) == 4 and v[2] in ("MM", "M") and v[1] > 0 for v in P.SCALE_PRESETS.values()))
 
 # ---- множитель
 check("множитель: измерено 1.45, нужно 1.65", close(P.scale_factor(1.45, 1.65), 1.65 / 1.45))
