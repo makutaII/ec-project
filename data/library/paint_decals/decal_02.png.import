@@ -10,7 +10,7 @@ metadata={
 
 [deps]
 
-source_file="res://data/library/paint_samples/decal_02.png"
+source_file="res://data/library/paint_decals/decal_02.png"
 dest_files=["res://.godot/imported/decal_02.png-a70ed3a006e7c4c2663a17052cbe46b1.ctex"]
 
 [params]

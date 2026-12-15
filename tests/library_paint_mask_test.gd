@@ -168,9 +168,7 @@ func _test() -> void:
 			two.set_pixel(x, y, Color.BLACK if x < 16 else Color.WHITE)
 	two.save_png(tmp + "/two_tone.png")
 	var saved_dirs := PaintDecals.dirs
-	var saved_mixed := PaintDecals.mixed_dirs
 	PaintDecals.dirs = [tmp]
-	PaintDecals.mixed_dirs = []
 	PaintDecals.refresh()
 	_check("картинка из двух цветов без прозрачности: has_alpha ложь", PaintDecals.has("f:two_tone") and not PaintDecals.has_alpha("f:two_tone"))
 	await _reset(eng)
@@ -187,7 +185,6 @@ func _test() -> void:
 	DirAccess.remove_absolute(tmp + "/two_tone.png")
 	DirAccess.remove_absolute(tmp)
 	PaintDecals.dirs = saved_dirs
-	PaintDecals.mixed_dirs = saved_mixed
 	PaintDecals.refresh()
 
 	# накладка Library показывает маску; накладка игры (PaintLayers) её не знает

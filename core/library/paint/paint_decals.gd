@@ -8,8 +8,8 @@ class_name PaintDecals extends RefCounted
 ## под курсором, поворачивается и зеркалится, цвет берётся из картинки или красится цветом палитры (у белых форм).
 ## Встроенные формы (звезда, стрелка, крест, кольцо, полоса) рисуются кодом (расстояние до многоугольника, сглаженный край).
 ## Свои декали это картинки (png, jpg, webp) в папках USER_DIRS: id "f:<имя файла>", название из имени. Альфа-канал задаёт
-## форму, цвет берётся как есть. Кроме того, из папок образцов (MIXED_DIRS) берутся файлы, имя которых начинается
-## на «decal» (decal_01.png). Список читается при входе в режим «Кисть» (refresh).
+## форму, цвет берётся как есть. Только эти папки (до I7b файлы decal* из папок образцов тоже считались декалями: правило убрано,
+## картинки кладут в paint_decals). Список читается при входе в режимы «Надписи» и «Кисть» (refresh).
 ## Текстуры готовятся с краевой подчисткой цвета (fix_alpha_edges) и мипмапами, чтобы мелкая декаль на модели не искрила.
 
 const SIZE := 256
@@ -18,13 +18,10 @@ const LEVEL := 3                ## с какого уровня правил (pa
 const ORDER := ["star", "arrow", "cross", "ring", "stripe"]
 const NAMES := {"star": "Звезда", "arrow": "Стрелка", "cross": "Крест", "ring": "Кольцо", "stripe": "Полоса"}
 const USER_DIRS := ["res://data/library/paint_decals", "user://library/paint_decals"]
-const MIXED_DIRS := ["res://data/library/paint_samples", "user://library/paint_samples"]
-const DECAL_PREFIX := "decal"
 const FILE_PREFIX := "f:"
 const FILE_EXT := ["png", "jpg", "jpeg", "webp"]
 
 static var dirs: Array = USER_DIRS.duplicate()         # где искать свои декали (тест подменяет)
-static var mixed_dirs: Array = MIXED_DIRS.duplicate()  # папки образцов: оттуда берутся только файлы decal* (в образцах они тоже остаются)
 static var _files := {}      # id файла -> путь
 static var _cache := {}      # id -> {image, texture, flipped}
 
@@ -58,10 +55,7 @@ static func title(id: String) -> String:
 ## Перечитать папки со своими декалями. Убранные и изменённые файлы сбрасываются из кэша
 static func refresh() -> void:
 	var found := {}
-	var all_dirs: Array = dirs.duplicate()
-	all_dirs.append_array(mixed_dirs)
-	for dir in all_dirs:
-		var only_decals := mixed_dirs.has(dir) and not dirs.has(dir)
+	for dir in dirs:
 		var da := DirAccess.open(str(dir))
 		if da == null:
 			continue
@@ -71,8 +65,6 @@ static func refresh() -> void:
 				if name.ends_with(suffix):
 					name = name.trim_suffix(suffix)
 			if not FILE_EXT.has(name.get_extension().to_lower()):
-				continue
-			if only_decals and not name.get_basename().to_lower().begins_with(DECAL_PREFIX):
 				continue
 			found[FILE_PREFIX + name.get_basename()] = str(dir).path_join(name)
 	for id in _files.keys():

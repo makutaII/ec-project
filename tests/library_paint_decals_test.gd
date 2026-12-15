@@ -52,9 +52,7 @@ func _test_files() -> void:
 	img.fill(Color(0.1, 0.6, 0.9, 1.0))
 	img.save_png(tmp + "/my_logo.png")
 	var saved := PaintDecals.dirs
-	var saved_mixed := PaintDecals.mixed_dirs
 	PaintDecals.dirs = [tmp, "user://library_decals_test_missing"]
-	PaintDecals.mixed_dirs = []
 	PaintDecals.refresh()
 	var ids := PaintDecals.ids()
 	_check("файлы: своя декаль идёт после встроенных, название из имени файла", ids.size() == PaintDecals.ORDER.size() + 1 and ids[ids.size() - 1] == "f:my_logo" and PaintDecals.title("f:my_logo") == "my logo" and not PaintDecals.is_builtin("f:my_logo") and PaintDecals.file_path("f:my_logo") == tmp + "/my_logo.png")
@@ -63,22 +61,8 @@ func _test_files() -> void:
 	PaintDecals.refresh()
 	_check("файлы: убранная картинка пропадает из списка и кэша", not PaintDecals.has("f:my_logo") and PaintDecals.texture("f:my_logo") == null)
 
-	# папка образцов: из неё берутся только файлы decal*, остальное это образцы
-	var mixed := "user://library_decals_test_mixed"
-	DirAccess.make_dir_recursive_absolute(mixed)
-	img.save_png(mixed + "/decal_01.png")
-	img.save_png(mixed + "/rust_tile.png")
-	PaintDecals.dirs = [tmp]
-	PaintDecals.mixed_dirs = [mixed]
-	PaintDecals.refresh()
-	_check("папка образцов: файл decal_01 это декаль, rust_tile нет", PaintDecals.has("f:decal_01") and not PaintDecals.has("f:rust_tile") and PaintDecals.ids().size() == PaintDecals.ORDER.size() + 1)
-	_check("папка образцов: декаль читается напрямую (картинка не импортирована)", PaintDecals.texture("f:decal_01") != null and PaintDecals.aspect_box("f:decal_01") == Vector2(1.0, 0.25))
-	DirAccess.remove_absolute(mixed + "/decal_01.png")
-	DirAccess.remove_absolute(mixed + "/rust_tile.png")
-	DirAccess.remove_absolute(mixed)
 	DirAccess.remove_absolute(tmp)
 	PaintDecals.dirs = saved
-	PaintDecals.mixed_dirs = saved_mixed
 	PaintDecals.refresh()
 
 

@@ -121,7 +121,7 @@ func _test_files() -> void:
 	img.fill(Color(0.8, 0.2, 0.1, 0.5))
 	img.save_png(tmp + "/ржавые_подтёки.png")
 	img.save_png(tmp + "/b_plain.png")
-	img.save_png(tmp + "/decal_star.png")       # файл на «decal» виден и как образец, и как декаль
+	img.save_png(tmp + "/decal_star.png")       # имя на «decal» ничего не значит: это обычный образец (правило «decal* ещё и картинка» убрано в I7b)
 	var note := FileAccess.open(tmp + "/notes.txt", FileAccess.WRITE)
 	note.store_string("не картинка")
 	note.close()
@@ -137,7 +137,7 @@ func _test_files() -> void:
 	DirAccess.remove_absolute(tmp + "/b_plain.png")
 	PaintSamples.refresh()
 	_check("файлы: убранный файл пропадает из списка после refresh", not PaintSamples.has("f:b_plain") and PaintSamples.has("f:ржавые_подтёки"))
-	_check("файлы: файл decal_* остаётся образцом (текстурой любой кисти)", PaintSamples.has("f:decal_star") and PaintSamples.texture("f:decal_star") != null)
+	_check("файлы: файл decal_* это обычный образец (текстура любой кисти) и не попадает в картинки надписей", PaintSamples.has("f:decal_star") and PaintSamples.texture("f:decal_star") != null and not PaintDecals.has("f:decal_star"))
 	DirAccess.remove_absolute(tmp + "/decal_star.png")
 	DirAccess.remove_absolute(tmp + "/ржавые_подтёки.png")
 	DirAccess.remove_absolute(tmp + "/notes.txt")
