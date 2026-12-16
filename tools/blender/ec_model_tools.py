@@ -1289,6 +1289,9 @@ def pan_uv2(faces):
 SCALE_PRESETS = {   # ключ: (подпись, значение в мм модели H0, единица, пояснение). Значения: NEM 110/310 (H0, колея 16.5 мм), NEM 311, NEM 303
     "GAUGE": ("Колея 16.5 мм (рельсы: внутренние грани)", 16.5, "MM", "Расстояние между внутренними гранями головок рельсов (NEM 110); у модели это расстояние между центрами колёс одной оси: допущение эталона"),
     "BUFFER": ("Высота оси буфера 12.2 мм над головкой рельса (NEM 303)", 12.2, "MM", "От центра буфера до головки рельса (допуск ±0.5 мм)"),
+    "BUF_SPACING": ("Расстояние между центрами буферов 20.0 мм (NEM 303, ±0.2)", 20.0, "MM", "По ширине, между центрами левого и правого буфера (по X): источник «Буферы: расстояние (авто)» или две вершины"),
+    "ENV_WIDTH": ("Предельная ширина габарита B1 40 мм (NEM 301)", 40.0, "MM", "Максимум габарита, модель обычно уже (кузов до 34..36 мм по группам). Берите, если измеряете самое широкое место, равное пределу"),
+    "ENV_HEIGHT": ("Предельная высота габарита H4 55 мм над рельсом (NEM 301)", 55.0, "MM", "Максимум габарита над головкой рельса, включая сложенный пантограф. Измерять от уровня рельса: две вершины по вертикали"),
     "WHEEL_B": ("Колёсная пара внутри B: 14.3..14.5 мм (берётся 14.4)", 14.4, "MM", "Расстояние между внутренними (тыльными) гранями ободов колёс (NEM 310, 311)"),
     "WHEEL_FLANGE": ("Колёсная пара по гребням B+2T: 15.7..16.3 мм (берётся 16.0)", 16.0, "MM", "B = 14.4 плюс два гребня T = 0.7..0.9 мм (NEM 310): измерять между внешними сторонами гребней у начала гребня"),
     "WHEEL_RIM": ("Колёсная пара по ободам B+2N: не меньше 20.0 мм", 20.0, "MM", "B = 14.4 плюс два обода N не меньше 2.8 мм (NEM 310): у модели с шире ободом размер больше"),
@@ -1316,6 +1319,13 @@ def scale_factor(measured, target):
 def scale_describe(units):
     """(мм модели H0, метры прототипа) для размера в единицах игры"""
     return units * UNIT_MM, units * PROTO_M_PER_UNIT
+
+
+def buffer_span(buffer_xs):
+    """Расстояние между центрами буферов по ширине: размах центров по X (нужно не меньше двух разных положений)"""
+    if len(buffer_xs) < 2 or max(buffer_xs) - min(buffer_xs) < 1e-6:
+        raise ValueError("нужно не меньше двух буферов на разных X")
+    return max(buffer_xs) - min(buffer_xs)
 
 
 def buffer_rail_height(buffer_zs, wheel_bottoms):
@@ -2014,6 +2024,13 @@ def scale_measure(context, s):
     bodies = find_body(scene)
     if len(bodies) != 1:
         return None, "", "Нужен ровно один объект с role = body"
+    if src == "BUF_SPAN":
+        with at_rest_frame(scene):
+            bufs = [world_bbox(o) for o in export_set(bodies[0]) if o.type == "MESH" and (role_of(o) or "").startswith("buffer_")]
+        try:
+            return buffer_span([(b[0][0] + b[1][0]) / 2.0 for b in bufs]), "расстояние между центрами буферов (%d) по ширине" % len(bufs), None
+        except ValueError as e:
+            return None, "", "%s: назначьте роли buffer_* буферам или возьмите «Две вершины»" % e
     if src == "BUF_WHEELS":
         with at_rest_frame(scene):
             bufs = [world_bbox(o) for o in export_set(bodies[0]) if o.type == "MESH" and (role_of(o) or "").startswith("buffer_")]
@@ -2039,7 +2056,7 @@ def scale_target(s):
     if s.scale_preset != "CUSTOM":
         label, value, unit = SCALE_PRESETS[s.scale_preset][:3]
         return scale_target_units(value, unit), label
-    return scale_target_units(s.scale_value, s.scale_unit), "%.4g %s" % (s.scale_value, "мм модели" if s.scale_unit == "MM" else "м прототипа")
+    return scale_target_units(s.scale_value, "MM"), "%.4g мм модели" % s.scale_value
 
 
 def scale_model(scene, f):
@@ -3503,16 +3520,16 @@ class ECSettings(bpy.types.PropertyGroup):
                             items=[("VERTS", "Две вершины", "Расстояние между двумя выделенными вершинами активного меша (Edit Mode)"),
                                    ("VERTS_Z", "Две вершины, по вертикали", "Только разность высот Z двух выделенных вершин: вертикальную грань строить не нужно (центр буфера и точка на уровне рельса)"),
                                    ("OBJS_Z", "Два объекта, по вертикали", "Разность высот Z начал координат двух выбранных объектов (например, двух пустышек: метка центра буфера и метка рельса)"),
+                                   ("BUF_SPAN", "Буферы: расстояние (авто)", "Расстояние между центрами буферов по ширине (по X): размах центров мешей с ролью buffer_*"),
                                    ("BUF_WHEELS", "Буфер - рельс (авто)", "От центра буферов (роли buffer_*) до низа колёс (роли wheel_<n>_<k>): высота оси буфера над рельсом. Нужны меши с этими ролями"),
                                    ("BODY_Y", "Длина модели (Y)", "Габарит всех мешей модели по Y в покое: длина по буферам"),
                                    ("BODY_X", "Ширина модели (X)", "Габарит по X"), ("BODY_Z", "Высота модели (Z)", "Габарит по Z")], default="VERTS")
     scale_factor: FloatProperty(name="Множитель", description="Во сколько раз масштабировать модель. «Измерить» записывает сюда результат (его можно поправить руками), «Масштабировать модель» берёт число отсюда и после применения ставит 1",
                                 default=1.0, min=0.05, max=20.0, precision=5, step=1)
     scale_preset: EnumProperty(name="Известный размер", description="Размер, который должен получиться",
-                               items=[(k, v[0], v[3]) for k, v in SCALE_PRESETS.items()] + [("CUSTOM", "Своё значение", "Любой известный размер прототипа или модели: диаметр колеса и другие")],
+                               items=[(k, v[0], v[3]) for k, v in SCALE_PRESETS.items()] + [("CUSTOM", "Своё значение", "Свой размер в мм модели H0: диаметр колеса по кругу катания и другие")],
                                default="GAUGE")
-    scale_value: FloatProperty(name="Значение", description="Известный размер: метры прототипа или мм модели H0", default=14.0, min=0.001, max=1000.0, precision=3)
-    scale_unit: EnumProperty(name="Единица", items=[("M", "м прототипа", ""), ("MM", "мм модели H0", "")], default="M")
+    scale_value: FloatProperty(name="Значение, мм модели H0", description="Свой известный размер в мм модели H0 (метры прототипа переведите: мм = м × 1000 / 87)", default=20.0, min=0.001, max=1000.0, precision=3)
     pan_kind: EnumProperty(name="Тип", description="Одноплечевой (Z-образный, колено в сторону) или ромб (две пары рычагов, ножницы)",
                            items=[("SINGLE", "Одноплечевой", ""), ("DIAMOND", "Ромб (ножницы)", "")], default="SINGLE")
     pan_system: EnumProperty(name="Система", description="NEM 201 и 202: Breit (DB, ÖBB: широкий полоз 1.95 м, нужная ширина вставки 18 мм) или Schmal (SBB, FS, SNCF: полоз 1.45 м, 10 мм)",
@@ -4422,9 +4439,7 @@ class EC_PT_scale(_ECSub):
         col.prop(s, "scale_src")
         col.prop(s, "scale_preset")
         if s.scale_preset == "CUSTOM":
-            row = col.row(align=True)
-            row.prop(s, "scale_value", text="")
-            row.prop(s, "scale_unit", text="")
+            col.prop(s, "scale_value")
         box.operator("ec.scale_measure", icon="DRIVER_DISTANCE")
         box.prop(s, "scale_factor")
         box.operator("ec.scale_apply", icon="FULLSCREEN_ENTER")

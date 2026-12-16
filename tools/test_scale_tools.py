@@ -60,6 +60,14 @@ check("ошибка: нулевой измеренный размер", raises(P
 check("ошибка: неположительный известный размер", raises(P.scale_target_units, 0.0, "MM") and raises(P.scale_target_units, -1.0, "M"))
 check("ошибка: неизвестная единица", raises(P.scale_target_units, 1.0, "KM"))
 
+# ---- расстояние между буферами и предельный габарит (NEM 303, NEM 301)
+check("шаблон: расстояние между центрами буферов 20.0 мм это 2.00 единицы", P.SCALE_PRESETS["BUF_SPACING"][1:3] == (20.0, "MM") and close(P.scale_target_units(20.0, "MM"), 2.0))
+check("шаблоны габарита: ширина B1 40 мм = 4.0, высота H4 55 мм = 5.5", P.SCALE_PRESETS["ENV_WIDTH"][1] == 40.0 and P.SCALE_PRESETS["ENV_HEIGHT"][1] == 55.0 and close(P.scale_target_units(55.0, "MM"), 5.5))
+check("все шаблоны заданы в мм модели", all(v[2] == "MM" for v in P.SCALE_PRESETS.values()))
+check("размах буферов: X = ±1.0 (по четыре буфера) даёт 2.0", close(P.buffer_span([-1.0, 1.0, -1.0, 1.0]), 2.0))
+check("размах буферов: 1.05 и -0.95 даёт 2.0; множитель к 2.00 равен 1", close(P.buffer_span([1.05, -0.95]), 2.0) and close(P.scale_factor(2.0, P.scale_target_units(20.0, "MM")), 1.0))
+check("ошибка: один буфер или буферы на одном X", raises(P.buffer_span, [0.5]) and raises(P.buffer_span, [1.0, 1.0]) and raises(P.buffer_span, []))
+
 # ---- высота буфера над рельсом по модели
 check("буфер над рельсом: центры буферов 0.0 и 0.02, низ колёс -1.2 и -1.22 даёт 1.23", close(P.buffer_rail_height([0.0, 0.02], [-1.2, -1.22]), 1.23))
 check("буфер над рельсом: среднее по буферам, минимум по колёсам", close(P.buffer_rail_height([1.0, 1.0, 1.2, 1.2], [0.1, 0.3]), 1.0))
