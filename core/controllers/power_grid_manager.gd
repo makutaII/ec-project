@@ -496,7 +496,8 @@ func _alloc_labels(n: int) -> Array[int]:
 	return res
 
 
-func _create_source(model_id: StringName, forced_labels: Array = []) -> PowerSource:
+## `controller` подключается до сигнала sources_changed: слушатели сразу видят, кто источником управляет
+func _create_source(model_id: StringName, forced_labels: Array = [], controller: Object = null) -> PowerSource:
 	var md := PowerModels.get_model(model_id)
 	var s := PowerSource.new()
 	s.id = _next_source_id
@@ -511,6 +512,7 @@ func _create_source(model_id: StringName, forced_labels: Array = []) -> PowerSou
 		o.i_max = float(md.i_max)
 		o.suffix = String(suffix[i]) if i < suffix.size() else ""
 		s.outputs.append(o)
+	s.add_controller(controller)
 	sources.append(s)
 	_rebuild_index()
 	_sync_view()
@@ -525,25 +527,38 @@ func _rebuild_index() -> void:
 			_label_index[o.label] = [s, o]
 
 
-## Зарегистрировать источник за владельцем (панель или сущность). Свободный источник той же модели забирается
+## Зарегистрировать источник за хозяином (панель или сущность). Свободный источник той же модели забирается
 ## (старт с одной панелью, смена дизайна панели: питание не пропадает и не дублируется), иначе создаётся новый
 func register_source(model_id: StringName, owner_obj: Object = null) -> PowerSource:
 	if not PowerModels.has_model(model_id):
 		model_id = PowerModels.MULTI
 	for s in sources:
 		if s.model == model_id and s.is_free():
-			s.owner = owner_obj
+			s.add_controller(owner_obj)
 			return s
-	var src := _create_source(model_id)
-	src.owner = owner_obj
-	return src
+	return _create_source(model_id, [], owner_obj)
 
 
-## Владелец отпускает источник (панель закрыта). Источник остаётся на столе со своими командами: это «виртуальный
-## пульт стола игрока». Следующая панель той же модели его заберёт. Полное удаление: remove_source (3D, D4)
+## XX claude-wire W10j: подключить ещё одного управляющего к источнику на столе (2D-панель берёт 3D-пульт). Первый подключённый
+## остаётся хозяином. false: источника на столе нет или управляющий не задан
+func attach_controller(src: PowerSource, controller) -> bool:
+	if src == null or not sources.has(src) or not is_instance_valid(controller):
+		return false
+	src.add_controller(controller)
+	return true
+
+
+## Отключить одного управляющего. Источник остаётся на столе со своими командами; без управляющих он свободен
+func detach_controller(src: PowerSource, controller) -> void:
+	if src != null:
+		src.remove_controller(controller)
+
+
+## Все управляющие отпускают источник. Без управляющих это «виртуальный пульт стола игрока»: следующая панель той же модели
+## его заберёт. Полное удаление: remove_source (3D, D4)
 func unregister_source(src: PowerSource) -> void:
 	if src != null:
-		src.owner = null
+		src.controllers.clear()
 
 
 func remove_source(src: PowerSource) -> void:

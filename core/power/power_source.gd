@@ -14,8 +14,10 @@ var enabled := true
 var estop := false
 ## Вывод, выбранный на панели: -1 все, 0 никакой, иначе метка (ContourSlider)
 var selected := -1
-## Кто сейчас управляет: панель или сущность. null: свободен (стол без панели, смена дизайна). Не пишется в сейв
-var owner: Object = null
+## XX claude-wire W10j: кто сейчас управляет источником: панели (2D) и сущности (3D-пульт). Первый в списке это хозяин: тот, кто источник
+## занял или создал. Пуст: источник свободен (стол без панели, смена дизайна). Не пишется в сейв: привязка восстанавливается по `id`.
+## Подключают через PGM.attach_controller и PGM.detach_controller. Без типа: в списке может остаться освобождённый объект
+var controllers: Array = []
 
 
 func data() -> Dictionary:
@@ -44,8 +46,40 @@ func labels() -> Array[int]:
 	return res
 
 
+## Никто не управляет
 func is_free() -> bool:
-	return owner == null or not is_instance_valid(owner)
+	return host() == null
+
+
+## Хозяин: первый живой управляющий, null если источник свободен
+func host() -> Object:
+	for c in controllers:
+		if is_instance_valid(c):
+			return c
+	return null
+
+
+func has_controller(c) -> bool:   # без типа: сюда может прийти освобождённый объект
+	return is_instance_valid(c) and controllers.has(c)
+
+
+## Добавить управляющего в конец списка. Повтор и освобождённый объект не добавляются
+func add_controller(c) -> void:
+	_prune_controllers()
+	if is_instance_valid(c) and not controllers.has(c):
+		controllers.append(c)
+
+
+func remove_controller(c) -> void:
+	_prune_controllers()
+	if is_instance_valid(c):
+		controllers.erase(c)
+
+
+func _prune_controllers() -> void:
+	for i in range(controllers.size() - 1, -1, -1):
+		if not is_instance_valid(controllers[i]):
+			controllers.remove_at(i)
 
 
 func save_data() -> Dictionary:

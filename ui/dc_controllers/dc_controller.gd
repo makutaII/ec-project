@@ -111,7 +111,7 @@ func _attach_source() -> void:
 
 func _exit_tree() -> void:
 	# Панель закрыта: источник остается на столе со своими командами, следующая панель его заберет
-	PGM.unregister_source(source)
+	PGM.detach_controller(source, self)
 	# Снятая панель живет до конца кадра: сброс и загрузка сети ее больше не трогают
 	if PGM.state_reset.is_connected(reset_handle):
 		PGM.state_reset.disconnect(reset_handle)
