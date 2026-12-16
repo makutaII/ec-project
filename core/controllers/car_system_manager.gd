@@ -40,6 +40,9 @@ var _controllers: Dictionary = {}   # номер -> C_RoadController (CS4f)
 ## XX claude-car CS4g, CS6 A2: контроль дистанции между машинами. Теперь это опция правил `distance_assist` (G2, помощь без устройства на машине): включена в «Простом» и «Стандарте»,
 ## в «Реалистичном» выключена (нужен ИК-датчик или цифровой контроллер). Выключена: машина не держит дистанцию и догнавшая врезается (Р7). Переключатель на странице «Игра»,
 ## из Sidedock убран. Свойство оставлено, чтобы прежний код и тесты читали и писали одно значение
+## XX claude-car C1: индекс движения (машины по куску и маршруту по возрастанию dist), строится раз за тик перед решениями машин. Потребители: шаг C2
+var traffic := TrafficIndex.new()
+
 var keep_distance: bool:
 	get:
 		return rules.distance_assist
@@ -280,6 +283,7 @@ func _physics_process(delta: float) -> void:
 		return
 	var dt := _acc
 	_acc = 0.0
+	traffic.rebuild(_vehicles)   # C1: снимок положений на начало тика, решения всех машин считаются по одному и тому же снимку
 	var alive: Array[C_RoadVehicle] = []
 	for v in _vehicles:
 		if is_instance_valid(v):
