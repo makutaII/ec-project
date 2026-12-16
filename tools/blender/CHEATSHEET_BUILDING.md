@@ -4,7 +4,7 @@
 
 ## Один раз
 1. Scripting, Open, `tools/blender/ec_building_tools.py`, Run Script. Справа появилась вкладка EC Building.
-2. Scene Properties, Units: Metric, **Unit Scale 1.0**. **1 единица Blender = 1 ю = 1 м прототипа**. Сетка блоков **0.5 ю**.
+2. Scene Properties, Units: Metric, **Unit Scale 1.0**. **1 единица Blender = 1 ю = 1 см модели H0 (около 0.87 м прототипа)**. Сетка блоков **0.5 ю**.
 3. Исходник `.blend` лежит вне репозитория. Экспорт идёт в `data/buildings/packs/<стиль>/<стиль>.glb`: папка в поле «Папка пакетов», стиль в поле «Id стиля».
 
 ## Оси и правила блока (запомнить)

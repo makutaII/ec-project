@@ -159,7 +159,7 @@ func _build() -> void:
 
 	var ro := _row(v, "Масштаб ×")
 	_scale = _spin_plain(ro, 0.0001, 10000.0, 0.0001, 1.0)
-	_scale.tooltip_text = "Умножает размеры меша. Из Blender в метрах: ориентир 1 ю около 1 м прототипа."
+	_scale.tooltip_text = "Умножает размеры меша. Из Blender в метрах: 1 ю = 1 см модели H0 (0.87 м прототипа)."
 	var rr := _row(v, "Поворот Y, °")
 	_rot = _spin_plain(rr, -360.0, 360.0, 90.0, 0.0)
 	_auto = _check(v, "Длинную сторону на X автоматически", true)

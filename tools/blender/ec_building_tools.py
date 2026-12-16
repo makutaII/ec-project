@@ -16,7 +16,7 @@
   Экспорт: корень пакета с потомками в .glb, затем проверка готового файла: все ли роли дошли до extras.
 Из Blender ничего не пишется в репозиторий, кроме самого .glb.
 
-Единицы: 1 единица Blender = 1 ю = 1 м прототипа (ATTN_24 §24.2), Unit Scale 1.0. Сетка блоков 0.5 ю (решение автора, ATTN_29 §29.10).
+Единицы: 1 единица Blender = 1 ю = 1 см модели H0, около 0.87 м прототипа (ATTN_24 §24.2), Unit Scale 1.0. Сетка блоков 0.5 ю (решение автора, ATTN_29 §29.10).
 Оси Blender: +Z вверх, стена идёт вдоль +X, наружная грань стены смотрит в -Y (в Godot это +Z, лицом к зрителю), толщина уходит в +Y.
 """
 bl_info = {
@@ -210,7 +210,7 @@ class _Items:
 def step_structure(snap):
     add = _Items()
     if abs(snap.get("unit_scale", UNIT) - UNIT) > 1e-9:
-        add("ERROR", "Unit Scale = %.4f, нужен %.2f: 1 единица Blender = 1 ю = 1 м прототипа (ATTN_24 §24.2)." % (snap.get("unit_scale", 0.0), UNIT))
+        add("ERROR", "Unit Scale = %.4f, нужен %.2f: 1 единица Blender = 1 ю = 1 см модели (ATTN_24 §24.2)." % (snap.get("unit_scale", 0.0), UNIT))
     if snap.get("unit_system", "METRIC") != "METRIC":
         add("WARN", "Единицы %s, нужны Metric." % snap.get("unit_system"))
     objs = snap["objects"]

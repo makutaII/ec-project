@@ -10,8 +10,8 @@ class_name ModelInfo extends Resource
 ## @tool: нужен линту каталога (tests/catalog_lint.gd), иначе в редакторе поля не читаются.
 
 const DIR := "res://data/library/info/"
-## Ориентир масштаба: 1 ю около 1 м прототипа (масштаб проекта 1:100, ATTN_20 §20.2, ATTN_TDD §9)
-const PROTOTYPE_M_PER_UNIT := 1.0
+## Масштаб: 1 ю = 1 см модели H0 (1:87), то есть 0.87 м прототипа (ATTN_20 §20.2, ATTN_24 §24.2)
+const PROTOTYPE_M_PER_UNIT := 0.87
 
 @export var key: StringName = &""
 ## Название для игрока (может отличаться от EntitySetting.name)

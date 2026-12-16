@@ -137,7 +137,7 @@ func on_subject(setting: EntitySetting, info: Dictionary, ms: int) -> void:
 
 	if info.get("ok", false):
 		var a: AABB = info.aabb
-		_dims.text = "Габариты (ю): %.2f × %.2f × %.2f\n≈ %.1f × %.1f × %.1f м прототипа (ориентир: 1 ю около 1 м)" % [
+		_dims.text = "Габариты (ю): %.2f × %.2f × %.2f\n≈ %.1f × %.1f × %.1f м прототипа (1 ю = 1 см модели, 0.87 м прототипа)" % [
 			a.size.x, a.size.y, a.size.z,
 			ModelInfo.prototype_meters(a.size.x), ModelInfo.prototype_meters(a.size.y), ModelInfo.prototype_meters(a.size.z)]
 	else:
