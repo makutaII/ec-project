@@ -1318,6 +1318,15 @@ def scale_describe(units):
     return units * UNIT_MM, units * PROTO_M_PER_UNIT
 
 
+def buffer_rail_height(buffer_zs, wheel_bottoms):
+    """Высота центра буфера над рельсом по модели: средняя Z центров буферов минус самая низкая Z колёс (низ круга катания лежит на рельсе)"""
+    if not buffer_zs:
+        raise ValueError("нет буферов")
+    if not wheel_bottoms:
+        raise ValueError("нет колёс")
+    return sum(buffer_zs) / len(buffer_zs) - min(wheel_bottoms)
+
+
 def ref_grid(width, length, step, z):
     """Сетка плоскости: (вершины, грани) прямоугольника width по X и length по Y с центром в нуле на высоте z, клетки step. Грани вверх"""
     nx = max(1, int(round(width / step)))
@@ -1983,21 +1992,39 @@ def make_ref_planes(scene, buffer_h, width, length, step=1.0, legacy=True):
 def scale_measure(context, s):
     """Измеренный размер в единицах игры по источнику s.scale_src. Возвращает (значение, описание, текст ошибки или None)"""
     scene = context.scene
-    if s.scale_src == "VERTS":
+    src = s.scale_src
+    if src in ("VERTS", "VERTS_Z"):
         ob = context.active_object
         if ob is None or ob.type != "MESH":
-            return None, "", "Выберите меш и два вершины в Edit Mode (расстояние между ними и есть измеряемый размер)"
+            return None, "", "Выберите меш и два вершины в Edit Mode"
         if ob.mode == "EDIT":
             ob.update_from_editmode()
         sel = [v for v in ob.data.vertices if v.select]
         if len(sel) != 2:
             return None, "", "Нужно ровно 2 выделенных вершины, выделено %d" % len(sel)
         a, b = ob.matrix_world @ sel[0].co, ob.matrix_world @ sel[1].co
+        if src == "VERTS_Z":
+            return abs(a.z - b.z), "высота (по Z) между двумя выделенными вершинами '%s'" % ob.name, None
         return (a - b).length, "расстояние между двумя выделенными вершинами '%s'" % ob.name, None
+    if src == "OBJS_Z":
+        sel = list(context.selected_objects)
+        if len(sel) != 2:
+            return None, "", "Нужно выбрать ровно 2 объекта, выбрано %d" % len(sel)
+        return abs(sel[0].matrix_world.translation.z - sel[1].matrix_world.translation.z), "высота (по Z) между началами координат '%s' и '%s'" % (sel[0].name, sel[1].name), None
     bodies = find_body(scene)
     if len(bodies) != 1:
         return None, "", "Нужен ровно один объект с role = body"
-    axis = {"BODY_X": 0, "BODY_Y": 1, "BODY_Z": 2}[s.scale_src]
+    if src == "BUF_WHEELS":
+        with at_rest_frame(scene):
+            bufs = [world_bbox(o) for o in export_set(bodies[0]) if o.type == "MESH" and (role_of(o) or "").startswith("buffer_")]
+            whls = [world_bbox(o) for o in export_set(bodies[0]) if o.type == "MESH" and WHEEL_ROLE_RE.match(role_of(o) or "")]
+        if not bufs:
+            return None, "", "Нет мешей с ролью buffer_*: назначьте роли буферам или возьмите «Две вершины, по вертикали»"
+        if not whls:
+            return None, "", "Нет колёс wheel_<n>_<k> в модели (у вагонов колёса строит игра): возьмите «Две вершины, по вертикали» или «Два объекта, по вертикали»"
+        val = buffer_rail_height([(b[0][2] + b[1][2]) / 2.0 for b in bufs], [w[0][2] for w in whls])
+        return val, "высота центра буферов (%d) над низом колёс (%d)" % (len(bufs), len(whls)), None
+    axis = {"BODY_X": 0, "BODY_Y": 1, "BODY_Z": 2}[src]
     with at_rest_frame(scene):
         boxes = [world_bbox(o) for o in export_set(bodies[0]) if o.type == "MESH"]
     if not boxes:
@@ -3473,9 +3500,14 @@ class ECSettings(bpy.types.PropertyGroup):
     plane_legacy: BoolProperty(name="Старая высота 1.061", description="Третья плоскость на Z=-1.061 (прежняя высота буферов) для моделей, ещё не переделанных под 1.22. Временно: уберём после переделки", default=True)
     plane_l: FloatProperty(name="Длина плоскостей", description="По Y, единицы игры (по умолчанию как рельсы эталона)", default=RAIL_LEN, min=1.0, max=100.0, precision=1)
     scale_src: EnumProperty(name="Что измерять", description="Источник измеряемого размера модели",
-                            items=[("VERTS", "Две вершины", "Расстояние между двумя выделенными вершинами активного меша (Edit Mode): например, колёса или буфер и рельс эталона"),
+                            items=[("VERTS", "Две вершины", "Расстояние между двумя выделенными вершинами активного меша (Edit Mode)"),
+                                   ("VERTS_Z", "Две вершины, по вертикали", "Только разность высот Z двух выделенных вершин: вертикальную грань строить не нужно (центр буфера и точка на уровне рельса)"),
+                                   ("OBJS_Z", "Два объекта, по вертикали", "Разность высот Z начал координат двух выбранных объектов (например, двух пустышек: метка центра буфера и метка рельса)"),
+                                   ("BUF_WHEELS", "Буфер - рельс (авто)", "От центра буферов (роли buffer_*) до низа колёс (роли wheel_<n>_<k>): высота оси буфера над рельсом. Нужны меши с этими ролями"),
                                    ("BODY_Y", "Длина модели (Y)", "Габарит всех мешей модели по Y в покое: длина по буферам"),
                                    ("BODY_X", "Ширина модели (X)", "Габарит по X"), ("BODY_Z", "Высота модели (Z)", "Габарит по Z")], default="VERTS")
+    scale_factor: FloatProperty(name="Множитель", description="Во сколько раз масштабировать модель. «Измерить» записывает сюда результат (его можно поправить руками), «Масштабировать модель» берёт число отсюда и после применения ставит 1",
+                                default=1.0, min=0.05, max=20.0, precision=5, step=1)
     scale_preset: EnumProperty(name="Известный размер", description="Размер, который должен получиться",
                                items=[(k, v[0], v[3]) for k, v in SCALE_PRESETS.items()] + [("CUSTOM", "Своё значение", "Любой известный размер прототипа или модели: диаметр колеса и другие")],
                                default="GAUGE")
@@ -4061,32 +4093,8 @@ class EC_OT_ref_planes(bpy.types.Operator):
 class EC_OT_scale_measure(bpy.types.Operator):
     bl_idname = "ec.scale_measure"
     bl_label = "Измерить"
-    bl_description = "Показывает измеренный размер в единицах игры, в мм модели H0 и в метрах прототипа, и во сколько раз его нужно изменить до известного размера. Ничего не меняет"
-
-    def execute(self, context):
-        s = settings(context.scene)
-        val, what, err = scale_measure(context, s)
-        if err:
-            self.report({"ERROR"}, err)
-            return {"CANCELLED"}
-        mm, m = scale_describe(val)
-        msg = "%s: %.4f ед. = %.2f мм модели H0 = %.3f м прототипа" % (what, val, mm, m)
-        try:
-            tgt, label = scale_target(s)
-            msg += ". Известный размер (%s) %.4f ед.: масштаб ×%.4f" % (label, tgt, scale_factor(val, tgt))
-        except ValueError as e:
-            msg += ". " + str(e)
-        self.report({"INFO"}, msg)
-        print(msg)
-        return {"FINISHED"}
-
-
-class EC_OT_scale_apply(bpy.types.Operator):
-    bl_idname = "ec.scale_apply"
-    bl_label = "Масштабировать модель"
-    bl_description = ("Масштабирует кузов и все его части в нужное число раз вокруг начала координат так, чтобы измеренный размер стал равен известному "
-                      "(меши, положения, ключи положения, параметры пантографа). Z=0 остаётся на оси буферов; эталон EC_ref не трогается. Отмена: Ctrl+Z")
-    bl_options = {"REGISTER", "UNDO"}
+    bl_description = ("Измеряет размер по выбранному источнику, сравнивает с известным размером и записывает нужный множитель в поле «Множитель» "
+                      "(его можно поправить руками). Модель не меняет")
 
     def execute(self, context):
         s = settings(context.scene)
@@ -4098,20 +4106,38 @@ class EC_OT_scale_apply(bpy.types.Operator):
             tgt, label = scale_target(s)
             f = scale_factor(val, tgt)
         except ValueError as e:
-            self.report({"ERROR"}, str(e))
+            self.report({"ERROR"}, "%s: %.4f ед. = %.2f мм модели H0. %s" % (what, val, val * UNIT_MM, e))
             return {"CANCELLED"}
+        s.scale_factor = f
+        msg = "%s: %.4f ед. = %.2f мм модели H0. Известный размер (%s) %.4f ед. Множитель ×%.5f записан в поле «Множитель»" % (what, val, val * UNIT_MM, label, tgt, f)
+        self.report({"INFO"}, msg)
+        print(msg)
+        return {"FINISHED"}
+
+
+class EC_OT_scale_apply(bpy.types.Operator):
+    bl_idname = "ec.scale_apply"
+    bl_label = "Масштабировать модель"
+    bl_description = ("Умножает кузов и все его части на число из поля «Множитель» вокруг начала координат (меши, положения, ключи положения, параметры пантографа). "
+                      "Z=0 остаётся на оси буферов; эталон EC_ref не трогается. После применения множитель ставится в 1. Отмена: Ctrl+Z")
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        s = settings(context.scene)
+        f = s.scale_factor
         if not 0.05 <= f <= 20.0:
-            self.report({"ERROR"}, "Множитель ×%.4f слишком велик или мал: проверьте источник измерения и известный размер" % f)
+            self.report({"ERROR"}, "Множитель ×%.4f слишком велик или мал: проверьте поле «Множитель»" % f)
             return {"CANCELLED"}
-        if abs(f - 1.0) < 1e-4:
-            self.report({"INFO"}, "Размер уже правильный (×%.5f), ничего не меняю" % f)
+        if abs(f - 1.0) < 1e-5:
+            self.report({"INFO"}, "Множитель ×1: ничего не меняю (нажмите «Измерить» или введите число)")
             return {"CANCELLED"}
         n, warns = scale_model(context.scene, f)
         if not n:
             self.report({"ERROR"}, warns[0] if warns else "Нечего масштабировать")
             return {"CANCELLED"}
-        text = "Модель масштабирована ×%.4f (%d объектов): %s был %.4f ед., стал %.4f. Положения света и якорей, travel и позиции в паспорте Godot (MechanismConfig, LightConfig) хранятся числами: пересчитайте их.%s" % (
-            f, n, what, val, val * f, (" Предупреждения: " + "; ".join(warns)) if warns else "")
+        s.scale_factor = 1.0
+        text = "Модель масштабирована ×%.5f (%d объектов). Положения света и якорей, travel и позиции в паспорте Godot (MechanismConfig, LightConfig) хранятся числами: пересчитайте их.%s" % (
+            f, n, (" Предупреждения: " + "; ".join(warns)) if warns else "")
         print(text)
         self.report({"WARNING"} if warns else {"INFO"}, text)
         return {"FINISHED"}
@@ -4400,6 +4426,7 @@ class EC_PT_scale(_ECSub):
             row.prop(s, "scale_value", text="")
             row.prop(s, "scale_unit", text="")
         box.operator("ec.scale_measure", icon="DRIVER_DISTANCE")
+        box.prop(s, "scale_factor")
         box.operator("ec.scale_apply", icon="FULLSCREEN_ENTER")
 
 
