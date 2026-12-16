@@ -33,7 +33,7 @@ func state_text() -> String:
 		State.OVERLOAD:
 			return "перегрузка"
 		State.TRIPPED:
-			return "отключён защитой"
+			return "защита: смешение сетей" if trip_reason == "mix" else "отключён защитой"   # W10c
 		State.SHORT:
 			return "КЗ"
 	return "норма"

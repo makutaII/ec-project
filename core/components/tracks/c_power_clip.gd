@@ -209,3 +209,10 @@ func load_data(_data: Dictionary) -> void:
 	if _data.has("voltage"):
 		voltage = _data.voltage
 	reversed = bool(_data.get("reversed", false))
+
+
+## XX claude-wire W10c: клип рельсов соединён с чужой сетью (шина, дороги): питания от неё нет
+func get_hover_lines() -> Array:
+	if is_instance_valid(terminal) and terminal.mix_reason != "":
+		return [HoverLines.line("Не питается: %s (смешение сетей)" % terminal.mix_reason, &"warn")]
+	return []

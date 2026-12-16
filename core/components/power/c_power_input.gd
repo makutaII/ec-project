@@ -196,3 +196,10 @@ func state() -> StringName:
 	if r > OVER_RATIO:
 		return &"over"
 	return &"ok"
+
+
+## XX claude-wire W10c: строка подсказки при наведении: потребитель не питается из-за смешения сетей («чужая сеть»)
+func get_hover_lines() -> Array:
+	if is_instance_valid(terminal) and terminal.mix_reason != "":
+		return [HoverLines.line("Не питается: %s (смешение сетей)" % terminal.mix_reason, &"warn")]
+	return []

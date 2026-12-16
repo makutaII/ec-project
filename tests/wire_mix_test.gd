@@ -98,7 +98,7 @@ func _ready() -> void:
 	PGM._solve_wiring()
 	check("рельсы к шине: остров смешанный FOREIGN_SINK", PGM.mix_by_island.size() == 1 and PGM.mix_of_wire(w2).get("class", -1) == WireMix.Class.FOREIGN_SINK)
 	check("клемма тоже знает о смешении", not PGM.mix_of_terminal(bus).is_empty() and not PGM.mix_of_terminal(rail2).is_empty())
-	check("сигнал mix_changed один раз со счётом 1", _mix_signals == [1] as Array[int], str(_mix_signals))
+	check("сигнал mix_changed один раз со счётом 1", _mix_signals.size() == 1 and _mix_signals[0] == 1, str(_mix_signals))
 	PGM._solve_wiring()
 	check("пересчёт без изменений сигнала не даёт", _mix_signals.size() == 1)
 	check("подсказка провода: строка о смешении", w2.get_hover_lines().size() == 1 and String(w2.get_hover_lines()[0]["text"]).begins_with("Смешение") and w2.mix_text().begins_with("Смешение"))

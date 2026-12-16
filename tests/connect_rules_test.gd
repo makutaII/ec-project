@@ -22,6 +22,7 @@ func _term(role: PowerTerminal.Role, kind: PowerTerminal.Kind, pos: Vector3) -> 
 	t.kind = kind
 	t.position = pos
 	add_child(t)
+	t.add_to_group(&"power_terminal")   # restore_after_load ищет клемму по группе
 	return t
 
 
@@ -51,6 +52,8 @@ func _ready() -> void:
 	check("провод не удалён", is_instance_valid(mixed_e) and mixed.is_alive())
 	check("провод недопустим", mixed.is_illegal())
 	await get_tree().physics_frame
+	await get_tree().physics_frame
+	await get_tree().process_frame
 	check("цвет оранжевый, не из палитр выбора", mixed.effective_palette() == C_Wire.PALETTE_ILLEGAL and mixed._mats[0].albedo_color == C_Wire.ILLEGAL_COLORS["a"] and C_Wire.PALETTE_ILLEGAL >= C_Wire.PALETTES.size())
 	check("допустимый провод остался прежним", not (ok.get_comp(C_Wire) as C_Wire).is_illegal())
 	var probs := LYM.wiring_problems()

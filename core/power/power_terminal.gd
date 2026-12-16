@@ -90,6 +90,10 @@ func _on_terminals_visibility_changed(_on: bool) -> void:
 	refresh_shown()
 
 
+## XX claude-wire W10c: почему потребитель не питается из-за смешения сетей («чужая сеть»), пусто если смешения нет. Ставит PGM._update_mix
+var mix_reason := ""
+
+
 func is_upstream() -> bool:
 	return role == Role.SRC or role == Role.DEV_OUT
 

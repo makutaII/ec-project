@@ -16,6 +16,11 @@ enum ShortProtection { NONE, AUTO, MANUAL }
 ## типов не соединяются. FREE: любые две разные клеммы, смешение сетей разбирает политика смешения (ATTN_23 §23.12)
 enum ConnectPolicy { STRICT, FREE }
 
+## XX claude-wire W10c: что делать со смешением сетей (только при ConnectPolicy.FREE, то есть в «Реалистичной»). ISOLATE «защита»:
+## потребитель чужой сети не питается (причина «чужая сеть»), выводы двух сетей на одном узле отключаются защитой с причиной `mix`
+## (при ShortProtection.NONE защиты нет: только показ). PHYSICAL и DAMAGE позже (ATTN_23 §23.12.3)
+enum MixPolicy { ISOLATE }
+
 ## Секунд до автосброса защиты при ShortProtection.AUTO
 const AUTO_RESET_S := 3.0
 
@@ -37,6 +42,8 @@ const AUTO_RESET_S := 3.0
 @export var load_for_lights := false
 ## XX claude-wire W10r: соединение клемм проводом. «Простая» и «Стандарт» STRICT, «Реалистичная» FREE
 @export var connect_policy: ConnectPolicy = ConnectPolicy.STRICT
+## XX claude-wire W10c: политика смешения сетей, действует при connect_policy FREE
+@export var mix_policy: MixPolicy = MixPolicy.ISOLATE
 
 
 func to_dict() -> Dictionary:
@@ -45,7 +52,7 @@ func to_dict() -> Dictionary:
 		"supply_required": supply_required, "conflict_policy": conflict_policy,
 		"short_protection": int(short_protection), "gaps_enabled": gaps_enabled, "overheat": overheat,
 		"common_rail": common_rail, "dcc_enabled": dcc_enabled, "load_for_lights": load_for_lights,
-		"connect_policy": int(connect_policy),
+		"connect_policy": int(connect_policy), "mix_policy": int(mix_policy),
 	}
 
 
@@ -65,4 +72,5 @@ static func from_dict(d: Dictionary) -> DCSRules:
 	# Сейв без поля (до W10r): «Реалистичная» соединяла всё, остальные пресеты теперь строгие
 	var default_connect := ConnectPolicy.FREE if r.preset == &"realistic" else ConnectPolicy.STRICT
 	r.connect_policy = clampi(int(d.get("connect_policy", int(default_connect))), 0, 1) as ConnectPolicy
+	r.mix_policy = clampi(int(d.get("mix_policy", 0)), 0, 0) as MixPolicy   # W10c: пока одно значение, ISOLATE
 	return r

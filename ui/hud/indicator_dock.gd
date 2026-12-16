@@ -31,6 +31,10 @@ var _slot_h := DEFAULT_SLOT_H   # место 2D-контроллера: пане
 func _ready() -> void:
 	super._ready()
 	pinned = true   # индикаторы не закрываются сами
+	# Колесо над панелью не должно приближать камеру: события колеса съедаются корпусом, хедером и областью прокрутки
+	for c: Control in [_body, _header, _scroll, _tab]:
+		c.mouse_filter = Control.MOUSE_FILTER_STOP
+		c.gui_input.connect(_swallow_wheel.bind(c))
 	_dc_btn.toggled.connect(_on_net_toggled.bind(&"dc"))
 	_bus_btn.toggled.connect(_on_net_toggled.bind(&"bus"))
 	opened.connect(func() -> void: Settings.set_value("ui", "indicators_open", true))
@@ -50,6 +54,12 @@ func _ready() -> void:
 		_tab.text = "<"
 	get_viewport().size_changed.connect(_reposition)
 	_reposition()
+
+
+func _swallow_wheel(event: InputEvent, c: Control) -> void:
+	var mb := event as InputEventMouseButton
+	if mb != null and mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT]:
+		c.accept_event()
 
 
 func _on_net_toggled(on: bool, net: StringName) -> void:

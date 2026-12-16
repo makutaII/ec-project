@@ -194,6 +194,11 @@ var islands := WireIslands.new()
 ## Смешанные острова текущей проводки: id острова -> разбор WireMix.analyze (только смешанные). Пересчитывается вместе с островами
 var mix_by_island: Dictionary = {}
 var _mix_sig := ""
+## XX claude-wire W10c: выводы рельсов в смешанном острове с двумя сетями питания (метка вывода -> true) и выводы шины ("узел:i" -> [пульт, i]),
+## которые защита «смешение» держит отключёнными, пока смешение есть
+var mix_nets: Dictionary = {}
+var _mix_bus: Dictionary = {}
+var _mix_reason_terms: Array = []
 
 
 ## Выводы, соединённые перемычками с выводом t (включая сам t): цепь пультов, мощность которых складывается
@@ -466,6 +471,7 @@ func _step_solver(dt: float) -> void:
 			_:
 				_refresh_clips()
 		output_event.emit(out.label, String(ev.kind), String(ev.reason))
+	_retrip_mix()   # XX claude-wire W10c: сброшенный вручную вывод смешанного острова снова отключается
 	_auto_reset_step()
 	_refresh_clip_labels()
 	solver_stepped.emit()
@@ -807,7 +813,7 @@ func _auto_reset_step() -> void:
 			if not _trip_at.has(o.label):
 				_trip_at[o.label] = now
 			elif now - int(_trip_at[o.label]) >= int(DCSRules.AUTO_RESET_S * 1000.0) \
-					and not shorted_nets.has(o.label) and not conflict_nets.has(o.label):
+					and not shorted_nets.has(o.label) and not conflict_nets.has(o.label) and not mix_nets.has(o.label):
 				_trip_at.erase(o.label)
 				reset_output(o.label)
 
@@ -823,7 +829,12 @@ func reset_protection(source: PowerSource = null) -> void:
 
 ## Причина не устранена: КЗ полярности или конфликт выводов (политика TRIP)
 func _retrip_output(o: PowerOutput) -> void:
-	if o.command == 0 or o.tripped or not short_protection_on():
+	if o.tripped or not short_protection_on():
+		return
+	if mix_nets.has(o.label):
+		trip_contour(o.label, "mix")   # W10c: смешение отключает вывод и без команды
+		return
+	if o.command == 0:
 		return
 	if shorted_nets.has(o.label):
 		trip_contour(o.label, "polarity")
@@ -1103,9 +1114,77 @@ func _update_mix() -> void:
 		sig.append("%d:%s:%s" % [int(a["class"]), ",".join(PackedStringArray(a["cases"].map(func(c): return str(c)))), ",".join(PackedStringArray(ids.map(func(i): return str(i))))])
 	sig.sort()
 	var joined := "|".join(sig)
+	_apply_mix_reasons()
+	_apply_mix_protection()
 	if joined != _mix_sig:
 		_mix_sig = joined
 		mix_changed.emit(mix_by_island.size())
+
+
+## Защита от смешения включена: «Реалистичная» (FREE), политика ISOLATE, защита от КЗ не «Нет» (D-3: без защиты только показ)
+func mix_protection_active() -> bool:
+	return rules.connect_policy == DCSRules.ConnectPolicy.FREE and rules.mix_policy == DCSRules.MixPolicy.ISOLATE and short_protection_on()
+
+
+## Причина «чужая сеть» у потребителей смешанных островов, чей вид не совпадает ни с одним источником острова (W10c)
+func _apply_mix_reasons() -> void:
+	for t in _mix_reason_terms:
+		if is_instance_valid(t):
+			(t as PowerTerminal).mix_reason = ""
+	_mix_reason_terms.clear()
+	if rules.connect_policy != DCSRules.ConnectPolicy.FREE:
+		return
+	for id in mix_by_island:
+		var src_kinds := islands.kinds(id, [PowerTerminal.Role.SRC])
+		for t in islands.sinks(id):
+			var pt := t as PowerTerminal
+			if not src_kinds.has(pt.kind):
+				pt.mix_reason = "чужая сеть"
+				_mix_reason_terms.append(pt)
+
+
+## Защита ISOLATE (W10c): в островах с источниками двух сетей питания (M1) выводы рельсов и шины отключаются защитой `mix`.
+## Когда смешение ушло, отключённое нами возвращается (даже при ручном сбросе: причина устранена)
+func _apply_mix_protection() -> void:
+	var rails := {}
+	var bus := {}
+	if mix_protection_active():
+		for id in mix_by_island:
+			if not (mix_by_island[id]["cases"] as Array).has(WireMix.Case.M1):
+				continue
+			for t in islands.sources(id):
+				var pt := t as PowerTerminal
+				if pt.kind == PowerTerminal.Kind.TRACK and pt.output_label > 0:
+					rails[pt.output_label] = true
+				elif pt.kind == PowerTerminal.Kind.ACCESSORY:
+					var pr = pt.get_meta(&"bus_out", null)
+					if pr != null and is_instance_valid(pr[0]):
+						bus["%d:%d" % [(pr[0] as Object).get_instance_id(), int(pr[1])]] = pr
+	for cid in mix_nets.keys():
+		if not rails.has(cid):
+			var o := get_output(int(cid))
+			if o != null and o.tripped and o.trip_reason == "mix":
+				reset_output(int(cid))
+	for key in _mix_bus.keys():
+		if not bus.has(key):
+			var pr = _mix_bus[key]
+			if is_instance_valid(pr[0]):
+				(pr[0] as C_BusSource).clear_trip(int(pr[1]))
+	mix_nets = rails
+	_mix_bus = bus
+	_retrip_mix()
+
+
+## Выводы смешения держатся отключёнными: сброс игроком не помогает, пока провод между сетями есть
+func _retrip_mix() -> void:
+	for cid in mix_nets.keys():
+		var o := get_output(int(cid))
+		if o != null and not o.tripped:
+			trip_contour(int(cid), "mix")
+	for key in _mix_bus.keys():
+		var pr = _mix_bus[key]
+		if is_instance_valid(pr[0]) and not (pr[0] as C_BusSource).output_tripped(int(pr[1])):
+			(pr[0] as C_BusSource).trip_output(int(pr[1]))
 
 
 ## Разбор смешения для острова клеммы или пусто, если клемма не в смешанном острове

@@ -18,6 +18,8 @@ func check(label: String, cond: bool, detail: String = "") -> void:
 func _ready() -> void:
 	print("### net_indicators_test")
 	print("== 1. Панель без 2D-контроллера")
+	var net_was := String(Settings.get_value("ui", "indicator_net", "dc"))
+	Settings.set_value("ui", "indicator_net", "dc")   # прежний запуск мог оставить «шина»
 	var dock := (load("res://ui/hud/indicator_dock.tscn") as PackedScene).instantiate() as IndicatorDock
 	add_child(dock)
 	await get_tree().process_frame
@@ -100,4 +102,5 @@ func _ready() -> void:
 	e.queue_free()
 
 	dock._dc_btn.button_pressed = true
+	Settings.set_value("ui", "indicator_net", net_was)
 	print("ИТОГ: ", "OK" if _bad == 0 else "ОШИБОК %d" % _bad)
