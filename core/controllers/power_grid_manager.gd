@@ -755,7 +755,7 @@ func reset_output(_cid: int) -> void:
 	_apply_output(o)
 	power_updated.emit(_cid, get_power(_cid))
 	output_event.emit(_cid, "clear", "")
-	if o.command != 0:
+	if o.command != 0 or mix_nets.has(_cid):   # W10c: смешение держит вывод отключённым и без команды
 		_retrip_output(o)
 
 
