@@ -11,12 +11,11 @@ var _all := 0
 
 
 func _ready() -> void:
-	_check("образцы: rust, dirt, soot, wear, streaks, mottle; у каждого есть название", PaintSamples.ORDER == ["rust", "dirt", "soot", "wear", "streaks", "mottle"] and _titles_ok())
+	_check("образцы: rust, dirt, soot, wear, streaks, speckle, chips, crackle; у каждого есть название; пятнистости (mottle) нет", PaintSamples.ORDER == ["rust", "dirt", "soot", "wear", "streaks", "speckle", "chips", "crackle"] and _titles_ok() and not PaintSamples.ORDER.has("mottle"))
 	_check("образцы доступны с уровня 3, пустой id и неизвестный id это «без образца»", PaintSamples.LEVEL == 3 and not PaintSamples.has("") and PaintSamples.image("nope") == null and PaintSamples.texture("") == null)
 	for id in PaintSamples.ORDER:
 		_test_sample(id)
 	_test_grey()
-	_test_mottle()
 	_test_files()
 	print("Library paint samples: %d/%d" % [_ok, _all])
 	get_tree().quit(0 if _ok == _all else 1)
@@ -65,7 +64,7 @@ func _test_sample(id: String) -> void:
 	_check("%s: бесшовно по обеим осям (шов %.3f и %.3f, средний перепад соседних %.3f и %.3f)" % [id, seam_x, seam_y, inner_x, inner_y], seam_x <= inner_x * 3.0 + 0.02 and seam_y <= inner_y * 3.0 + 0.02)
 
 
-## Все встроенные образцы серые (r = g = b), яркость в 0.5..1.0, цвет даёт палитра; у каждого, кроме пятнистости, есть типовой цвет
+## Все встроенные образцы серые (r = g = b), яркость в 0.5..1.0, цвет даёт палитра; у каждого есть типовой цвет
 func _test_grey() -> void:
 	for id in PaintSamples.ORDER:
 		var img := PaintSamples.image(id)
@@ -84,33 +83,9 @@ func _test_grey() -> void:
 		_check("%s: серый образец (r = g = b), яркость %.2f ... %.2f в пределах 0.5 ... 1.0" % [id, vmin, vmax], grey and vmin >= 0.49 and vmax <= 1.001)
 	var hints_ok := true
 	for id in PaintSamples.ORDER:
-		if id != "mottle" and not PaintSamples.HINT_COLORS.has(id):
+		if not PaintSamples.HINT_COLORS.has(id):
 			hints_ok = false
-	_check("типовые цвета есть у всех встроенных образцов, кроме серой пятнистости; это не серые цвета (ржавчина рыжая)", hints_ok and not PaintSamples.HINT_COLORS.has("mottle") and PaintSamples.HINT_COLORS["rust"].r > PaintSamples.HINT_COLORS["rust"].b * 2.0)
-
-
-## Серая пятнистость (I7b): все цвета серые (r = g = b), яркость от светлой до тёмной, пятна неровные; существующие образцы не изменились
-func _test_mottle() -> void:
-	var img := PaintSamples.image("mottle")
-	var grey := true
-	var vmin := 1.0
-	var vmax := 0.0
-	var covered := 0
-	for y in img.get_height():
-		for x in img.get_width():
-			var c := img.get_pixel(x, y)
-			if c.a < 0.05:
-				continue
-			covered += 1
-			if absf(c.r - c.g) > 0.004 or absf(c.g - c.b) > 0.004:
-				grey = false
-			vmin = minf(vmin, c.r)
-			vmax = maxf(vmax, c.r)
-	var share := float(covered) / (img.get_width() * img.get_height())
-	_check("mottle: серый образец (r = g = b у всех непрозрачных пикселей), для тонирования палитрой", grey and covered > 1000)
-	_check("mottle: яркость серого от тёмного до светлого (%.2f ... %.2f): после умножения на цвет палитры получаются оттенки цвета" % [vmin, vmax], vmin >= 0.5 and vmin < 0.72 and vmax > 0.88 and vmax <= 1.0)
-	_check("mottle: пятна занимают заметную часть, но не всё (%.0f%% площади)" % (share * 100.0), share > 0.25 and share < 0.85)
-	_check("mottle: id в списке последний, зёрна прежних образцов не сдвинулись (rust по-прежнему первый, порядок 0)", PaintSamples.ORDER[0] == "rust" and PaintSamples.ORDER[PaintSamples.ORDER.size() - 1] == "mottle")
+	_check("типовые цвета есть у всех встроенных образцов (подставляются в палитру при выборе); ржавчина рыжая", hints_ok and PaintSamples.HINT_COLORS["rust"].r > PaintSamples.HINT_COLORS["rust"].b * 2.0)
 
 
 ## Свои образцы из файлов: папка подменяется временной, файл появляется и исчезает вместе с папкой

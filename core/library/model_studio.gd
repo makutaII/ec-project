@@ -77,6 +77,7 @@ var current_setting: EntitySetting:
 var _viewport: SubViewport
 const LEFT_MIN_WIDTH := 220                # каталог можно сузить перетаскиванием границы до этой ширины
 static var _saved_split_offset := 0       # положение границы каталог/изображение в этой сессии (0: как по умолчанию)
+static var _saved_catalog_hidden := false # каталог свёрнут совсем (кнопка у края изображения), помнится в этой сессии
 
 var _view_area: PanelContainer
 var _right_box: VBoxContainer
@@ -182,12 +183,23 @@ func _build_ui() -> void:
 	var rest := HBoxContainer.new()
 	rest.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rest.add_theme_constant_override("separation", 6)
+	# Узкая кнопка у края изображения сворачивает каталог совсем (больше места модели) и возвращает его
+	var fold := Button.new()
+	fold.flat = true
+	fold.custom_minimum_size = Vector2(16, 0)
+	fold.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	fold.focus_mode = Control.FOCUS_NONE
+	fold.pressed.connect(func() -> void:
+		_saved_catalog_hidden = not _saved_catalog_hidden
+		_apply_catalog_fold(left, fold))
+	rest.add_child(fold)
 	rest.add_child(_build_center())
 	rest.add_child(_build_right())
 	body.add_child(rest)
 	body.split_offset = _saved_split_offset
 	body.dragged.connect(func(offset: int) -> void:
 		_saved_split_offset = offset)
+	_apply_catalog_fold(left, fold)
 
 	var hint := Label.new()
 	hint.text = HINT_TEXT
@@ -229,6 +241,13 @@ func _build_header() -> Control:
 		cycle.pressed.connect(_on_cycle_rules)
 		h.add_child(cycle)
 	return h
+
+
+## Свернуть или показать каталог: скрытая панель не занимает места, изображение растягивается на всю ширину; кнопка показывает, что будет по нажатию
+func _apply_catalog_fold(left: Control, fold: Button) -> void:
+	left.visible = not _saved_catalog_hidden
+	fold.text = "»" if _saved_catalog_hidden else "«"
+	fold.tooltip_text = "Показать каталог" if _saved_catalog_hidden else "Свернуть каталог (больше места для модели)"
 
 
 func _build_left() -> Control:

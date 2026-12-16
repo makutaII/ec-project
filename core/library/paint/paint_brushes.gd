@@ -24,8 +24,7 @@ class_name PaintBrushes extends RefCounted
 ##   relief: 1 красить только по рельефу, выступы и светлые кромки (сухая кисть), -1 только впадины и тёмные тени (переключатель вида сухой кисти),
 ##   0 без рельефа; relief_sens: чувствительность к рельефу; relief_width: ширина перехода в пикселях слоя;
 ##   dry: сила «сухой щетины» 0..1 по запасу краски (0 выключена; пресеты не используют); dry_len: длина запаса, пиксели;
-##   sample: образец из PaintSamples ("" плоский цвет; с образцом цвет берётся из него); sample_tint: образец умножается на цвет палитры
-##   (нужен светлый или серый образец: серые тона дают оттенки выбранного цвета); sample_size: размер повтора
+##   sample: образец из PaintSamples ("" плоский цвет); образец серый и всегда умножается на цвет палитры (цвет даёт палитра); sample_size: размер повтора
 ##   образца в долях наибольшего габарита модели; sample_random: каждый мазок берёт свой участок образца (иначе рисунок
 ##   привязан к модели и при каждом мазке «проявляется» одним и тем же);
 ##   level: с какого уровня правил (paint.level) инструмент доступен.
@@ -48,7 +47,7 @@ const DEFAULTS := {
 	"name": "", "tips": false, "end": "round", "size": 0.04, "hardness": 0.8, "flow": 1.0, "accumulate": false, "erase": false,
 	"tip": "", "shape": "round", "box": Vector2(1.0, 1.0), "rotate": "none", "scatter": 0.0, "jitter": 0.0,
 	"spacing": 6.0, "dry": 0.0, "dry_len": 300.0, "relief": 0.0, "relief_sens": 1.0, "relief_width": 3.0,
-	"sample": "", "sample_size": 0.25, "sample_random": true, "sample_tint": true,
+	"sample": "", "sample_size": 0.25, "sample_random": true,
 	"decal": "", "decal_angle": 0.0, "decal_mirror": false,
 	"mask_tool": false, "mask_kind": "tape", "mask_close": true, "stencil_cover": "ink", "level": 2,
 }
@@ -84,7 +83,7 @@ static func stamp_opts(p: Dictionary, tangent_dir: Vector3, reserve: float) -> D
 	var opts := {
 		"tip": str(p.get("tip", "")), "shape": str(p.get("shape", "round")), "box": p.get("box", Vector2.ONE),
 		"tan": tangent_dir, "load": reserve, "dry": float(p.get("dry", 0.0)),
-		"sample": str(p.get("sample", "")), "sample_size": float(p.get("sample_size", 0.25)), "sample_tint": bool(p.get("sample_tint", false)),
+		"sample": str(p.get("sample", "")), "sample_size": float(p.get("sample_size", 0.25)),
 		"relief": float(p.get("relief", 0.0)), "relief_sens": float(p.get("relief_sens", 1.0)),
 	}
 	if bool(p.get("mask_tool", false)):

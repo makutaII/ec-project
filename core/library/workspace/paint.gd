@@ -17,6 +17,7 @@ const MODE_BRUSH := 1
 const WHEEL_SIZE_FACTOR := 1.1        # Alt + колесо: размер кисти во столько раз за щелчок
 const WHEEL_STEP_HARD := 5.0          # Ctrl + колесо: жёсткость, процентов за щелчок
 const WHEEL_STEP_FLOW := 5.0          # Shift + колесо: поток, процентов за щелчок
+const WHEEL_STEP_ANGLE := 5.0         # режим «Надписи», Shift + колесо: поворот, градусов за щелчок
 const MODE_INSCRIPTIONS := 2   # надписи (I7a): свой режим, не зависит от движка кисти и UV2
 const STROKE_MAX_STEPS := 24    # штампов за одно движение мыши (шаг задаёт инструмент: spacing)
 
@@ -85,7 +86,6 @@ var _decal_opt: OptionButton
 var _decal_ids: Array[String] = []
 var _decal_angle_slider: HSlider
 var _decal_mirror_cb: CheckBox
-var _sample_tint_cb: CheckBox           # образец умножается на цвет палитры
 var _accumulate_cb: CheckBox           # нарастание краски (аэрограф): штамп повторяется, пока кнопка удержана на месте
 var _sample_rows: Array = []           # строки образца (у маски скрыты)
 var _decal_label: Label
@@ -602,7 +602,7 @@ func _build_brush_box() -> void:
 	_build_decal_rows()
 	_build_mask_rows()
 	_build_inscription_rows()
-	_sample_rows = [_sample_opt.get_parent(), _sample_random_cb, _sample_tint_cb, _sample_size_slider.get_parent()]
+	_sample_rows = [_sample_opt.get_parent(), _sample_random_cb, _sample_size_slider.get_parent()]
 
 	var row := HBoxContainer.new()
 	_brush_box.add_child(row)
@@ -1545,13 +1545,13 @@ func _build_sample_row() -> void:
 	row.add_child(l)
 	_sample_opt = OptionButton.new()
 	_sample_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_sample_opt.tooltip_text = "Образец задаёт пятнистость и рисунок краски. Встроенные образцы серые: цвет даёт палитра (галка «Цвет из палитры»), при выборе образца подставляется его типовой цвет (ржавчина рыжая и т. д.), его можно сменить. Без галки берутся цвета самого образца.\nСвои образцы: картинки png, jpg, webp в папке data/library/paint_samples (бесшовные, альфа это пятнистость)"
+	_sample_opt.tooltip_text = "Образец задаёт узор краски, цвет всегда даёт палитра: при выборе образца подставляется его типовой цвет (ржавчина рыжая и т. д.), его можно сменить. Образцы серые.\nСвои образцы: серые или светлые бесшовные картинки png, jpg, webp в папке data/library/paint_samples (альфа это рисунок; цветная картинка умножится на цвет палитры и исказится)"
 	_sample_opt.item_selected.connect(func(i: int) -> void:
 		if not _silent:
 			var sid: String = "" if i == 0 or i > _sample_ids.size() else _sample_ids[i - 1]
 			_tool_params[_tool]["sample"] = sid
 			# образцы серые, цвет даёт палитра: при выборе встроенного образца подставляется его типовой цвет (рыжий для ржавчины и т. д.)
-			if bool(_tool_params[_tool]["sample_tint"]) and PaintSamples.HINT_COLORS.has(sid):
+			if PaintSamples.HINT_COLORS.has(sid):
 				_color_btn.color = PaintSamples.HINT_COLORS[sid])
 	row.add_child(_sample_opt)
 	_fill_sample_options()
@@ -1562,13 +1562,6 @@ func _build_sample_row() -> void:
 		if not _silent:
 			_tool_params[_tool]["sample_random"] = on)
 	_brush_box.add_child(_sample_random_cb)
-	_sample_tint_cb = CheckBox.new()
-	_sample_tint_cb.text = "Цвет из палитры"
-	_sample_tint_cb.tooltip_text = "Включено: образец умножается на выбранный цвет, поэтому нужен светлый или серый образец (серые тона дают оттенки выбранного цвета; цветной образец исказится, чёрное остаётся чёрным). Выключено: цвета самого образца"
-	_sample_tint_cb.toggled.connect(func(on: bool) -> void:
-		if not _silent:
-			_tool_params[_tool]["sample_tint"] = on)
-	_brush_box.add_child(_sample_tint_cb)
 
 
 ## Список образцов: «Без образца», встроенные и файлы из папок со своими образцами (перечитываются)
@@ -1640,7 +1633,6 @@ func _sync_tool_sliders() -> void:
 		(c as Control).visible = picture
 	_decal_angle_slider.value = float(p["decal_angle"])
 	_decal_mirror_cb.button_pressed = bool(p["decal_mirror"])
-	_sample_tint_cb.button_pressed = bool(p["sample_tint"])
 	_decal_opt.select(maxi(_decal_ids.find(str(p["decal"])), 0))
 	_mask_kind_opt.get_parent().visible = is_mask
 	_mask_action_opt.get_parent().visible = is_mask and not stencil
@@ -1867,11 +1859,36 @@ func _nudge_slider(sl: HSlider, delta: float, caption: String) -> void:
 	_status.text = "%s %.0f%%" % [caption, sl.value]
 
 
+## Колесо в режиме «Надписи» (как у кисти): Alt + колесо размер (высота букв у текста, ширина у картинки), Shift + колесо поворот.
+## Колесо без модификатора остаётся зумом вида. true: событие поглощено
+func _ins_wheel_adjust(mb: InputEventMouseButton) -> bool:
+	var dir := 1.0 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1.0
+	if mb.alt_pressed:
+		_ins_nudge_size(dir)
+	elif mb.shift_pressed:
+		var v := _ins_angle.value + dir * WHEEL_STEP_ANGLE
+		_ins_angle.value = wrapf(v, _ins_angle.min_value, _ins_angle.max_value) if (v < _ins_angle.min_value or v > _ins_angle.max_value) else v
+		_status.text = "Поворот %.0f°" % _ins_angle.value
+	else:
+		return false
+	get_viewport().set_input_as_handled()
+	return true
+
+
+## Размер надписи умножается на WHEEL_SIZE_FACTOR в степени dir: высота букв у текста, ширина у картинки
+func _ins_nudge_size(dir: float) -> void:
+	var sb: SpinBox = _ins_width if _ins_type() == 1 else _ins_cap
+	sb.value = clampf(sb.value * pow(WHEEL_SIZE_FACTOR, dir), sb.min_value, sb.max_value)
+	_status.text = "%s %.1f см" % ["Ширина" if _ins_type() == 1 else "Высота букв", sb.value]
+
+
 ## Ввод в режиме «Надписи»: ЛКМ работает с надписями (поставить, выбрать, переставить), ПКМ вращает вид, мазков нет
 func _ins_view_input(event: InputEvent) -> bool:
 	if not (event is InputEventMouseButton):
 		return false
 	var mb := event as InputEventMouseButton
+	if (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN) and mb.pressed and _ins_wheel_adjust(mb):
+		return true
 	if mb.button_index == MOUSE_BUTTON_LEFT:
 		if mb.pressed:
 			_ins_click(mb.position)
@@ -1887,6 +1904,9 @@ func _ins_view_input(event: InputEvent) -> bool:
 
 func handle_key(event: InputEventKey) -> bool:
 	if _ins_active():
+		if (event.physical_keycode == KEY_PERIOD or event.physical_keycode == KEY_COMMA) and not event.ctrl_pressed and not event.alt_pressed:
+			_ins_nudge_size(1.0 if event.physical_keycode == KEY_PERIOD else -1.0)      # запасной ввод размера (Alt + колесо перехватывают некоторые оконные менеджеры)
+			return true
 		if event.keycode == KEY_DELETE and not event.ctrl_pressed:
 			_ins_remove_selected()
 			return true

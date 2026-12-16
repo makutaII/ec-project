@@ -110,13 +110,6 @@ func _eraser_sponge() -> bool:
 	return e["erase"] == true and e["tip"] == "sponge" and is_equal_approx(float(e["size"]), 0.09)
 
 
-func _tinted() -> Dictionary:
-	var t := PaintBrushes.preset("brush")
-	t["sample"] = "rust"
-	t["sample_tint"] = true
-	return t
-
-
 func _perp_unit(t: Vector3, n: Vector3) -> bool:
 	return absf(t.length() - 1.0) < 0.001 and absf(t.dot(n.normalized())) < 0.001
 
@@ -165,7 +158,7 @@ func _test_helpers() -> void:
 	var sponge := PaintBrushes.preset("brush")
 	PaintBrushes.apply_tip(sponge, "sponge", 0.04)
 	var o := PaintBrushes.stamp_opts(sponge, Vector3(0, 1, 0), 0.7)
-	_check("stamp_opts: текстура, форма, box, направление, запас", o["tip"] == "sponge" and o["shape"] == "round" and o["box"] == Vector2.ONE and o["tan"] == Vector3(0, 1, 0) and is_equal_approx(o["load"], 0.7) and o["dry"] == 0.0 and o["relief"] == 0.0 and o["sample_tint"] == true)
+	_check("stamp_opts: текстура, форма, box, направление, запас", o["tip"] == "sponge" and o["shape"] == "round" and o["box"] == Vector2.ONE and o["tan"] == Vector3(0, 1, 0) and is_equal_approx(o["load"], 0.7) and o["dry"] == 0.0 and o["relief"] == 0.0)
 	var mk := PaintBrushes.preset("mask")
 	_check("маска: инструмент маски уровня 3, по умолчанию скотч, закрывает, трафарет накрывает рисунок; у остальных масок нет", mk["mask_tool"] == true and mk["level"] == 3 and mk["mask_kind"] == "tape" and mk["mask_close"] == true and mk["stencil_cover"] == "ink" and PaintBrushes.preset("brush")["mask_tool"] == false)
 	var mo := PaintBrushes.stamp_opts(mk, Vector3(1, 0, 0), 1.0)
@@ -176,7 +169,7 @@ func _test_helpers() -> void:
 	_check("stamp_opts трафарета: картинка, без цвета палитры, накрывает фон", ms["mask"] == true and ms["stencil"] == true and ms["stencil_ink"] == false and ms["decal"] == "star" and ms["decal_tint"] == false)
 	var brush_opts := PaintBrushes.stamp_opts(PaintBrushes.preset("brush"), Vector3.RIGHT, 1.0)
 	_check("инструмента «Декаль» нет (I7b): у пресетов нет полей decal_tool, single, decal_stroke, decal_tint; у обычной кисти в stamp_opts нет decal", not PaintBrushes.DEFAULTS.has("decal_tool") and not PaintBrushes.DEFAULTS.has("single") and not PaintBrushes.DEFAULTS.has("decal_stroke") and not PaintBrushes.DEFAULTS.has("decal_tint") and not brush_opts.has("decal"))
-	_check("образец: встроенные образцы серые, поэтому по умолчанию тонируется палитрой; галка sample_tint попадает в stamp_opts; без галки цвета самого образца", PaintBrushes.preset("brush")["sample_tint"] == true and brush_opts["sample_tint"] == true and PaintBrushes.stamp_opts(_tinted(), Vector3.RIGHT, 1.0)["sample_tint"] == true and PaintBrushes.stamp_opts({"sample_tint": false}, Vector3.RIGHT, 1.0)["sample_tint"] == false and PaintBrushes.stamp_opts({}, Vector3.RIGHT, 1.0)["sample_tint"] == false)
+	_check("образец всегда умножается на цвет палитры: переключателя sample_tint нет ни в пресетах, ни в stamp_opts", not PaintBrushes.DEFAULTS.has("sample_tint") and not brush_opts.has("sample_tint"))
 	var wash := PaintBrushes.preset("dry")
 	wash["relief"] = -1.0           # переключатель вида сухой кисти: впадины и тени
 	var od := PaintBrushes.stamp_opts(wash, Vector3(0, 1, 0), 1.0)

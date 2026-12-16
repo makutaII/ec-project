@@ -7,28 +7,29 @@ class_name PaintSamples extends RefCounted
 ## Образец это бесшовная текстура 256x256 RGBA: цвет и «пятнистость» (альфа). Кисть с образцом красит не плоским цветом,
 ## а цветом образца, который берётся по позиции на модели (triplanar в шейдере штампа), поэтому рисунок не рвётся на
 ## швах UV2 и не растягивается. Образец запекается в слой краски при штампе, формат слоя не меняется.
-## Встроенные образцы рисуются кодом при первом обращении с фиксированным зерном (FastNoiseLite и линии с заворотом). С I7b все
-## встроенные образцы **серые** (цвет пикселей r = g = b, яркость от 0.5 до 1.0, альфа это пятнистость): цвет даёт палитра (кисть умножает
-## образец на выбранный цвет, галка «Цвет из палитры» у кисти включена по умолчанию), поэтому одним образцом красится любым цветом.
-## HINT_COLORS это типовые цвета образцов (рыжий для ржавчины и т. п.): при выборе образца в панели кисти палитра переключается на такой цвет.
-## Свои образцы это картинки (png, jpg, webp) в папках USER_DIRS: каждый файл становится образцом с id "f:<имя файла>"
-## и названием из имени. Файлы на «decal» из этих же папок видны и как декали (PaintDecals): одну картинку можно
-## использовать и как образец любой кисти (заливка текстурой), и как декаль (один отпечаток). Картинка должна быть бесшовной (края стыкуются), альфа-канал это пятнистость (без альфы
-## образец сплошной), цвет как есть. Список читается при входе в режим «Кисть» (refresh).
+## Встроенные образцы рисуются кодом при первом обращении с фиксированным зерном (FastNoiseLite, точки и линии с заворотом). Все
+## образцы **серые** (r = g = b, яркость от 0.5 до 1.0, альфа это рисунок): образец задаёт только узор, **цвет всегда даёт палитра**
+## (в шейдере штампа образец умножается на цвет кисти), поэтому одним образцом красится любым цветом. HINT_COLORS это типовые цвета
+## образцов (рыжий для ржавчины и т. п.): при выборе образца в панели кисти палитра переключается на такой цвет, его можно сменить.
+## Свои образцы это картинки (png, jpg, webp) в папках USER_DIRS: каждый файл становится образцом с id "f:<имя файла>" и названием
+## из имени. Картинка должна быть бесшовной (края стыкуются), серой или светлой (цветная при умножении на палитру искажается),
+## альфа-канал это рисунок (без альфы образец сплошной). Картинки надписей и трафарета лежат в другой папке (PaintDecals).
+## Список читается при входе в режим «Кисть» (refresh).
 
 const SIZE := 256
 const LEVEL := 3          ## с какого уровня правил (paint.level) образцы доступны
-const ORDER := ["rust", "dirt", "soot", "wear", "streaks", "mottle"]       # новые id только в конец: зерно образца зависит от номера в списке
+const ORDER := ["rust", "dirt", "soot", "wear", "streaks", "speckle", "chips", "crackle"]       # новые id только в конец: зерно образца зависит от номера в списке
 const USER_DIRS := ["res://data/library/paint_samples", "user://library/paint_samples"]
 const FILE_PREFIX := "f:"
 const FILE_EXT := ["png", "jpg", "jpeg", "webp"]
-## Типовой цвет образца (для подстановки в палитру при выборе образца); у серой «Пятнистости» его нет
+## Типовой цвет образца: подставляется в палитру при выборе образца в панели кисти (цвет образцу всегда даёт палитра)
 const HINT_COLORS := {
 	"rust": Color(0.70, 0.33, 0.12), "dirt": Color(0.32, 0.25, 0.18), "soot": Color(0.08, 0.08, 0.09),
 	"wear": Color(0.78, 0.78, 0.74), "streaks": Color(0.20, 0.17, 0.13),
+	"speckle": Color(0.16, 0.13, 0.10), "chips": Color(0.62, 0.62, 0.58), "crackle": Color(0.10, 0.10, 0.11),
 }
 const NAMES := {
-	"rust": "Ржавчина", "dirt": "Грязь", "soot": "Копоть", "wear": "Потёртость", "streaks": "Подтёки", "mottle": "Пятнистость (серая)",
+	"rust": "Ржавчина", "dirt": "Грязь", "soot": "Копоть", "wear": "Потёртость", "streaks": "Подтёки", "speckle": "Крапины", "chips": "Сколы краски", "crackle": "Трещины",
 }
 
 static var dirs: Array = USER_DIRS.duplicate()   # где искать свои образцы (тест подменяет)
@@ -153,8 +154,12 @@ static func _build(id: String) -> Image:
 			_fill_wear(px, big, seed_base)
 		"streaks":
 			_fill_streaks(px, big, _noise(seed_base + 2, 0.15, 2))
-		"mottle":
-			_fill_mottle(px, big, fine)
+		"speckle":
+			_fill_speckle(px, seed_base)
+		"chips":
+			_fill_chips(px, seed_base)
+		"crackle":
+			_fill_crackle(px, seed_base, fine)
 	return Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGBA8, px)
 
 
@@ -222,14 +227,75 @@ static func _fill_wear(px: PackedByteArray, big: PackedByteArray, seed_value: in
 		_put(px, i, metal, alpha[i])
 
 
-## Пятнистость (I7b): серые светлые неровные пятна. Образец серый, чтобы красить им через «Цвет из палитры» (умножение на цвет палитры:
-## пятна получаются оттенками выбранного цвета, от светлого до тёмного); без галки это серая патина. Серый от 0.55 (тёмные пятна) до 1.0 (светлые)
-static func _fill_mottle(px: PackedByteArray, big: PackedByteArray, fine: PackedByteArray) -> void:
+## Крапины: частые мелкие точки разной яркости (брызги, оспины); точки с заворотом через край, поэтому бесшовно
+static func _fill_speckle(px: PackedByteArray, seed_value: int) -> void:
+	var alpha := PackedFloat32Array()
+	var tone := PackedFloat32Array()
+	alpha.resize(SIZE * SIZE)
+	tone.resize(SIZE * SIZE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	for k in 1500:
+		var cx := rng.randf() * SIZE
+		var cy := rng.randf() * SIZE
+		var r := rng.randf_range(0.8, 2.6)
+		var t := rng.randf()
+		for dy in range(-3, 4):
+			for dx in range(-3, 4):
+				var ix := int(floor(cx)) + dx
+				var iy := int(floor(cy)) + dy
+				var a := clampf(r + 0.5 - Vector2(ix + 0.5 - cx, iy + 0.5 - cy).length(), 0.0, 1.0)
+				var idx := posmod(iy, SIZE) * SIZE + posmod(ix, SIZE)
+				if a > alpha[idx]:
+					alpha[idx] = a
+					tone[idx] = t
 	for i in SIZE * SIZE:
-		var f1 := big[i] / 255.0
-		var f2 := fine[i] / 255.0
-		var v := 0.55 + 0.45 * f2
-		_put(px, i, Color(v, v, v), smoothstep(0.36, 0.64, f1) * (0.75 + 0.25 * f2))
+		_put(px, i, _grey(tone[i]), alpha[i])
+
+
+## Сколы краски: редкие островки неправильной формы с резким краем (3-5 пересекающихся кругов), тон разный
+static func _fill_chips(px: PackedByteArray, seed_value: int) -> void:
+	var alpha := PackedFloat32Array()
+	var tone := PackedFloat32Array()
+	alpha.resize(SIZE * SIZE)
+	tone.resize(SIZE * SIZE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	for k in 120:
+		var bx := rng.randf() * SIZE
+		var by := rng.randf() * SIZE
+		var t := rng.randf()
+		for part in rng.randi_range(3, 5):
+			var cx := bx + rng.randf_range(-6.0, 6.0)
+			var cy := by + rng.randf_range(-6.0, 6.0)
+			var r := rng.randf_range(2.0, 6.5)
+			var reach := int(ceil(r)) + 1
+			for dy in range(-reach, reach + 1):
+				for dx in range(-reach, reach + 1):
+					var ix := int(floor(cx)) + dx
+					var iy := int(floor(cy)) + dy
+					var a := clampf((r - Vector2(ix + 0.5 - cx, iy + 0.5 - cy).length()) * 2.0 + 0.5, 0.0, 1.0)    # край в один пиксель
+					var idx := posmod(iy, SIZE) * SIZE + posmod(ix, SIZE)
+					if a > alpha[idx]:
+						alpha[idx] = a
+						tone[idx] = t
+	for i in SIZE * SIZE:
+		_put(px, i, _grey(tone[i]), alpha[i])
+
+
+## Трещины: сеть тонких линий по границам ячеек (клеточный шум, расстояние до границы), тон вдоль линий разный
+static func _fill_crackle(px: PackedByteArray, seed_value: int, fine: PackedByteArray) -> void:
+	var n := FastNoiseLite.new()
+	n.noise_type = FastNoiseLite.TYPE_CELLULAR
+	n.seed = seed_value
+	n.frequency = 0.022
+	n.cellular_jitter = 0.9
+	n.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+	n.fractal_type = FastNoiseLite.FRACTAL_NONE
+	var cells := n.get_seamless_image(SIZE, SIZE).get_data()
+	for i in SIZE * SIZE:
+		var edge := 1.0 - smoothstep(0.0, 0.10, cells[i] / 255.0)      # 1 на границе ячеек, 0 внутри
+		_put(px, i, _grey(0.3 + 0.7 * fine[i] / 255.0), edge)
 
 
 ## Подтёки: вертикальные полосы разной плотности (ось v образца вдоль вертикали модели на боковых гранях); тёмный цвет даёт палитра

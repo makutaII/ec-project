@@ -15,7 +15,6 @@ render_mode blend_mix;
 
 uniform vec4 brush_color = vec4(1.0, 0.0, 0.0, 1.0);
 uniform bool sample_on = false;
-uniform bool sample_tint = false;        // образец умножается на цвет палитры (светлый или серый образец даёт оттенки выбранного цвета)
 uniform sampler2D sample_tex : filter_linear, repeat_enable, hint_default_white;
 uniform float sample_scale = 1.0;       // повторов текстуры на единицу длины опорного меша
 uniform vec2 sample_shift = vec2(0.0);  // сдвиг образца в тайлах: у каждого мазка свой, поэтому рисунок не повторяется
@@ -135,7 +134,7 @@ void fragment() {
 		vec3 col = brush_color.rgb;
 		if (sample_on) {
 			vec4 s = sample_triplanar(p.xyz, n);
-			col = sample_tint ? s.rgb * brush_color.rgb : s.rgb;
+			col = s.rgb * brush_color.rgb;           // образец серый: узор и тон дают образец, цвет даёт палитра
 			a *= s.a;
 		}
 		COLOR = vec4(col, a * mask_open(UV));
