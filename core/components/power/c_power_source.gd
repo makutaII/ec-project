@@ -255,8 +255,8 @@ func on_handle_drag(data: Dictionary) -> void:
 	var v := clampi(roundi(_drag_v0 + delta * 100.0 / ANGLE_RANGE), -100, 100)
 	var out := source.outputs[_drag_i]
 	if v != out.command:
+		source.selected = out.label   # до команды: 2D-панель по сигналу сразу видит и вывод, и значение (W10k)
 		PGM.set_command(out.label, v, source)
-		source.selected = out.label
 		_refresh_display()
 
 

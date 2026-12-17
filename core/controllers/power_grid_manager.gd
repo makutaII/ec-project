@@ -584,6 +584,38 @@ func restore_source_identity(src: PowerSource, id: int, labels: Array) -> void:
 	sources_changed.emit()
 
 
+# --- 3D-ПУЛЬТЫ ДЛЯ 2D-ПАНЕЛИ (W10k) ---
+
+## XX claude-wire W10k: 3D-пульт на столе, который держит источник. null: это не источник пульта (виртуальный, удалён, призрак)
+func pult_of(src: PowerSource) -> C_PowerSource:
+	if src == null or not sources.has(src):
+		return null
+	for c in src.controllers:
+		if is_instance_valid(c) and c is C_PowerSource:
+			var p := c as C_PowerSource
+			if is_instance_valid(p.entity) and not p.entity.is_queued_for_deletion():
+				return p
+	return null
+
+
+## Источники 3D-пультов на столе по номеру источника: ими может управлять 2D-панель
+func pult_sources() -> Array[PowerSource]:
+	var res: Array[PowerSource] = []
+	for s in sources:
+		if pult_of(s) != null:
+			res.append(s)
+	res.sort_custom(func(a: PowerSource, b: PowerSource) -> bool: return a.id < b.id)
+	return res
+
+
+## Источник 3D-пульта с номером id, null: такого пульта на столе нет
+func pult_source(id: int) -> PowerSource:
+	for s in pult_sources():
+		if s.id == id:
+			return s
+	return null
+
+
 func get_output(label: int) -> PowerOutput:
 	return _label_index[label][1] if _label_index.has(label) else null
 

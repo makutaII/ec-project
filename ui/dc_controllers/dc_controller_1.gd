@@ -20,26 +20,13 @@ func _ready() -> void:
 	$DirectionSlider.visible = !rotation_with_direction
 
 
-## Переписываем функцию родит. класса 
-func current_power_local() -> void:
-	var _handle_angle = %HandlePower.rotation_degrees
-	power_local  = int(power_mult * _handle_angle / handle_max_angle * 100 * sign_power) 
-	
-	# Пересчет если в обе стороны крутим
-	if rotation_with_direction:
-		power_local = int(power_mult *  (power_local - 50) * 2)
-	var _dir
+## Подписи этого дизайна (расчёт и отправка команды в базовом current_power_local)
+func _show_power() -> void:
 	if power_local > 0 :
 		%DirectionLabel.text = '🠊'
-		#%PowerProgressBar.fill_mode = 0
 	elif power_local < 0 :
 		%DirectionLabel.text = '🠈'
-		#%PowerProgressBar.fill_mode = 1
 	else:
 		%DirectionLabel.text = '-'
-	
 	%PowerLabel.text = str(power_local) + '%'
 	%ContourLabel.text = 'C: ' + str(active_contour)
-	
-	# Подача сигнала с питание в контур. -1 - во все выводы источника
-	_send_power()

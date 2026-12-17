@@ -9,6 +9,8 @@ class_name DCPanelHost extends Control
 ## ToolDock (Operate) через окно подтверждения. Новая партия без панели; сейв до этого шага получает панель mini.
 ## Лежит в HUD ниже SideDock (SideDock накрывает панель, ToolDock накрывает обоих), тема и скрытие HUD работают.
 ## Положение над нижним рядом панель считает сама (DCController._apply_visibility).
+## W10k: панель управляет своим виртуальным пультом или 3D-пультом на столе (выбор в самой панели); привязка переживает
+## смену дизайна и пишется в сейв номером источника.
 
 ## Панель появилась или исчезла (кнопка «Удалить 2D-контроллер» включается и выключается)
 signal panel_changed(has_panel: bool)
@@ -33,12 +35,14 @@ func place(setting: DCControllerSetting) -> void:
 	if setting == null or setting.scene == null:
 		return
 	var open := true
+	var source_id := 0
 	if has_panel():
 		if panel.setting != null and panel.setting.resource_path == setting.resource_path:
 			return
 		open = panel.is_open()   # новая панель открыта или спрятана так же, как прежняя
+		source_id = panel.bound_id()   # и управляет тем же пультом
 		_drop_panel()
-	_make_panel(setting, open)
+	_make_panel(setting, open, source_id)
 
 
 ## Убрать панель без вопросов (новая партия, загрузка). Источник питания остается на столе
@@ -63,10 +67,10 @@ func clear() -> void:
 	remove()
 
 
-## Для SaveManager: путь ресурса настройки и «открыта»; пустой путь: контроллера нет
+## Для SaveManager: путь ресурса настройки, «открыта» и номер источника 3D-пульта (0: виртуальный); пустой путь: контроллера нет
 func save_state() -> Dictionary:
 	if has_panel() and panel.setting != null:
-		return {"setting_path": panel.setting.resource_path, "open": panel.is_open()}
+		return {"setting_path": panel.setting.resource_path, "open": panel.is_open(), "source_id": panel.bound_id()}
 	return {"setting_path": "", "open": true}
 
 
@@ -85,16 +89,18 @@ func load_state(state: Dictionary) -> void:
 		return
 	if has_panel():
 		_drop_panel()   # заново: новая панель забирает источник из загруженной сети и открывается как в сейве
-	_make_panel(setting, bool(state.get("open", true)))
+	# W10k: сеть уже загружена (номера источников на месте), в старом сейве номера нет: виртуальный пульт
+	_make_panel(setting, bool(state.get("open", true)), int(state.get("source_id", 0)))
 
 
-func _make_panel(setting: DCControllerSetting, open: bool) -> void:
+func _make_panel(setting: DCControllerSetting, open: bool, source_id: int = 0) -> void:
 	var p := setting.scene.instantiate() as DCController
 	if p == null:
 		push_warning("DCPanelHost: сцена %s не DCController" % setting.resource_path)
 		return
 	p.new_setting(setting)
 	p.open_on_start = open
+	p.start_source_id = source_id
 	# Якоря сверху слева: положение по высоте задает сама панель (над нижним рядом), как у прежней панели в сцене UI
 	p.anchor_top = 0.0
 	p.anchor_bottom = 0.0

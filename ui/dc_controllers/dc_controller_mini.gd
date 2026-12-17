@@ -30,9 +30,13 @@ func _ready() -> void:
 func current_power_local() -> void:
 	var value = $PowerSlider.value
 	power_local = int(value * power_mult)
-	%PowerLabel.text = str(power_local) + '%'
+	_show_power()
 	# Подача сигнала с питание в контур. -1 - во все выводы источника
 	_send_power()
+
+
+func _show_power() -> void:
+	%PowerLabel.text = str(power_local) + '%'
 
 
 

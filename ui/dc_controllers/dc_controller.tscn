@@ -268,6 +268,19 @@ label_settings = SubResource("LabelSettings_fru3f")
 visible_characters = 5
 visible_ratio = 1.6666666
 
+[node name="SourceSelect" type="OptionButton" parent="."]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 105.0
+offset_top = 9.0
+offset_right = 295.0
+offset_bottom = 35.0
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+clip_text = true
+text_overrun_behavior = 3
+fit_to_longest_item = false
+
 [connection signal="pressed" from="ShowControllerButton" to="." method="_on_show_controller_button_pressed"]
 [connection signal="gui_input" from="HandlePower/Handle_texture" to="." method="_on_handle_texture_gui_input"]
 [connection signal="mouse_entered" from="HandlePower/Handle_texture" to="." method="_on_handle_texture_mouse_entered"]

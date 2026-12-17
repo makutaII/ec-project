@@ -35,8 +35,21 @@ var power_mult : float = 1.0
 ## Активный контур, в который передается питание. 0 - во все
 var active_contour : int = -1
 
-## Источник питания панели (PowerSource в PGM): команды, аварийный стоп и защита живут в нём, панель только ввод
+## Источник питания панели (PowerSource в PGM): команды, аварийный стоп и защита живут в нём, панель только ввод.
+## Свой виртуальный пульт или 3D-пульт на столе, выбранный в SourceSelect (W10k)
 var source: PowerSource
+## XX claude-wire W10k: источник, который панель берёт при создании: 0 свой виртуальный пульт, иначе номер источника 3D-пульта.
+## Задаёт DCPanelHost до add_child (смена дизайна, сейв)
+var start_source_id := 0
+## Панель управляет источником 3D-пульта (false: свой виртуальный)
+var _on_pult := false
+## Состояние источника, которое сейчас показывают ручка и слайдеры: чужие изменения (ручка 3D-пульта) панель замечает по отличию
+var _seen: Array = []
+## Панель сама шлёт команду: сигналы PGM в это время не повод догонять источник
+var _sending := false
+## Слайдер контура как в сцене (для виртуального пульта); у 3D-пульта он по числу его выводов
+var _contour_max := 0.0
+var _contour_ticks := 0
 ## Панель при создании открыта (true) или спрятана за левый край. Задает DCPanelHost до add_child (сейв, смена дизайна)
 var open_on_start := true
 ## Идет синхронизация ручки с источником (загрузка, смена панели): команды в сеть не шлются
@@ -99,24 +112,150 @@ func _ready() -> void:
 
 
 
-## Берем источник из PGM (свободный той же модели забираем, иначе создаем).
-## Вызывается в начале _ready каждого дизайна
+## Берем источник из PGM: выбранный 3D-пульт (start_source_id), иначе свой виртуальный (свободный той же модели забираем,
+## иначе создаем). Вызывается в начале _ready каждого дизайна
 func _attach_source() -> void:
-	var model: StringName = setting.model_id if setting != null else PowerModels.MULTI
-	source = PGM.register_source(model, self)
+	_contour_max = %ContourSlider.max_value
+	_contour_ticks = %ContourSlider.tick_count
+	_take_source(start_source_id)
 	# Новая или загруженная партия: ручка встает по источнику (ATTN_10 P5, D2)
 	PGM.state_reset.connect(reset_handle)
 	PGM.state_loaded.connect(sync_from_source)
+	# XX claude-wire W10k: ручка и кнопки 3D-пульта, удаление пульта
+	PGM.sources_changed.connect(_on_sources_changed)
+	PGM.power_updated.connect(_on_power_updated)
+	PGM.solver_stepped.connect(follow_source)
+	var select := _source_select()
+	if select != null:
+		select.button_down.connect(fill_source_select)
+		select.item_selected.connect(_on_source_selected)
+		fill_source_select()
 
 
 func _exit_tree() -> void:
 	# Панель закрыта: источник остается на столе со своими командами, следующая панель его заберет
 	PGM.detach_controller(source, self)
 	# Снятая панель живет до конца кадра: сброс и загрузка сети ее больше не трогают
-	if PGM.state_reset.is_connected(reset_handle):
-		PGM.state_reset.disconnect(reset_handle)
-	if PGM.state_loaded.is_connected(sync_from_source):
-		PGM.state_loaded.disconnect(sync_from_source)
+	for link: Array in [[PGM.state_reset, reset_handle], [PGM.state_loaded, sync_from_source], [PGM.sources_changed, _on_sources_changed],
+			[PGM.power_updated, _on_power_updated], [PGM.solver_stepped, follow_source]]:
+		var sig: Signal = link[0]
+		if sig.is_connected(link[1]):
+			sig.disconnect(link[1])
+
+
+# ------ ВЫБОР ИСТОЧНИКА (W10k) ------
+
+## Номер источника 3D-пульта, которым управляет панель; 0: свой виртуальный пульт
+func bound_id() -> int:
+	return source.id if _on_pult and source != null else 0
+
+
+## Выбрать источник панели: 0 свой виртуальный пульт, иначе номер источника 3D-пульта. Прежний источник отпускается,
+## его команды остаются
+func bind_source(id: int) -> void:
+	if id == bound_id() and source != null and PGM.sources.has(source):
+		return
+	PGM.detach_controller(source, self)
+	_take_source(id)
+	sync_from_source()
+	fill_source_select()
+
+
+func _take_source(id: int) -> void:
+	var pult: PowerSource = PGM.pult_source(id) if id > 0 else null
+	_on_pult = pult != null
+	if _on_pult:
+		source = pult
+		PGM.attach_controller(source, self)
+	else:
+		var model: StringName = setting.model_id if setting != null else PowerModels.MULTI
+		source = PGM.register_source(model, self)
+	_apply_contour_range()
+
+
+## У 3D-пульта слайдер контура по числу его выводов: -1 все, 0 никуда, дальше выводы
+func _apply_contour_range() -> void:
+	var slider := %ContourSlider as Slider
+	var was := _syncing
+	_syncing = true
+	slider.max_value = float(source.outputs.size()) if _on_pult else _contour_max
+	slider.tick_count = source.outputs.size() + 2 if _on_pult else _contour_ticks
+	_syncing = was
+
+
+func _source_select() -> OptionButton:
+	return get_node_or_null("%SourceSelect") as OptionButton
+
+
+## Список источников: свой виртуальный пульт и 3D-пульты на столе. Заполняется заново перед открытием списка
+func fill_source_select() -> void:
+	var select := _source_select()
+	if select == null:
+		return
+	select.clear()
+	select.add_item("Виртуальный пульт", 0)
+	for s in PGM.pult_sources():
+		select.add_item(_pult_title(s), s.id)
+	select.select(maxi(select.get_item_index(bound_id()), 0))
+	select.tooltip_text = select.text
+
+
+## «Dual-cab №2 · выв. 3, 4 · x 35, z -20»: модель и номер источника (как в инфопанели пульта), выводы, место на столе
+func _pult_title(s: PowerSource) -> String:
+	var labels: PackedStringArray = []
+	for o in s.outputs:
+		labels.append(str(o.label))
+	var title := "%s №%d · выв. %s" % [String(s.data().name), s.id, ", ".join(labels)]
+	var pult := PGM.pult_of(s)
+	if pult != null:
+		var pos := pult.entity.global_position
+		title += " · x %d, z %d" % [roundi(pos.x), roundi(pos.z)]
+	return title
+
+
+## Выбранный пульт передвинули: подпись закрытого списка догоняет
+func _update_source_title() -> void:
+	var select := _source_select()
+	if select == null or not _on_pult or select.selected < 0 or select.get_item_id(select.selected) != source.id:
+		return
+	var title := _pult_title(source)
+	if select.get_item_text(select.selected) != title:
+		select.set_item_text(select.selected, title)
+		select.tooltip_text = title
+
+
+func _on_source_selected(index: int) -> void:
+	bind_source(_source_select().get_item_id(index))
+
+
+## Набор источников изменился. Выбранный 3D-пульт удалён: панель возвращается на свой виртуальный (D-8)
+func _on_sources_changed() -> void:
+	if _on_pult and PGM.pult_of(source) == null:
+		PGM.detach_controller(source, self)
+		_take_source(0)
+		sync_from_source()
+	fill_source_select.call_deferred()
+
+
+func _on_power_updated(_label: int, _voltage: float) -> void:
+	follow_source()
+
+
+## Источник поменяли не с этой панели (ручка или «стоп» 3D-пульта): ручка и слайдеры догоняют.
+## Пока игрок крутит ручку панели, не трогаем
+func follow_source() -> void:
+	if source == null or _syncing or _sending or power_changing:
+		return
+	if _source_state() != _seen:
+		sync_from_source()
+	_update_source_title()
+
+
+func _source_state() -> Array:
+	var res: Array = [source.id, source.estop, source.selected]
+	for o in source.outputs:
+		res.append_array([o.label, o.command])
+	return res
 
 
 ## Открыта ли панель (кнопка у края экрана нажата)
@@ -164,9 +303,14 @@ func sync_from_source() -> void:
 	if %ContourSlider.max_value >= slider_v:
 		%ContourSlider.set_value_no_signal(slider_v)
 	active_contour = 0 if source.estop else _slider_to_label(int(%ContourSlider.value))
-	_apply_command_to_controls(_shown_command())
+	var command := _shown_command()
+	_apply_command_to_controls(command)
 	current_power_local()
+	# XX claude-wire W10k: подписи ровно по команде источника: угол ручки назад в проценты округляется вниз
+	power_local = int(command * power_mult)
+	_show_power()
 	_syncing = false
+	_seen = _source_state()
 
 
 ## Положение ручки (или слайдера) по команде в процентах со знаком
@@ -179,6 +323,10 @@ func _apply_command_to_controls(p: int) -> void:
 		$DirectionSlider.set_value_no_signal(sign_power)
 		angle = absf(float(p)) / 100.0 * float(handle_max_angle)
 	%HandlePower.rotation_degrees = angle
+	# Ограничители ручки считают от нового положения, а не от того, где её оставила мышь
+	pre_a = angle
+	power_min = false
+	power_max = false
 
 
 ## Сброс сети (PGM.state_reset): команды в источниках уже 0, ручка догоняет
@@ -190,7 +338,10 @@ func reset_handle() -> void:
 func _send_power() -> void:
 	if _syncing or source == null:
 		return
+	_sending = true
 	PGM.set_command(active_contour, power_local, source)
+	_sending = false
+	_seen = _source_state()
 
 
 
@@ -237,7 +388,14 @@ func current_power_local() -> void:
 	# Пересчет если в обе стороны крутим
 	if rotation_with_direction:
 		power_local  =int(power_mult * (power_local - 50) * 2)
-	var _dir
+	_show_power()
+
+	# Подача сигнала с питание в контур. -1 - во все выводы источника
+	_send_power()
+
+
+## Подписи и шкала по power_local. У дизайнов свои узлы
+func _show_power() -> void:
 	if power_local > 0 :
 		%DirectionLabel.text = '🠊'
 		%PowerProgressBar.fill_mode = 0
@@ -249,9 +407,6 @@ func current_power_local() -> void:
 	
 	%PowerProgressBar.value = abs(power_local)
 	%ContourLabel.text = 'C: ' + str(active_contour)
-
-	# Подача сигнала с питание в контур. -1 - во все выводы источника
-	_send_power()
 
 
 ## Обработка вращения ручки
@@ -411,9 +566,16 @@ func _on_handle_texture_gui_input(_event: InputEvent) -> void:
 
 ## Слайдер для активного контура. -1 - питает все контуры
 func _on_contour_slider_value_changed(value: float) -> void:
+	if _syncing:
+		return
 	active_contour = _slider_to_label(int(value))
 	if source != null:
 		source.selected = active_contour
 	%ContourLabel.text = 'C: ' + str(active_contour)
+	# XX claude-wire W10k: у 3D-пульта ручка панели встаёт как ручка выбранного вывода
+	if _on_pult:
+		sync_from_source()
+	elif source != null:
+		_seen = _source_state()
 
 	

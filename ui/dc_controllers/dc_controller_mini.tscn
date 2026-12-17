@@ -55,6 +55,7 @@ grow_horizontal = 2
 grow_vertical = 0
 size_flags_vertical = 8
 text = "PWM-Minimal"
+visible = false
 label_settings = SubResource("LabelSettings_fru3f")
 horizontal_alignment = 1
 
@@ -131,6 +132,19 @@ size_flags_vertical = 8
 theme_override_font_sizes/font_size = 11
 text = "PWR"
 horizontal_alignment = 1
+
+[node name="SourceSelect" type="OptionButton" parent="."]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 4.0
+offset_top = 5.0
+offset_right = 112.0
+offset_bottom = 31.0
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+clip_text = true
+text_overrun_behavior = 3
+fit_to_longest_item = false
 
 [connection signal="gui_input" from="." to="." method="_on_power_slider_gui_input"]
 [connection signal="pressed" from="ShowControllerButton" to="." method="_on_show_controller_button_pressed"]
