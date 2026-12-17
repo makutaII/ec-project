@@ -103,7 +103,7 @@ const TAG_META := {
 		&"curve": {"name": "Повороты"},
 		&"flex": {"name": "Гибкие", "tooltip": "Гибкая дорога: длину и форму задаёте сами"},   # XX claude-car CS4d
 		&"junction": {"name": "Развилки", "tooltip": "Развилки и съезды"},   # XX claude-car CS4b
-		&"special": {"name": "Особые", "tooltip": "Автобусная остановка, разворотная петля"},   # XX claude-car CS4d
+		&"special": {"name": "Особые", "tooltip": "Автобусная остановка, U-разворот"},   # XX claude-car CS4d
 		&"ramp": {"name": "Пандусы"},   # XX claude-car CS1c
 		&"control": {"name": "Управление", "tooltip": "Стоп-секция, парковка, датчик"},   # XX claude-car CS4a
 	},

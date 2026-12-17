@@ -112,7 +112,7 @@ func set_left_hand(on: bool, notify := true) -> void:
 			continue
 		var track := v.state.track as Entity
 		var pc := track.get_comp(C_Path) as C_Path if track != null else null
-		if pc == null or not pc.has_lanes():
+		if pc == null or not (pc.has_lanes() or pc.lane_dir(0) != 0):   # E1: U-разворот тоже меняет направление
 			continue
 		var old := float(v.state.dir)
 		if v.snap_to(track, int(v.state.route), float(v.state.dist), Vector3.FORWARD) and float(v.state.dir) != old:

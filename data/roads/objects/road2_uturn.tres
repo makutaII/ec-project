@@ -1,10 +1,10 @@
 [gd_resource type="Resource" script_class="EntitySetting" format=3]
 
 [ext_resource type="Script" uid="uid://m4g5jbfwmaa0" path="res://core/component_setting.gd" id="1_cs"]
-[ext_resource type="Script" uid="uid://wi02cu3hgsbm" path="res://core/road/road_loop_config.gd" id="2_rc"]
+[ext_resource type="Script" path="res://core/road/road_uturn_config.gd" id="2_rc"]
 [ext_resource type="Script" uid="uid://mpakwrr6lum8" path="res://core/components/comp_settings/identity_setting.gd" id="3_id"]
 [ext_resource type="Script" uid="uid://1xmvhthiwc64" path="res://core/components/comp_settings/stylevisual_setting.gd" id="4_sv"]
-[ext_resource type="Resource" uid="uid://dtc2lk77k3o2p" path="res://data/roads/styles/asphalt.tres" id="5_st"]
+[ext_resource type="Resource" path="res://data/roads/styles/asphalt_2way_uturn.tres" id="5_st"]
 [ext_resource type="Script" uid="uid://b1jwuxb32so7e" path="res://core/components/comp_settings/trackdraggable_setting.gd" id="7_dr"]
 [ext_resource type="Script" uid="uid://djbifkyei01t7" path="res://core/components/comp_settings/pivot_setting.gd" id="8_pv"]
 [ext_resource type="Script" uid="uid://cuumo0qj7r7gb" path="res://core/components/comp_settings/hoverable_setting.gd" id="9_hv"]
@@ -19,9 +19,10 @@
 
 [sub_resource type="Resource" id="Resource_cfg"]
 script = ExtResource("2_rc")
-radius = 14.0
+network = &"road2"
+radius = 12.0
 deg = 180.0
-lead_in = 26.0
+bulb = 18.0
 
 [sub_resource type="Resource" id="Resource_id"]
 script = ExtResource("3_id")
@@ -57,10 +58,10 @@ script = ExtResource("40_dv")
 
 [resource]
 script = ExtResource("16_es")
-key = &"road.special.road_loop_r"
+key = &"road.special.road2_uturn"
 sort_order = 62
-name = "161945 · разворотная петля (вправо)"
-description = "Faller 161945: разворотная петля 400 x 330 мм (40 x 33 ю): прямые 26 ю, полуокружность радиуса оси 14 ю. Вход и выход на одном торце"
+name = "U-разворот ⇄"
+description = "Разворот в конце двусторонней дороги: правая полоса переходит в левую. Радиус 12 ю, вылет 18 ю, габарит 31 x 33.5 ю"
 category = &"road"
 tag = &"special"
 icon = ExtResource("15_ic")

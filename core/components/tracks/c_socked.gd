@@ -64,9 +64,14 @@ func _parse_paths():
 		# Луч питания (leg): у кросса с раздельными цепями каждый путь свой луч, у остальных всегда 0
 		var pt := get_comp(C_PowerTrack) as C_PowerTrack
 		var split = pt != null and pt.legs > 1 and path_comp.parallel_routes
-		var curves = path_comp.all_curves()
-		for i in curves.size():
-			_parse_curve(curves[i], path_comp.path_node, i if split else 0)
+		var own: Array[Dictionary] = path_comp.socket_points()   # XX claude-car E1: U-разворот стыкуется одной точкой на оси
+		if own.is_empty():
+			var curves = path_comp.all_curves()
+			for i in curves.size():
+				_parse_curve(curves[i], path_comp.path_node, i if split else 0)
+		else:
+			for p in own:
+				_add_socket_if_unique(p.pos, p.dir, true)
 		_refresh_gap_markers()   # изостыки могли прийти из сейва раньше сокетов
 
 

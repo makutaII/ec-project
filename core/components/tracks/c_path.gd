@@ -842,6 +842,11 @@ func _near_ends(c: Curve3D, gpos: Vector3, tol: float) -> bool:
 	return gpos.distance_to(a) <= tol or gpos.distance_to(b) <= tol
 
 
+## XX claude-car CS6 E1: свои точки стыка вместо концов кривых: [{pos, dir}] в координатах кривой, dir смотрит наружу. Пусто: сокеты по концам маршрутов
+func socket_points() -> Array[Dictionary]:
+	return []
+
+
 # -----HELPERS------
 ### Универсальный рекурсивный поиск ноды по имени
 func _find_node_recursive(node: Node, target_name: String) -> Node:

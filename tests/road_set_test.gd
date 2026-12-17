@@ -4,8 +4,7 @@ extends Node
 ## Тест остальных кусков базового набора Faller (ATTN_28, этап CS4d). Запуск: tests/road_set_test.tscn, F6, смотреть Output.
 ## Сценарии:
 ##   1) остановка с обводным заездом 161930: форма (прямая и S-карман со слиянием), два порта, рычаг, машина едет прямо и через карман
-##   2) разворотная петля 161945: U-образный путь (прямые 26 + полуокружность R14), два порта на одном торце, радиус только на дуге, машина проходит петлю
-##   3) гибкий участок 161931: C_RoadPath, flex-компоненты, слой roads, без шейпов рельсов, свои пределы формы
+##   2) гибкий участок 161931: C_RoadPath, flex-компоненты, слой roads, без шейпов рельсов, свои пределы формы
 ## Красных строк FAIL в Output быть не должно.
 
 const ROAD_DIR := "res://data/roads/objects/"
@@ -127,44 +126,7 @@ func _ready() -> void:
 		car.free()
 		await frames(2)
 
-	print("== 2. разворотная петля")
-	var loop_s: EntitySetting = load(ROAD_DIR + "road_loop_r.tres")
-	var lp := piece(loop_s, Vector3.ZERO)
-	await frames(5)
-	var lpc := lp.get_comp(C_Path) as C_Path
-	check("петля: путь C_RoadLoopPath", lpc is C_RoadLoopPath)
-	var want_len := 2.0 * 26.0 + PI * 14.0
-	check("длина пути 2 * 26 + pi * 14 = %.2f" % want_len, absf(lpc.curve.get_baked_length() - want_len) < 0.3)
-	var p0 := lpc.curve.sample_baked(0.0)
-	var pe := lpc.curve.sample_baked(lpc.curve.get_baked_length())
-	check("порты на одном торце: вход и выход на расстоянии 2 * R = 28 ю друг от друга", absf(p0.z - pe.z) < 0.1 and absf(absf(pe.x - p0.x) - 28.0) < 0.1)
-	check("габарит петли: длина 40 ю (26 + R14), дуга уходит от торца на 40", absf(absf(lpc.curve.sample_baked(26.0 + PI * 7.0).z - p0.z) - 40.0) < 0.2)
-	check("два сокета (вход и выход)", (lp.get_comp(C_Socket) as C_Socket).sockets.size() == 2)
-	check("радиус только на дуге: INF на прямой, 14 на дуге", lpc.radius_at(5.0) == INF and absf(lpc.radius_at(30.0) - 14.0) < 0.01)
-	await clear()
-	lp = piece(loop_s, Vector3.ZERO)
-	await frames(5)
-	lpc = lp.get_comp(C_Path) as C_Path
-	var car := piece(load(CAR_PATH), Vector3(0, 20, 0))
-	await frames(3)
-	var v := car.get_comp(C_RoadVehicle) as C_RoadVehicle
-	var cfg := CarConfig.from_entity(car)
-	var dir0 := (lpc.path_node.global_basis * -lpc.curve.sample_baked_with_rotation(2.0).basis.z).normalized()
-	check("машина села на петлю", v.snap_to(lp, 0, 2.0, dir0))
-	var peak := 0.0
-	var seen_halt := false
-	for i in MAX_FRAMES:
-		if v.state.has("dist") and float(v.state.dist) > 26.0 and float(v.state.dist) < 26.0 + PI * 14.0:
-			peak = maxf(peak, v.speed)   # скорость на дуге
-		if v.mode == C_RoadVehicle.Mode.HALTED:
-			seen_halt = true
-			break
-		await get_tree().physics_frame
-	var limit := minf(cfg.max_speed, sqrt(cfg.lat_accel_max * 14.0))
-	check("машина прошла петлю и встала на выходе", seen_halt and v.halt_reason == &"end" and absf(float(v.state.dist) - lpc.curve.get_baked_length()) < 0.3)
-	check("на дуге R14 скорость не выше %.1f (пик %.1f)" % [limit, peak], peak <= limit + 0.3 and peak > 1.0)
-
-	print("== 3. гибкий участок")
+	print("== 2. гибкий участок")
 	await clear()
 	var flex_s: EntitySetting = load(ROAD_DIR + "road_flex.tres")
 	var fx := piece(flex_s, Vector3.ZERO)

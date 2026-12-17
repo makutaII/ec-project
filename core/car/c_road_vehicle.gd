@@ -200,10 +200,10 @@ func snap_to(track: Entity, route: int, dist: float, world_dir: Vector3) -> bool
 		return false
 	# XX claude-car R3: направление по полосе двустороннего куска задаёт полоса, машину разворачиваем по ней
 	var lpc := track.get_comp(C_Path) as C_Path
-	if lpc != null and lpc.has_lanes():
-		var ld := lpc.lane_dir(route)
-		if ld != 0 and int(st.dir) != ld:
-			st = PathWalker.from_snap(track, route, dist, -world_dir)
+	if lpc != null:
+		var ld := lpc.lane_dir(route)   # 0 у обычных кусков; у полос и U-разворота направление задано
+		if ld != 0:
+			st.dir = float(ld)
 	_clear_crash()
 	_set_state(st)
 	hold_device = null
