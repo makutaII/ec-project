@@ -18,8 +18,17 @@ var voltage := 0.0
 var load_current := 0.0
 ## Для света и аксессуаров: мощность при полном напряжении, Вт
 var power_w := 0.0
-## Владелец (компонент). Освобождённые владельцы решатель пропускает и убирает
-var owner: Object = null
+## Владелец (компонент). Освобождённые владельцы решатель пропускает и убирает (is_orphan)
+var owner: Object = null:
+	set(value):
+		owner = value
+		_owner_id = value.get_instance_id() if is_instance_valid(value) else 0
+var _owner_id := 0
+
+
+## Владелец был задан и уже освобождён. Сравнивать owner с null для этого нельзя: освобождённый объект равен null
+func is_orphan() -> bool:
+	return _owner_id != 0 and not is_instance_id_valid(_owner_id)
 
 
 ## Ток порта, А. Без цепи или без напряжения 0

@@ -67,7 +67,7 @@ func step(sources: Array, ports: Array, mains: PowerSupply, dt: float, light_loa
 	var i := ports.size() - 1
 	while i >= 0:
 		var p := ports[i] as PowerPort
-		if p == null or (p.owner != null and not is_instance_valid(p.owner)):
+		if p == null or p.is_orphan():
 			ports.remove_at(i)
 		elif p.net != 0 and by_label.has(p.net):
 			var pair: Array = by_label[p.net]
@@ -95,7 +95,7 @@ static func branch_current(ports: Array, nets: Dictionary, light_load_enabled :=
 	var sum := 0.0
 	for p in ports:
 		var port := p as PowerPort
-		if port != null and port.net != 0 and nets.has(port.net) and (port.owner == null or is_instance_valid(port.owner)):
+		if port != null and port.net != 0 and nets.has(port.net) and not port.is_orphan():
 			sum += port.current(light_load_enabled)
 	return sum
 
