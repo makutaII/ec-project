@@ -3,7 +3,7 @@ class_name SettingsWindow extends ModalWindow
 # U11 (ATTN_17 §17.3.1): новый файл
 ## Окно настроек: слева страницы, справа строки (подпись, элемент, «Сброс»). Применяется сразу,
 ## пишет через Settings (graphics, ui) и Actions (клавиши).
-## Страницы: Графика, Звук (серая: звука в проекте нет), Клавиши, Игра (R3d: сторона движения), Интерфейс.
+## Страницы: Графика, Звук (серая: звука в проекте нет), Клавиши, Игра (L0: уровень сложности и опции систем, сторона движения), Интерфейс.
 ## Серые строки «Скоро»: язык (после U7), анимации (U19), масштаб интерфейса (roadmap).
 ## Полноэкранный режим и V-Sync при старте применяет это окно (_ready): оно создаётся вместе с UI.
 
@@ -34,9 +34,8 @@ var _hints_pos_row: OptionRow
 var _hover_row: ToggleRow
 var _hover_delay_row: OptionRow
 var _hand_row: ToggleRow   # XX claude-car R3d: сторона движения машин
-var _distance_row: ToggleRow   # XX claude-car CS6 A2: помощь «дистанция машин» (опция правил автодорог, раньше была в Sidedock)
-var _crashes_row: ToggleRow
-var _merge_row: ToggleRow
+var _level_row: OptionRow   # XX claude-diff L0: общий уровень сложности
+var _rule_rows: Array[Dictionary] = []   # XX claude-diff L0: {row, system, key}
 
 var _keys_msg: Label
 var _key_buttons: Dictionary = {}
@@ -301,29 +300,59 @@ func _input(event: InputEvent) -> void:
 
 # ---------------- Игра ----------------
 
-## XX claude-car R3d: настройки игровой логики. Сторона движения машин на двусторонних дорогах (по умолчанию правостороннее), меняется на лету
+## XX claude-diff L0: уровень сложности и опции систем по реестру Difficulty (ATTN_30).
+## XX claude-car R3d: сторона движения машин, от уровня не зависит, меняется на лету
 func _build_game() -> void:
 	var box := _add_page(&"game", "Игра")
+	var ids: Array = Difficulty.ORDER.duplicate()
+	ids.append(Difficulty.CUSTOM)
+	var titles: Array = []
+	for id in ids:
+		titles.append(Difficulty.TITLES[id])
+	_level_row = _add_option(box, "Уровень сложности", ids, titles, Difficulty.STANDARD)
+	_level_row.value_changed.connect(_on_level_chosen)
+	_add_note(box, "Уровень меняет опции всех систем. Правка любой опции даёт «Пользовательский».")
+	for system in Difficulty.systems():
+		var h := Label.new()
+		h.text = system.title
+		h.theme_type_variation = &"LabelDim"
+		box.add_child(h)
+		for option: Dictionary in system.options:
+			_add_rule_row(box, system.id, option)
+	box.add_child(HSeparator.new())
 	_hand_row = _add_toggle(box, "Левостороннее движение", false)
 	_hand_row.value_changed.connect(func(v: Variant) -> void: CSM.set_left_hand(bool(v)))
-	# CS6 A2: отдельные опции правил автодорог. Общая раскладка по уровням сложности это шаг L0, пока три помощи и аварии рядом
-	_distance_row = _add_toggle(box, "Дистанция машин без устройства", true)
-	_distance_row.value_changed.connect(func(v: Variant) -> void: CSM.set_option(&"distance_assist", bool(v)))
-	_merge_row = _add_toggle(box, "Очередь на слиянии без устройств", true)
-	_merge_row.value_changed.connect(func(v: Variant) -> void: CSM.set_option(&"merge_assist", bool(v)))
-	_crashes_row = _add_toggle(box, "Аварии машин", true)
-	_crashes_row.value_changed.connect(func(v: Variant) -> void: CSM.set_option(&"crashes", bool(v)))
-	CSM.rules_changed.connect(_sync_car_rows)
 	_add_note(box, "Машины на двусторонних дорогах едут по левой полосе. Стоящие на них машины развернутся. Односторонние дороги не затрагиваются.")
+	Difficulty.level_changed.connect(func(_level: StringName) -> void: _sync_game())
 
 
-## Строки опций автодорог показывают текущие правила (пресет или ручная правка)
-func _sync_car_rows() -> void:
-	if _distance_row == null:
+func _add_rule_row(box: Control, system_id: StringName, option: Dictionary) -> void:
+	var key: StringName = option.key
+	var def: Variant = Difficulty.default_value(system_id, key)
+	var row: SettingRow
+	if option.has("ids"):
+		row = _add_option(box, option.title, option.ids, option.titles, def)
+	else:
+		row = _add_toggle(box, option.title, bool(def))
+	row.value_changed.connect(func(v: Variant) -> void: Difficulty.set_option(system_id, key, v))
+	if option.get("soon", false):
+		row.set_available(false, "Скоро: значение задаёт уровень, на игру пока не влияет")
+	_rule_rows.append({"row": row, "system": system_id, "key": key})
+
+
+## Выбор «Пользовательский» ничего не применяет: строка возвращается к тому, что есть на деле
+func _on_level_chosen(v: Variant) -> void:
+	Difficulty.apply_level(StringName(v))
+	_sync_game()
+
+
+## Строки уровня и опций показывают текущие правила (пресет, ручная правка, загрузка партии)
+func _sync_game() -> void:
+	if _level_row == null:
 		return
-	_distance_row.set_value(CSM.rules.distance_assist)
-	_merge_row.set_value(CSM.rules.merge_assist)
-	_crashes_row.set_value(CSM.rules.crashes)
+	_level_row.set_value(Difficulty.level())
+	for r in _rule_rows:
+		(r.row as SettingRow).set_value(Difficulty.value(r.system, r.key))
 
 
 # ---------------- Интерфейс ----------------
@@ -375,7 +404,7 @@ func _refresh_values() -> void:
 	_hints_pos_row.set_value(Hints.position_mode)
 	_hover_row.set_value(InfoTips.hover_enabled)
 	_hand_row.set_value(CSM.left_hand)
-	_sync_car_rows()
+	_sync_game()
 	_hover_delay_row.set_value(InfoTips.hover_delay)
 	for id in _key_buttons:
 		_refresh_key_button(id)

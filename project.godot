@@ -39,6 +39,7 @@ SND="*res://core/controllers/sound_manager.gd"
 InfoTips="*res://core/controllers/info_tips.gd"
 Toasts="*res://core/controllers/toasts.gd"
 CSM="*res://core/controllers/car_system_manager.gd"
+Difficulty="*res://core/controllers/difficulty.gd"
 
 [debug]
 

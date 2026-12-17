@@ -841,6 +841,16 @@ func apply_preset(id: StringName) -> void:
 	apply_rules(DCSPresets.make(id))
 
 
+## XX claude-diff L0: поменять одну опцию правил (страница «Игра»). Пресет пересчитывается по опциям
+func set_option(key: StringName, value: Variant) -> void:
+	if not DCSRules.OPTION_KEYS.has(key):
+		return
+	var r := DCSRules.from_dict(rules.to_dict())
+	r.set(key, value)
+	r.preset = DCSPresets.identify(r)
+	apply_rules(r)
+
+
 ## Защита по КЗ полярности и конфликту включена (P1 и выше, не NONE)
 func short_protection_on() -> bool:
 	return rules.fidelity != DCSRules.Fidelity.P0 and rules.short_protection != DCSRules.ShortProtection.NONE

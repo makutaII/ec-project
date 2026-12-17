@@ -197,6 +197,7 @@ func clear_scene() -> void:
 		child.queue_free()
 	# Сеть питания: напряжения в ноль, защита снята, пульты ставят ручки в ноль (ATTN_10 P5)
 	PGM.reset_state()
+	CSM.load_state({})   # XX claude-diff L0: новая сцена начинается со «Стандарта» во всех системах
 	# Новая партия без 2D-контроллера: игрок ставит его из ToolDock Operate (ATTN_17 U15)
 	var _dc_host := _dc_panel_host()
 	if _dc_host:

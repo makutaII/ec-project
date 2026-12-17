@@ -94,7 +94,7 @@ func _init() -> void:
 	for id in DCSPresets.ORDER:
 		_preset.add_item(DCSPresets.TITLES[id])
 		_preset.set_item_metadata(_preset.item_count - 1, id)
-	_preset.add_item("Своя (из сейва)")
+	_preset.add_item("Пользовательская")
 	_preset.set_item_metadata(_preset.item_count - 1, &"custom")
 	_preset.item_selected.connect(_on_preset_selected)
 	add_child(_preset)

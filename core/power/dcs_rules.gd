@@ -45,6 +45,12 @@ const AUTO_RESET_S := 3.0
 ## XX claude-wire W10c: политика смешения сетей, действует при connect_policy FREE
 @export var mix_policy: MixPolicy = MixPolicy.ISOLATE
 
+## XX claude-diff L0: ключи опций (без `preset`): по ним сравнивают с пресетом
+const OPTION_KEYS: Array[StringName] = [
+	&"fidelity", &"wiring_required", &"supply_required", &"conflict_policy", &"short_protection", &"gaps_enabled", &"overheat",
+	&"common_rail", &"dcc_enabled", &"load_for_lights", &"connect_policy", &"mix_policy",
+]
+
 
 func to_dict() -> Dictionary:
 	return {
@@ -74,3 +80,11 @@ static func from_dict(d: Dictionary) -> DCSRules:
 	r.connect_policy = clampi(int(d.get("connect_policy", int(default_connect))), 0, 1) as ConnectPolicy
 	r.mix_policy = clampi(int(d.get("mix_policy", 0)), 0, 0) as MixPolicy   # W10c: пока одно значение, ISOLATE
 	return r
+
+
+## XX claude-diff L0: совпадают ли опции (без `preset`) с опциями другого набора
+func same_options(o: DCSRules) -> bool:
+	for k in OPTION_KEYS:
+		if get(k) != o.get(k):
+			return false
+	return true

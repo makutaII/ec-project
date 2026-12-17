@@ -12,6 +12,7 @@ class_name DCSPresets extends RefCounted
 const SIMPLE := &"simple"
 const STANDARD := &"standard"
 const REALISTIC := &"realistic"
+const CUSTOM := &"custom"   # XX claude-diff L0
 
 const ORDER: Array[StringName] = [&"simple", &"standard", &"realistic"]
 const TITLES := {&"simple": "Простая", &"standard": "Стандарт", &"realistic": "Реалистичная"}
@@ -43,3 +44,11 @@ static func make(id: StringName) -> DCSRules:
 		_:
 			r.preset = STANDARD
 	return r
+
+
+## XX claude-diff L0: какому пресету равны опции: его id или CUSTOM, если ни одному
+static func identify(r: DCSRules) -> StringName:
+	for id in ORDER:
+		if r.same_options(make(id)):
+			return id
+	return CUSTOM
