@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tools/info_tabs_audit.gd" id="1_t"]
+
+[node name="InfoTabsAudit" type="Node"]
+script = ExtResource("1_t")
