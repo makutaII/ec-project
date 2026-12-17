@@ -73,6 +73,9 @@ func refresh() -> void:
 			var w := float(v.why.get(k, -1.0))
 			parts.append("%s %s" % [k, "-" if w < 0.0 else "%.1f" % w])
 		text += "\nОграничения: " + " ".join(parts)
+		var by := String(v.why.get("by", ""))   # C2: какое ограничение сработало (минимум)
+		if by != "":
+			text += "\nОграничивает: %s (%s)" % [by, String(v.why.get("kind", ""))]
 	if not v.crash.is_empty():
 		text += "\n" + v.crash_text()
 	_info.text = text
