@@ -26,9 +26,15 @@ signal ticked(dt: float)
 ## ⚡ Авария двух машин. culprit врезалась (догнала), victim пострадала; при лобовом culprit более быстрая.
 ## reason: &"rear_end", &"head_on", &"side"
 signal crashed(culprit: C_RoadVehicle, victim: C_RoadVehicle, reason: StringName)
+## XX claude-car C4: машина врезалась в обломок уже идущей аварии (цепочка): новой аварии нет, машина вступает в группу
+signal crash_joined(vehicle: C_RoadVehicle, debris: C_RoadVehicle, group: int)
 
 ## Сколько аварий было с начала сессии
 var crash_count := 0
+## XX claude-car C4: группы аварий. Номер -> {id, culprit, victim, reason, members (машины в аварии), chain (сколько присоединилось), names (виновная и пострадавшая первой аварии)}.
+## Группа живёт, пока в аварии хотя бы одна её машина; столкновения с обломком этой группы входят в неё
+var crash_groups: Dictionary = {}
+var _next_crash_group := 1
 
 ## ⚡ Датчик сменил состояние
 signal sensor_changed(device: RoadDevice, occupied: bool)
@@ -435,6 +441,7 @@ func _update_controls(dt: float) -> void:
 # ==========================================
 
 func _check_crashes() -> void:
+	_prune_crash_groups()   # C4
 	if not rules.crashes:   # CS6 A2, ворота G3: в «Простом» машины не бьются (перекрытие кузовов аварией не считается)
 		return
 	var grid := {}
@@ -461,7 +468,9 @@ func _check_crashes() -> void:
 
 
 func _check_pair(a: C_RoadVehicle, b: C_RoadVehicle) -> void:
-	if a.mode == C_RoadVehicle.Mode.CRASHED and b.mode == C_RoadVehicle.Mode.CRASHED:
+	var a_dead := a.mode == C_RoadVehicle.Mode.CRASHED
+	var b_dead := b.mode == C_RoadVehicle.Mode.CRASHED
+	if a_dead and b_dead:
 		return
 	var pa := a.entity.global_position
 	var pb := b.entity.global_position
@@ -472,50 +481,104 @@ func _check_pair(a: C_RoadVehicle, b: C_RoadVehicle) -> void:
 	if not _boxes_overlap(pa, fa, a.body_length(), a.body_width(), pb, fb, b.body_length(), b.body_width()):
 		return
 	var same := fa.dot(fb)
-	var culprit := a
-	var victim := b
 	var reason := &"side"
-	var rel := absf(a.speed - b.speed)
 	if same > 0.5:
 		reason = &"rear_end"
-		# позади та, у которой другая впереди по её ходу
-		var ahead := Vector2(pb.x - pa.x, pb.z - pa.z).dot(fa) > 0.0
-		culprit = a if ahead else b
-		victim = b if ahead else a
-		rel = maxf(culprit.speed - victim.speed, culprit.speed if victim.mode == C_RoadVehicle.Mode.CRASHED else 0.0)
 	elif same < -0.5:
 		reason = &"head_on"
-		culprit = a if a.speed >= b.speed else b
-		victim = b if culprit == a else a
-		rel = a.speed + b.speed
+	# C4: виновник. Обломок никогда не виноват: виновна машина, которая в него въехала. Иначе по очерёдности на оси движения:
+	# сзади идущая при попутной аварии, при встречной та, что быстрее, при боковой та, чьим носом пробит бок другой (нос внутри кузова другой)
+	var culprit := a
+	var victim := b
+	var rel := 0.0
+	if a_dead or b_dead:
+		culprit = b if a_dead else a
+		victim = a if a_dead else b
+		rel = culprit.speed
 	else:
-		culprit = a if a.speed >= b.speed else b
-		victim = b if culprit == a else a
-		rel = sqrt(a.speed * a.speed + b.speed * b.speed)
-	culprit.set_crashed(reason, &"culprit", victim, rel)
-	victim.set_crashed(reason, &"victim", culprit, rel)
+		match reason:
+			&"rear_end":
+				var ahead := Vector2(pb.x - pa.x, pb.z - pa.z).dot(fa) > 0.0
+				culprit = a if ahead else b
+				victim = b if ahead else a
+				rel = maxf(culprit.speed - victim.speed, 0.0)
+			&"head_on":
+				culprit = _faster(a, b)
+				victim = b if culprit == a else a
+				rel = a.speed + b.speed
+			_:
+				var a_hits := _front_inside(pa, fa, a.body_length(), pb, fb, b.body_length(), b.body_width())
+				var b_hits := _front_inside(pb, fb, b.body_length(), pa, fa, a.body_length(), a.body_width())
+				if a_hits != b_hits:
+					culprit = a if a_hits else b
+				else:
+					culprit = _faster(a, b)
+				victim = b if culprit == a else a
+				rel = sqrt(a.speed * a.speed + b.speed * b.speed)
+	# C4: цепочка. Удар в обломок идущей аварии входит в её группу: новой аварии нет, тост один на группу
+	var gid := int(victim.crash.get("group", 0)) if victim.mode == C_RoadVehicle.Mode.CRASHED else 0
+	if gid > 0 and crash_groups.has(gid):
+		var g: Dictionary = crash_groups[gid]
+		culprit.set_crashed(reason, &"culprit", victim, rel, gid)
+		(g.members as Array).append(culprit)
+		g.chain = int(g.chain) + 1
+		_log_crash(culprit, victim, reason, rel, gid, true)
+		crash_joined.emit(culprit, victim, gid)
+		_toast_crash(culprit, victim, reason, rel, g)
+		return
+	gid = _next_crash_group
+	_next_crash_group += 1
+	var group := {"id": gid, "culprit": culprit.type_name(), "victim": victim.type_name(), "reason": reason, "members": [culprit, victim], "chain": 0}
+	crash_groups[gid] = group
+	culprit.set_crashed(reason, &"culprit", victim, rel, gid)
+	victim.set_crashed(reason, &"victim", culprit, rel, gid)
 	crash_count += 1
-	_log_crash(culprit, victim, reason, rel)
+	_log_crash(culprit, victim, reason, rel, gid, false)
 	crashed.emit(culprit, victim, reason)
-	_toast_crash(culprit, victim, reason, rel)
+	_toast_crash(culprit, victim, reason, rel, group)
+
+
+## Из двух машин более быстрая, при равенстве меньший номер (чтобы выбор не зависел от порядка пары)
+static func _faster(a: C_RoadVehicle, b: C_RoadVehicle) -> C_RoadVehicle:
+	return a if (a.speed > b.speed + 0.01 or (absf(a.speed - b.speed) <= 0.01 and a.get_instance_id() < b.get_instance_id())) else b
+
+
+## Нос машины (центр + ход * половина длины) лежит внутри кузова другой
+static func _front_inside(p: Vector3, f: Vector2, length: float, other_p: Vector3, other_f: Vector2, other_len: float, other_w: float) -> bool:
+	var nose := Vector2(p.x, p.z) + f * (length * 0.5)
+	var d := nose - Vector2(other_p.x, other_p.z)
+	var right := Vector2(-other_f.y, other_f.x)
+	return absf(d.dot(other_f)) <= other_len * 0.5 and absf(d.dot(right)) <= other_w * 0.5
+
+
+## Группы, в которых не осталось машин в аварии, закрываются (машину сняли драгом или поставили заново)
+func _prune_crash_groups() -> void:
+	for id in crash_groups.keys():
+		var alive := false
+		for v in (crash_groups[id].members as Array):
+			if is_instance_valid(v) and v.mode == C_RoadVehicle.Mode.CRASHED and int(v.crash.get("group", 0)) == id:
+				alive = true
+				break
+		if not alive:
+			crash_groups.erase(id)
 
 
 ## Запись в журнал и строка в «Вывод»: по ней видно, что ограничивало каждую машину (curve, follow, merge, control, ahead) перед столкновением
-func _log_crash(culprit: C_RoadVehicle, victim: C_RoadVehicle, reason: StringName, rel: float) -> void:
+func _log_crash(culprit: C_RoadVehicle, victim: C_RoadVehicle, reason: StringName, rel: float, group := 0, chained := false) -> void:
 	var a := culprit.snapshot()
 	var b := victim.snapshot()
-	crash_log.append({"time": Time.get_ticks_msec(), "reason": reason, "rel": rel, "culprit": a, "victim": b})
+	crash_log.append({"time": Time.get_ticks_msec(), "reason": reason, "rel": rel, "culprit": a, "victim": b, "group": group, "chained": chained})
 	while crash_log.size() > CRASH_LOG_MAX:
 		crash_log.pop_front()
-	print("[CSM авария] %s %.1f ю/с | виновная %s | пострадавшая %s" % [reason, rel, C_RoadVehicle.snapshot_line(a), C_RoadVehicle.snapshot_line(b)])
+	print("[CSM авария%s] %s %.1f ю/с | виновная %s | пострадавшая %s" % [" группа %d, цепочка" % group if chained else (" группа %d" % group if group > 0 else ""), reason, rel, C_RoadVehicle.snapshot_line(a), C_RoadVehicle.snapshot_line(b)])
 
 
-## Тост об аварии (ATTN_28 P3, ATTN_17 §17.6.10). Ключ по паре: пока тост жив, повтор той же пары обновляет его, а не плодит новый
-func _toast_crash(culprit: C_RoadVehicle, victim: C_RoadVehicle, reason: StringName, rel: float) -> void:
-	var ia := culprit.entity.get_instance_id()
-	var ib := victim.entity.get_instance_id()
-	var key := StringName("crash:%d:%d" % [mini(ia, ib), maxi(ia, ib)])
+## Тост об аварии (ATTN_28 P3, ATTN_17 §17.6.10). C4: один тост на группу аварий, ключ по группе: пока тост жив, цепочка обновляет его (число машин), а не плодит новый
+func _toast_crash(culprit: C_RoadVehicle, victim: C_RoadVehicle, reason: StringName, rel: float, group: Dictionary) -> void:
+	var key := StringName("crash:g%d" % int(group.id))
 	var text := C_RoadVehicle.crash_message(reason, culprit.type_name(), victim.type_name(), rel)
+	if int(group.chain) > 0:
+		text = C_RoadVehicle.crash_chain_message(int((group.members as Array).size()), String(group.culprit), String(group.victim))
 	Toasts.say(text, Toasts.BAD, Toasts.DEFAULT_SECONDS, key)
 
 

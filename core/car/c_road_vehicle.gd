@@ -1150,13 +1150,13 @@ func _apply_pose_fast() -> void:
 # ==========================================
 
 ## ⚡ CSM нашёл перекрытие. role: &"culprit" (догнала или врезалась) или &"victim". reason: &"rear_end", &"head_on", &"side"
-func set_crashed(reason: StringName, role: StringName, other: C_RoadVehicle, rel_speed: float) -> void:
+func set_crashed(reason: StringName, role: StringName, other: C_RoadVehicle, rel_speed: float, group := 0) -> void:
 	if mode == Mode.CRASHED or mode == Mode.OFF_ROAD:
 		return
 	mode = Mode.CRASHED
 	speed = 0.0
 	target_speed = 0.0
-	crash = {"reason": reason, "role": role, "other": other, "speed": rel_speed, "snapshot": snapshot()}
+	crash = {"reason": reason, "role": role, "other": other, "speed": rel_speed, "snapshot": snapshot(), "group": group}
 
 
 ## Снимок состояния для журнала аварий (S1): где машина, как едет и что ограничивало скорость
@@ -1200,6 +1200,11 @@ func type_name() -> String:
 
 
 ## Текст тоста об аварии пары (один на пару, для CSM). Слово «машина» в тексте, чтобы глагол не зависел от рода названия
+## Тост цепочки (C4): в аварию вошли ещё машины, врезавшиеся в обломок. n всего машин в группе, первая пара из начала аварии
+static func crash_chain_message(n: int, first_culprit: String, first_victim: String) -> String:
+	return "Авария: цепочка из %d машин, началась со столкновения «%s» и «%s»" % [n, first_culprit, first_victim]
+
+
 static func crash_message(reason: StringName, culprit_name: String, victim_name: String, rel_speed: float) -> String:
 	var v := "%.1f ю/с" % rel_speed
 	match reason:
