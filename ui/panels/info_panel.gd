@@ -367,6 +367,7 @@ func set_target(entity: Entity) -> void:
 		if ToolSettings.is_provider(tool_provider):
 			show()
 			_update_tab_visibility()
+			_tool_tab.push_header()
 		else:
 			hide()
 		return
@@ -384,6 +385,12 @@ func set_target(entity: Entity) -> void:
 	for tab in _tabs:
 		tab.bind(current_target)
 	_update_tab_visibility()
+
+
+## Заголовок панели без выбранного объекта: название инструмента (по нему панель и тянут). У объекта заголовок ставит «Сведения»
+func set_header_title(text: String) -> void:
+	(%HeaderLabel as Label).text = "  " + text
+	(%HeaderRLabel as Label).text = ""
 
 
 ## Камера вагона включена (U13: состояние в C_CameraTarget, переключатель на вкладке Visual)

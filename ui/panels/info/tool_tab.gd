@@ -20,6 +20,7 @@ func _setup() -> void:
 	var page := make_page("Инструмент")
 	_title = Label.new()
 	_title.theme_type_variation = &"LabelDim"
+	_title.visible = false   # название инструмента стоит в заголовке панели (push_header)
 	page.add_child(_title)
 	_box = VBoxContainer.new()
 	_box.add_theme_constant_override("separation", 6)
@@ -28,6 +29,13 @@ func _setup() -> void:
 
 func can_show(entity: Entity) -> bool:
 	return entity == null and ToolSettings.is_provider(_provider)
+
+
+## Название инструмента в заголовок панели, когда объект не выбран («Кисть · тип»): заголовок не пустой и за него можно тянуть
+func push_header() -> void:
+	if not ToolSettings.is_provider(_provider) or is_instance_valid(panel.current_target):
+		return
+	panel.set_header_title(String(_provider.call(&"settings_title")))
 
 
 ## Поставщик настроек сменился (InfoPanel): строки строятся заново. null: вкладка пустеет
@@ -43,6 +51,7 @@ func refresh() -> void:
 		_rebuild()
 		return
 	_title.text = String(_provider.call(&"settings_title"))
+	push_header()
 	for v in _live:
 		InfoSectionView.refresh_row(v)
 	for i in _notes.size():
@@ -70,6 +79,7 @@ func _rebuild() -> void:
 		return
 	_version = ToolSettings.version_of(_provider)
 	_title.text = String(_provider.call(&"settings_title"))
+	push_header()
 	for section: InfoSection in _provider.call(&"get_info_sections"):
 		var body_rows: Array[Dictionary] = []
 		for row in section.rows:
