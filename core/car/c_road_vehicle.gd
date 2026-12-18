@@ -46,8 +46,7 @@ const LOAD_RAY_DOWN := 2.0
 ## XX claude-car CS6 D1: FREE это уход с дороги по инерции (правило end_of_road = COAST): провода нет, машина катится прямо по касательной с трением
 enum Mode { OFF_ROAD, DRIVING, HALTED, CRASHED, FREE }   # не на полосе, едет, стоит на конце дороги, авария, катится без провода
 
-## XX claude-car CS6 D1 (уход с дороги). Трение катящейся машины, ю/с²
-const FREE_FRICTION := 1.5
+## XX claude-car CS6 D1 (уход с дороги)
 ## Разрыв направляющего провода, который машина преодолевает и «ловит» провод следующего куска, ю (ATTN_28 D1, guide_gap)
 const GUIDE_GAP := 1.0
 ## Запас к разрыву на отступ коллизии куска от торца (у куска она короче на collision_end_inset), ю
@@ -93,6 +92,11 @@ var _free_fwd := Vector3.FORWARD   # D1: горизонтальное напра
 var _air_t := 0.0           # D1: сколько в воздухе подряд, с
 var _air_pitch := 0.0       # D1: накопленный угол кувырка, рад
 var _tumble_w := 0.0        # D1: угловая скорость кувырка, рад/с
+var _stalled := false       # D7: упёрлась в препятствие, мотор тянет (колёса буксуют)
+## XX claude-car CS6 D7: причина отключения мотора. Пусто: мотор тянет. &"protection" цифровая защита (emergency_timeout), позже &"battery" (D4)
+## и &"stop" (автоматика дороги). У мотора нет качения: пока он тянет, машина едет, пока не упрётся или не упадёт; отключённый гасится редуктором
+var motor_cut := &""
+var _prot_t := 0.0          # D7: сколько мотор тянет впустую (вне провода, упёршись, после аварии), с
 ## Лежит вверх колёсами после падения (сбрасывается, когда машину берут в руки)
 var flipped := false
 var _saved_on_road := false
@@ -132,6 +136,7 @@ func on_component_added(t: Script) -> void:
 	if t == C_Drag or t == C_Ghost:
 		_held = true
 		flipped = false
+		_reset_motor()
 
 
 func on_component_removed(t: Script) -> void:
@@ -243,6 +248,7 @@ func snap_to(track: Entity, route: int, dist: float, world_dir: Vector3) -> bool
 		if ld != 0:
 			st.dir = float(ld)
 	_clear_crash()
+	_reset_motor()
 	_set_state(st)
 	hold_device = null
 	halt_reason = &""
@@ -281,6 +287,7 @@ func _lose_road() -> void:
 	_air_t = 0.0
 	_air_pitch = 0.0
 	_tumble_w = 0.0
+	_reset_motor()
 
 
 ## Кэш пути по новому состоянию ходьбы
@@ -309,8 +316,10 @@ func _road_valid() -> bool:
 
 func _physics_process(delta: float) -> void:
 	if mode == Mode.FREE:
-		_free_step(delta)   # D1: катится без провода
+		_free_step(delta)   # D1: едет от мотора без провода
 		return
+	if mode == Mode.CRASHED and not _held:
+		_crashed_step(delta)
 	if mode != Mode.DRIVING or _held:
 		return
 	var t0 := Time.get_ticks_usec()
@@ -790,6 +799,7 @@ func _go_free() -> void:
 	_free_dist = 0.0
 	_free_grounded = false
 	_fall_said = false
+	_reset_motor()
 	flipped = false
 	_air_t = 0.0
 	_air_pitch = 0.0
@@ -806,7 +816,12 @@ func _free_step(delta: float) -> void:
 		return
 	var fwd := _free_fwd
 	if _free_grounded:
-		speed = maxf(speed - FREE_FRICTION * delta, 0.0)
+		var cf := _config()
+		if motor_on():
+			speed = move_toward(speed, cf.max_speed, cf.accel * delta)   # D7: мотор тянет, пока его не отключат
+		else:
+			speed = move_toward(speed, 0.0, cf.motor_drag * delta)   # отключён: редуктор гасит ход, не качение
+	_protect(delta)
 	var step := speed * delta
 	var pos := entity.global_position + fwd * step
 	_free_dist += step
@@ -850,6 +865,43 @@ func _free_step(delta: float) -> void:
 		return
 	if _free_grounded and speed <= 0.0:
 		_lose_road()   # остановилась на месте вне дороги
+
+
+## D7: мотор тянет (не отключён автоматикой, защитой или разрядом)
+func motor_on() -> bool:
+	return motor_cut == &""
+
+
+## D7: скорость вращения колёс, ю/с. Мотор тянет, а кузов не едет (упёрлась, авария, в воздухе): колёса крутятся на паспортной скорости
+func wheel_speed() -> float:
+	if not motor_on():
+		return speed
+	match mode:
+		Mode.CRASHED:
+			return _config().max_speed
+		Mode.FREE:
+			return _config().max_speed if (_stalled or not _free_grounded) else speed
+	return speed
+
+
+## D7: защита. Есть ли цифровая система, которая снимает мотор у потерявшейся машины. Пока это виртуальный контроллер «Простого»;
+## цифровой контроллер B1 и декодер машины D2 дополнят условие (машина с декодером и питание контроллера)
+func _protection_on() -> bool:
+	return CSM.rules.virtual_controller
+
+
+## D7: мотор тянет впустую (вне провода, упёршись, после аварии) дольше emergency_timeout: защита его отключает
+func _protect(delta: float) -> void:
+	if not motor_on() or not _protection_on():
+		return
+	_prot_t += delta
+	if _prot_t >= CSM.rules.emergency_timeout:
+		motor_cut = &"protection"
+
+
+## D7: авария: мотор остаётся включённым, колёса крутятся, пока защита не отключит его
+func _crashed_step(delta: float) -> void:
+	_protect(delta)
 
 
 ## D1: полёт: после короткой паузы кузов крутится вокруг своей оси X носом вниз
@@ -1019,6 +1071,13 @@ static func crash_message(reason: StringName, culprit_name: String, victim_name:
 
 func _clear_crash() -> void:
 	crash = {}
+
+
+## D7: мотор снова тянет (посадили на провод, взяли в руки, съехали с провода)
+func _reset_motor() -> void:
+	motor_cut = &""
+	_prot_t = 0.0
+	_stalled = false
 
 
 # ==========================================

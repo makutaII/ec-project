@@ -11,6 +11,8 @@ class_name C_CarVisual extends C_Visual
 var pick_area: Area3D
 
 var _cfg: CarConfig
+var _wheels: Array[MeshInstance3D] = []   # XX claude-car D7: колёса вращает мотор (C_RoadVehicle.wheel_speed)
+var _wheel_phase := 0.0
 
 
 ## Есть сцена: базовый on_added строит инстанс из PackedScene; нет: модель собирается кодом, остальные шаги те же
@@ -29,6 +31,20 @@ func on_added() -> void:
 	parts = PartRegistry.build(instance)
 	_collect_meshes()
 	_on_instance_ready()
+
+
+## XX claude-car D7: колёса крутятся от мотора, а не от продвижения кузова (упёршаяся машина буксует). Модель из сцены колёс по имени не имеет: вращаем свои
+func _process(delta: float) -> void:
+	if _wheels.is_empty():
+		return
+	var veh := entity.get_comp(C_RoadVehicle) as C_RoadVehicle
+	var ws := veh.wheel_speed() if veh != null else 0.0
+	if absf(ws) < 0.01:
+		return
+	_wheel_phase = fposmod(_wheel_phase + ws / maxf(_cfg.wheel_radius, 0.05) * delta, TAU)
+	var spin := Basis(Vector3.RIGHT, _wheel_phase) * Basis(Vector3.BACK, deg_to_rad(90.0))
+	for w in _wheels:
+		w.basis = spin
 
 
 func _on_instance_ready() -> void:
@@ -121,6 +137,7 @@ func _build_model() -> Node3D:
 			wheel.rotation_degrees = Vector3(0.0, 0.0, 90.0)
 			wheel.position = Vector3(sx * (W * 0.5 - wheel_w * 0.5), r, sz * L * 0.32)
 			root.add_child(wheel)
+			_wheels.append(wheel)
 
 	pick_area = Area3D.new()
 	pick_area.name = "CarPick"

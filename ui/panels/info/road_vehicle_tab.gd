@@ -67,8 +67,12 @@ func refresh() -> void:
 		C_RoadVehicle.Mode.CRASHED:
 			mode_text = "авария"
 		C_RoadVehicle.Mode.FREE:
-			mode_text = "съехала с дороги, катится по инерции"
+			mode_text = "съехала с дороги, едет от мотора" if v.motor_on() else "съехала с дороги, мотор отключён"
 	var text := "%s, скорость %.1f ю/с" % [mode_text, v.speed]
+	if not v.motor_on():
+		text += "\nМотор отключён: %s" % ("защита" if v.motor_cut == &"protection" else String(v.motor_cut))
+	elif v.mode == C_RoadVehicle.Mode.CRASHED or (v.mode == C_RoadVehicle.Mode.FREE and v.speed < 0.1):
+		text += "\nМотор тянет, колёса буксуют"
 	if v.mode == C_RoadVehicle.Mode.DRIVING and not v.why.is_empty():   # S1: что сейчас ограничивает скорость (-: нет ограничения)
 		var parts: PackedStringArray = []
 		for k in ["curve", "follow", "merge", "control", "ahead"]:

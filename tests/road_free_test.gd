@@ -1,9 +1,11 @@
 extends Node
 
 # XX claude-car CS6 D1 (новый файл)
-## Тест ухода с дороги по инерции (ATTN_28, D1, правило end_of_road = COAST). Запуск: tests/road_free_test.tscn, F6, смотреть Output. FAIL быть не должно.
-## Сценарии: 1) HALT как раньше: стоит на краю; 2) COAST: у края не тормозит, катится прямо, на столе ниже дороги на высоту головки,
-## останавливается от трения; 3) разрыв провода 1 ю: машина ловит следующий кусок; 4) разрыв 2.5 ю: не ловит;
+## Тест ухода с дороги (ATTN_28, D1 и D7, правило end_of_road = COAST). Запуск: tests/road_free_test.tscn, F6, смотреть Output. FAIL быть не должно.
+## Качения по инерции у машины нет (D7): вне провода её ведёт мотор, пока не упрётся, не упадёт или защита (emergency_timeout цифрового контроллера,
+## здесь виртуальный) не отключит мотор; отключённый гасится редуктором.
+## Сценарии: 1) HALT как раньше: стоит на краю; 2) COAST: у края не тормозит, едет прямо от мотора, на столе ниже дороги на высоту головки,
+## защита через 1 с отключает мотор, редуктор останавливает; 3) разрыв провода 1 ю: машина ловит следующий кусок; 4) разрыв 2.5 ю: не ловит;
 ## 5) край стола: падает, снимается с дороги, сообщение; 6) стол ниже конца дороги: падает на него и стоит на его высоте;
 ## 7) съезд с подъёма: уходит вверх по баллистике и приземляется на стол.
 ## Раскладка вдоль -Z: односторонняя прямая S20 (ось по z = 0, концы +10 и -10). Стол это StaticBody3D на слое ground. Тест возвращает правила как было.
@@ -81,8 +83,10 @@ func _ready() -> void:
 	check("встала на краю", await wait_until(func(): return v.mode == C_RoadVehicle.Mode.HALTED and v.halt_reason == &"end"))
 	check("у самого края (z около -10)", absf(v.entity.global_position.z + 10.0) < 0.4)
 
-	print("== 2. COAST: катится по инерции")
+	print("== 2. COAST: едет от мотора, защита отключает")
 	CSM.set_option(&"end_of_road", int(CarRules.EndOfRoad.COAST))
+	CSM.set_option(&"virtual_controller", true)   # защита есть (D7): мотор снимается через emergency_timeout
+	CSM.set_option(&"emergency_timeout", 1.0)
 	await clear()
 	table(30.0, -120.0)
 	road = spawn(ROAD_PATH, Vector3.ZERO)
@@ -105,7 +109,9 @@ func _ready() -> void:
 	check("в сейве катящаяся не помечена как стоящая на дороге", not saved_on_road)
 	check("остановилась от трения вне дороги", v.mode == C_RoadVehicle.Mode.OFF_ROAD and v.speed == 0.0)
 	var z := v.entity.global_position.z
-	var want := -10.0 - free_speed * free_speed / (2.0 * C_RoadVehicle.FREE_FRICTION)
+	var drag := v._config().motor_drag
+	var want := -10.0 - (free_speed * 1.0 + free_speed * free_speed / (2.0 * drag))   # секунда тяги, затем редуктор
+	check("мотор отключён защитой: %s" % String(v.motor_cut), v.motor_cut == &"protection")
 	check("прошла по касательной: x около 0, z около %.1f (получилось %.1f)" % [want, z], absf(v.entity.global_position.x) < 0.3 and absf(z - want) < 4.0)
 	var drop := y_road - v.entity.global_position.y
 	check("на столе кузов ниже, чем на дороге, на высоту головки %.2f (получилось %.2f)" % [v._head_h, drop], absf(drop - v._head_h) < 0.12)
@@ -204,6 +210,18 @@ func _ready() -> void:
 	if v.flipped:
 		v.on_component_added(C_Drag)
 		check("взятая в руки перестаёт быть перевёрнутой", not v.flipped)
+
+	print("== 9. Без защиты мотор тянет без остановки")
+	CSM.set_option(&"virtual_controller", false)
+	await clear()
+	table(30.0, -400.0)
+	road = spawn(ROAD_PATH, Vector3.ZERO)
+	await frames(5)
+	v = await start_car(road)
+	await wait_until(func(): return v.mode == C_RoadVehicle.Mode.FREE)
+	await frames(180)   # три секунды вне провода
+	check("через 3 с вне провода мотор всё ещё тянет, скорость паспортная (%.1f)" % v.speed, v.mode == C_RoadVehicle.Mode.FREE and v.motor_on() and v.speed > v._config().max_speed - 0.5)
+	check("колёса крутятся", v.wheel_speed() > 5.0)
 
 	CSM.apply_rules(saved)
 	print("== Итого: %s" % ("всё прошло" if _fails == 0 else "провалено проверок: %d" % _fails))
