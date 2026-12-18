@@ -144,7 +144,7 @@ func _road_system() -> Dictionary:
 			{"key": &"merge_assist", "title": "Слияние без устройств"},
 			{"key": &"crashes", "title": "Аварии машин"},
 			{"key": &"sensors_required", "title": "Датчики и катушки нужны"},
-			{"key": &"end_of_road", "title": "Конец дороги", "ids": [0, 1, 2], "titles": ["Разворот или стоп", "Стоп", "Уход по инерции"], "soon": true},
+			{"key": &"end_of_road", "title": "Конец дороги", "ids": [0, 1, 2], "titles": ["Разворот или стоп", "Стоп", "Уход по инерции"]},
 			{"key": &"devices_required", "title": "Устройства на машине", "soon": true},
 			{"key": &"battery", "title": "Аккумулятор машины", "soon": true},
 			{"key": &"emergency_timeout", "title": "Снятие застрявшей", "ids": [0.0, 10.0, 30.0, 60.0], "titles": ["Выключено", "10 с", "30 с", "60 с"], "soon": true},

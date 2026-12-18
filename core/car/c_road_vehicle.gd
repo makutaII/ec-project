@@ -43,7 +43,21 @@ const CROSS_MARGIN := 0.15
 const LOAD_RAY_UP := 1.0
 const LOAD_RAY_DOWN := 2.0
 
-enum Mode { OFF_ROAD, DRIVING, HALTED, CRASHED }   # не на полосе, едет, стоит на конце дороги, авария
+## XX claude-car CS6 D1: FREE это уход с дороги по инерции (правило end_of_road = COAST): провода нет, машина катится прямо по касательной с трением
+enum Mode { OFF_ROAD, DRIVING, HALTED, CRASHED, FREE }   # не на полосе, едет, стоит на конце дороги, авария, катится без провода
+
+## XX claude-car CS6 D1 (уход с дороги). Трение катящейся машины, ю/с²
+const FREE_FRICTION := 1.5
+## Разрыв направляющего провода, который машина преодолевает и «ловит» провод следующего куска, ю (ATTN_28 D1, guide_gap)
+const GUIDE_GAP := 1.0
+## Запас к разрыву на отступ коллизии куска от торца (у куска она короче на collision_end_inset), ю
+const CATCH_EXTRA := 0.8
+## Воронка: насколько машина может быть сбоку от оси полосы, ю, и насколько близко должно совпадать направление (косинус угла)
+const CATCH_LATERAL := 0.9
+const CATCH_MIN_COS := 0.5
+## Падение со стола: ускорение, ю/с², и высота, ниже которой машина считается упавшей и снимается с дороги
+const FALL_GRAVITY := 30.0
+const FALL_KILL_Y := -30.0
 
 var mode := Mode.OFF_ROAD
 ## Состояние ходьбы {track, route, dist, dir}. Пусто, когда машина не на полосе
@@ -59,6 +73,9 @@ var halt_reason: StringName = &""
 var hold_device: RoadDevice = null
 var _cand: RoadDevice = null     # лучший навес, найденный последним вызовом _control_dist
 
+var _free_dist := 0.0       # D1: сколько проехала без провода, ю
+var _fall_v := 0.0          # D1: скорость падения, ю/с
+var _fall_said := false     # D1: сообщение о падении уже показано
 var _saved_on_road := false
 var _held := false          # машина призрак или в драге: не едет
 var _hold_s := -1.0         # точка остановки по элементу управления на текущем маршруте (dist), -1 нет
@@ -265,6 +282,9 @@ func _road_valid() -> bool:
 # ==========================================
 
 func _physics_process(delta: float) -> void:
+	if mode == Mode.FREE:
+		_free_step(delta)   # D1: катится без провода
+		return
 	if mode != Mode.DRIVING or _held:
 		return
 	var t0 := Time.get_ticks_usec()
@@ -286,7 +306,10 @@ func _physics_process(delta: float) -> void:
 		_hold_s = -1.0
 		var nxt := PathWalker.advance(state, speed * delta, ROAD_LAYER, _cross, _picker)
 		if nxt.is_empty():
-			_halt()
+			if CSM.rules.end_of_road == CarRules.EndOfRoad.COAST:
+				_go_free()   # D1: у конца дороги не тормозит, уходит по инерции
+			else:
+				_halt()
 		else:
 			_set_state(nxt)
 			_apply_pose()
@@ -363,7 +386,7 @@ func plan_constraints(use_snapshot := false) -> ConstraintSet:
 			continue
 		d += seg.length - local
 		if si + 1 >= n:
-			if pa.ends:
+			if pa.ends and CSM.rules.end_of_road != CarRules.EndOfRoad.COAST:   # D1: при «Уходе по инерции» у края не тормозим
 				cs.add(Constraint.stop(d, br, &"end"))   # конец дороги: остановиться у самого края
 			break
 		si += 1
@@ -698,6 +721,101 @@ func _halt() -> void:
 	target_speed = 0.0
 
 
+## D1: сошли с провода у края маршрута: встаём на край, отпускаем кусок и катимся дальше по касательной с той же скоростью
+func _go_free() -> void:
+	if _crv != null:
+		state.dist = _len if _dir > 0.0 else 0.0
+		_dist = float(state.dist)
+		_apply_pose_fast()
+	state = {}
+	_track = null
+	_pc = null
+	_crv = null
+	hold_device = null
+	halt_reason = &""
+	_hold_s = -1.0
+	target_speed = 0.0
+	_free_dist = 0.0
+	_fall_v = 0.0
+	_fall_said = false
+	mode = Mode.FREE
+
+
+## D1: шаг катящейся машины каждый физический кадр: трение, движение прямо, падение там, где нет опоры, ловля провода в первом метре
+func _free_step(delta: float) -> void:
+	if _held:
+		_lose_road()   # взяли в драг: дальше решает посадка или бросок
+		return
+	var fwd := -entity.global_basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized() if fwd.length_squared() > 0.0001 else Vector3.FORWARD
+	speed = maxf(speed - FREE_FRICTION * delta, 0.0)
+	var pos := entity.global_position
+	var step := speed * delta
+	pos += fwd * step
+	_free_dist += step
+	if _supported(pos):
+		_fall_v = 0.0
+	else:
+		if not _fall_said:
+			_fall_said = true
+			Toasts.say("Машина «%s» съехала с дороги и упала" % type_name(), Toasts.BAD, Toasts.DEFAULT_SECONDS, StringName("fall:%d" % entity.get_instance_id()))
+		_fall_v += FALL_GRAVITY * delta
+		pos.y -= _fall_v * delta
+		if pos.y < FALL_KILL_Y:
+			entity.global_position = pos
+			_lose_road()
+			return
+	entity.global_position = pos
+	if _free_dist <= GUIDE_GAP + CATCH_EXTRA and _try_catch(fwd):
+		return
+	if speed <= 0.0 and _fall_v == 0.0:
+		_lose_road()   # остановилась на месте вне дороги
+
+
+## D1: есть ли опора под точкой: стол, дорога или рельсы
+func _supported(pos: Vector3) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 0.3, pos + Vector3.DOWN * (_head_h + 1.0),
+			Global.active_layers([&"ground", ROAD_LAYER, &"tracks"]))
+	return not entity.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
+## D1: «ловит» провод следующего куска, если после разрыва (до GUIDE_GAP) под машиной дорога, ось полосы рядом (воронка CATCH_LATERAL)
+## и направление совпадает с полосой. Скорость сохраняется
+func _try_catch(fwd: Vector3) -> bool:
+	var from := entity.global_position + Vector3.UP * 1.0
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * (_head_h + 2.0), Global.active_layers([ROAD_LAYER]))
+	var hit := entity.get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return false
+	var node: Node = hit.collider
+	while node != null and not node is Entity:
+		node = node.get_parent()
+	var road := node as Entity
+	var pc := road.get_comp(C_Path) as C_Path if road != null else null
+	if pc == null or pc.path_node == null or pc.curve == null or road.has_comp(C_Ghost) or road.has_comp(C_Drag):
+		return false
+	var local := pc.path_node.to_local(entity.global_position)
+	var route := pc.route_at(local)
+	var crv := pc.curve_of(route)
+	var dist := crv.get_closest_offset(local)
+	var on := crv.sample_baked(dist)
+	if Vector2(local.x - on.x, local.z - on.z).length() > CATCH_LATERAL:
+		return false
+	var tan := (pc.path_node.global_basis * -crv.sample_baked_with_rotation(dist).basis.z).normalized()
+	var cosa := tan.dot(fwd)
+	if absf(cosa) < CATCH_MIN_COS:
+		return false
+	var ld := pc.lane_dir(route)
+	if ld != 0 and ld != (1 if cosa >= 0.0 else -1):
+		return false   # полоса в другую сторону
+	var v := speed
+	if not snap_to(road, route, dist, fwd):
+		return false
+	speed = v
+	return true
+
+
 ## Активный маршрут куска сменился (CS4b): остаёмся на ближайшей точке новой кривой и идём в ту же сторону
 func _resync_curve() -> void:
 	var heading := -entity.global_basis.z
@@ -808,7 +926,7 @@ func save_data() -> Dictionary:
 	return {
 		'comp_path': get_script().resource_path,
 		'comp_name': get_script().resource_path.get_file().get_basename(),
-		'on_road': mode != Mode.OFF_ROAD,
+		'on_road': mode != Mode.OFF_ROAD and mode != Mode.FREE,   # D1: катящаяся без провода при загрузке стоит на месте вне дороги
 		'flags_custom': _flags_custom,
 		'flags': ",".join(_flags),
 	}

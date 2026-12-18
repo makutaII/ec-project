@@ -1,0 +1,154 @@
+extends Node
+
+# XX claude-car CS6 D1 (новый файл)
+## Тест ухода с дороги по инерции (ATTN_28, D1, правило end_of_road = COAST). Запуск: tests/road_free_test.tscn, F6, смотреть Output. FAIL быть не должно.
+## Сценарии: 1) HALT как раньше: стоит на краю; 2) COAST: у края не тормозит, катится прямо и останавливается от трения;
+## 3) разрыв провода 1 ю: машина ловит следующий кусок; 4) разрыв 2.5 ю: не ловит; 5) край стола: падает, снимается с дороги, сообщение.
+## Раскладка вдоль -Z: односторонняя прямая S20 (ось по z = 0, концы +10 и -10). Стол это StaticBody3D на слое ground. Тест возвращает правила как было.
+
+const ROAD_PATH := "res://data/roads/objects/road_s20.tres"
+const CAR_PATH := "res://data/cars/objects/car_red.tres"
+const MAX_FRAMES := 3000
+
+var _fails := 0
+
+
+func check(title: String, ok: bool) -> void:
+	if not ok:
+		_fails += 1
+	print(("  OK    " if ok else "  FAIL  "), title)
+
+
+func spawn(path: String, pos: Vector3) -> Entity:
+	var e: Entity = EntityFactory.new().create_from_setting(load(path))
+	add_child(e)
+	e.global_transform = Transform3D(Basis.IDENTITY, pos)
+	return e
+
+
+func table(z_from: float, z_to: float) -> void:
+	var b := StaticBody3D.new()
+	b.collision_layer = Global.active_layers([&"ground"])
+	b.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = Vector3(40.0, 1.0, absf(z_to - z_from))
+	cs.shape = sh
+	b.add_child(cs)
+	add_child(b)
+	b.global_position = Vector3(0.0, -0.5, (z_from + z_to) * 0.5)
+
+
+func clear() -> void:
+	for c in get_children():
+		c.free()
+	await get_tree().physics_frame
+
+
+func frames(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+
+func wait_until(cond: Callable) -> bool:
+	for i in MAX_FRAMES:
+		if cond.call():
+			return true
+		await get_tree().physics_frame
+	return cond.call()
+
+
+## Машина на первой прямой у dist 2, лицом вдоль -Z
+func start_car(road: Entity) -> C_RoadVehicle:
+	var car := spawn(CAR_PATH, Vector3(0, 20, 60))
+	await frames(3)
+	var v := car.get_comp(C_RoadVehicle) as C_RoadVehicle
+	v.snap_to(road, 0, 2.0, Vector3.FORWARD)
+	return v
+
+
+func _ready() -> void:
+	var saved := CarRules.from_dict(CSM.rules.to_dict())
+
+	print("== 1. HALT, как раньше")
+	CSM.set_option(&"end_of_road", int(CarRules.EndOfRoad.HALT))
+	table(30.0, -120.0)
+	var road := spawn(ROAD_PATH, Vector3.ZERO)
+	await frames(5)
+	var v := await start_car(road)
+	check("встала на краю", await wait_until(func(): return v.mode == C_RoadVehicle.Mode.HALTED and v.halt_reason == &"end"))
+	check("у самого края (z около -10)", absf(v.entity.global_position.z + 10.0) < 0.4)
+
+	print("== 2. COAST: катится по инерции")
+	CSM.set_option(&"end_of_road", int(CarRules.EndOfRoad.COAST))
+	await clear()
+	table(30.0, -120.0)
+	road = spawn(ROAD_PATH, Vector3.ZERO)
+	await frames(5)
+	v = await start_car(road)
+	var was_free := false
+	var saved_on_road := true
+	var free_speed := 0.0
+	for i in MAX_FRAMES:
+		if v.mode == C_RoadVehicle.Mode.FREE:
+			if not was_free:
+				free_speed = v.speed
+				saved_on_road = bool(v.save_data().on_road)
+			was_free = true
+		elif was_free:
+			break
+		await get_tree().physics_frame
+	check("сошла с провода у края и покатилась (скорость %.1f)" % free_speed, was_free and free_speed > 5.0)
+	check("в сейве катящаяся не помечена как стоящая на дороге", not saved_on_road)
+	check("остановилась от трения вне дороги", v.mode == C_RoadVehicle.Mode.OFF_ROAD and v.speed == 0.0)
+	var z := v.entity.global_position.z
+	var want := -10.0 - free_speed * free_speed / (2.0 * C_RoadVehicle.FREE_FRICTION)
+	check("прошла по касательной: x около 0, z около %.1f (получилось %.1f)" % [want, z], absf(v.entity.global_position.x) < 0.3 and absf(z - want) < 4.0)
+
+	print("== 3. Разрыв провода 1 ю")
+	await clear()
+	table(30.0, -120.0)
+	road = spawn(ROAD_PATH, Vector3.ZERO)
+	var next := spawn(ROAD_PATH, Vector3(0, 0, -21.0))   # зазор 1 ю между концами (z -10 и -11)
+	await frames(5)
+	v = await start_car(road)
+	var saw_free := false
+	var caught := false
+	for i in MAX_FRAMES:
+		if v.mode == C_RoadVehicle.Mode.FREE:
+			saw_free = true
+		if v.state.has("track") and v.state.track == next:
+			caught = true
+			break
+		await get_tree().physics_frame
+	check("через разрыв машина шла без провода и поймала следующий кусок", saw_free and caught)
+	check("скорость при ловле сохранена", caught and v.speed > 5.0)
+
+	print("== 4. Разрыв 2.5 ю")
+	await clear()
+	table(30.0, -120.0)
+	road = spawn(ROAD_PATH, Vector3.ZERO)
+	next = spawn(ROAD_PATH, Vector3(0, 0, -22.5))
+	await frames(5)
+	v = await start_car(road)
+	caught = false
+	for i in MAX_FRAMES:
+		if v.state.has("track") and v.state.track == next:
+			caught = true
+			break
+		if v.mode == C_RoadVehicle.Mode.OFF_ROAD:
+			break
+		await get_tree().physics_frame
+	check("слишком большой разрыв: провод не пойман, машина остановилась вне дороги", not caught and v.mode == C_RoadVehicle.Mode.OFF_ROAD)
+
+	print("== 5. Край стола")
+	await clear()
+	table(30.0, -15.0)   # стол кончается через 5 ю после края дороги
+	road = spawn(ROAD_PATH, Vector3.ZERO)
+	await frames(5)
+	v = await start_car(road)
+	var fell := await wait_until(func(): return v.mode == C_RoadVehicle.Mode.OFF_ROAD and v.entity.global_position.y < -20.0)
+	check("упала со стола и снята с дороги", fell)
+
+	CSM.apply_rules(saved)
+	print("== Итого: %s" % ("всё прошло" if _fails == 0 else "провалено проверок: %d" % _fails))

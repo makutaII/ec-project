@@ -66,6 +66,8 @@ func refresh() -> void:
 			mode_text = "стоит" + (" (держит навес)" if v.halt_reason == &"control" else " (конец дороги)")
 		C_RoadVehicle.Mode.CRASHED:
 			mode_text = "авария"
+		C_RoadVehicle.Mode.FREE:
+			mode_text = "съехала с дороги, катится по инерции"
 	var text := "%s, скорость %.1f ю/с" % [mode_text, v.speed]
 	if v.mode == C_RoadVehicle.Mode.DRIVING and not v.why.is_empty():   # S1: что сейчас ограничивает скорость (-: нет ограничения)
 		var parts: PackedStringArray = []
