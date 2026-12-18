@@ -55,9 +55,14 @@ const CATCH_EXTRA := 0.8
 ## Воронка: насколько машина может быть сбоку от оси полосы, ю, и насколько близко должно совпадать направление (косинус угла)
 const CATCH_LATERAL := 0.9
 const CATCH_MIN_COS := 0.5
-## Падение со стола: ускорение, ю/с², и высота, ниже которой машина считается упавшей и снимается с дороги
+## Падение: ускорение, ю/с², и высота, ниже которой машина считается упавшей и снимается с дороги
 const FALL_GRAVITY := 30.0
 const FALL_KILL_Y := -30.0
+## Высота поверхности под катящейся машиной (стол, дорога, рельсы) берётся лучом вниз от точки выше на PROBE_UP (ступенька вверх) на PROBE_DOWN.
+## Ближе FREE_SNAP над поверхностью машина прилипает к ней (идёт по склону), выше летит и падает
+const FREE_PROBE_UP := 0.6
+const FREE_PROBE_DOWN := 400.0
+const FREE_SNAP := 0.12
 
 var mode := Mode.OFF_ROAD
 ## Состояние ходьбы {track, route, dist, dir}. Пусто, когда машина не на полосе
@@ -74,7 +79,9 @@ var hold_device: RoadDevice = null
 var _cand: RoadDevice = null     # лучший навес, найденный последним вызовом _control_dist
 
 var _free_dist := 0.0       # D1: сколько проехала без провода, ю
-var _fall_v := 0.0          # D1: скорость падения, ю/с
+var _vy := 0.0              # D1: вертикальная скорость катящейся машины, ю/с (вверх положительная)
+var _ride := 0.0            # D1: насколько центр кузова выше поверхности опоры (высота головки минус высота основания куска)
+var _free_grounded := false # D1: машина касается опоры (трение действует только на ней)
 var _fall_said := false     # D1: сообщение о падении уже показано
 var _saved_on_road := false
 var _held := false          # машина призрак или в драге: не едет
@@ -256,6 +263,8 @@ func _lose_road() -> void:
 	mode = Mode.OFF_ROAD
 	speed = 0.0
 	target_speed = 0.0
+	_vy = 0.0
+	_free_grounded = false
 
 
 ## Кэш пути по новому состоянию ходьбы
@@ -742,12 +751,18 @@ func _halt() -> void:
 	target_speed = 0.0
 
 
-## D1: сошли с провода у края маршрута: встаём на край, отпускаем кусок и катимся дальше по касательной с той же скоростью
+## D1: сошли с провода у края маршрута: встаём на край, отпускаем кусок и катимся дальше по касательной. Вертикальная составляющая хода
+## (съезд с пандуса) уходит в баллистику, горизонтальная остаётся скоростью качения
 func _go_free() -> void:
 	if _crv != null:
 		state.dist = _len if _dir > 0.0 else 0.0
 		_dist = float(state.dist)
 		_apply_pose_fast()
+	var f3 := (-entity.global_basis.z).normalized()
+	_vy = speed * f3.y
+	speed *= sqrt(maxf(1.0 - f3.y * f3.y, 0.0))
+	var vis := _track.get_comp(C_StyleVisual) as C_StyleVisual if _track != null else null
+	_ride = _head_h - vis.style.base_height() if vis != null and vis.style != null else 0.0
 	state = {}
 	_track = null
 	_pc = null
@@ -757,12 +772,13 @@ func _go_free() -> void:
 	_hold_s = -1.0
 	target_speed = 0.0
 	_free_dist = 0.0
-	_fall_v = 0.0
+	_free_grounded = false
 	_fall_said = false
 	mode = Mode.FREE
 
 
-## D1: шаг катящейся машины каждый физический кадр: трение, движение прямо, падение там, где нет опоры, ловля провода в первом метре
+## D1: шаг катящейся машины каждый физический кадр: трение на опоре, движение прямо, высота по поверхности под ней (ступеньки, склоны),
+## полёт и падение там, где поверхность ниже, ловля провода в первом метре
 func _free_step(delta: float) -> void:
 	if _held:
 		_lose_road()   # взяли в драг: дальше решает посадка или бросок
@@ -770,35 +786,49 @@ func _free_step(delta: float) -> void:
 	var fwd := -entity.global_basis.z
 	fwd.y = 0.0
 	fwd = fwd.normalized() if fwd.length_squared() > 0.0001 else Vector3.FORWARD
-	speed = maxf(speed - FREE_FRICTION * delta, 0.0)
-	var pos := entity.global_position
+	if _free_grounded:
+		speed = maxf(speed - FREE_FRICTION * delta, 0.0)
 	var step := speed * delta
-	pos += fwd * step
+	var pos := entity.global_position + fwd * step
 	_free_dist += step
-	if _supported(pos):
-		_fall_v = 0.0
-	else:
+	var sy := _surface_y(pos)
+	_free_grounded = false
+	if is_nan(sy):
+		# опоры нет совсем: край стола
 		if not _fall_said:
 			_fall_said = true
 			Toasts.say("Машина «%s» съехала с дороги и упала" % type_name(), Toasts.BAD, Toasts.DEFAULT_SECONDS, StringName("fall:%d" % entity.get_instance_id()))
-		_fall_v += FALL_GRAVITY * delta
-		pos.y -= _fall_v * delta
+		_vy -= FALL_GRAVITY * delta
+		pos.y += _vy * delta
 		if pos.y < FALL_KILL_Y:
 			entity.global_position = pos
 			_lose_road()
 			return
+	elif _vy <= 0.0 and pos.y <= sy + FREE_SNAP:
+		pos.y = sy   # на опоре: идём по её высоте
+		_vy = 0.0
+		_free_grounded = true
+	else:
+		_vy -= FALL_GRAVITY * delta
+		pos.y += _vy * delta
+		if _vy <= 0.0 and pos.y <= sy:
+			pos.y = sy   # приземлилась
+			_vy = 0.0
+			_free_grounded = true
+	entity.global_basis = entity.global_basis.orthonormalized().slerp(Basis.looking_at(fwd, Vector3.UP), clampf(8.0 * delta, 0.0, 1.0))
 	entity.global_position = pos
 	if _free_dist <= GUIDE_GAP + CATCH_EXTRA and _try_catch(fwd):
 		return
-	if speed <= 0.0 and _fall_v == 0.0:
+	if _free_grounded and speed <= 0.0:
 		_lose_road()   # остановилась на месте вне дороги
 
 
-## D1: есть ли опора под точкой: стол, дорога или рельсы
-func _supported(pos: Vector3) -> bool:
-	var q := PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 0.3, pos + Vector3.DOWN * (_head_h + 1.0),
-			Global.active_layers([&"ground", ROAD_LAYER, &"tracks"]))
-	return not entity.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+## D1: высота центра кузова над ближайшей опорой под точкой (стол, дорога, рельсы) или NAN, если опоры под ней нет
+func _surface_y(pos: Vector3) -> float:
+	var from := pos + Vector3.UP * FREE_PROBE_UP
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * FREE_PROBE_DOWN, Global.active_layers([&"ground", ROAD_LAYER, &"tracks"]))
+	var hit := entity.get_world_3d().direct_space_state.intersect_ray(q)
+	return NAN if hit.is_empty() else float(hit.position.y) + _ride
 
 
 ## D1: «ловит» провод следующего куска, если после разрыва (до GUIDE_GAP) под машиной дорога, ось полосы рядом (воронка CATCH_LATERAL)

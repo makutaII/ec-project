@@ -2,8 +2,10 @@ extends Node
 
 # XX claude-car CS6 D1 (новый файл)
 ## Тест ухода с дороги по инерции (ATTN_28, D1, правило end_of_road = COAST). Запуск: tests/road_free_test.tscn, F6, смотреть Output. FAIL быть не должно.
-## Сценарии: 1) HALT как раньше: стоит на краю; 2) COAST: у края не тормозит, катится прямо и останавливается от трения;
-## 3) разрыв провода 1 ю: машина ловит следующий кусок; 4) разрыв 2.5 ю: не ловит; 5) край стола: падает, снимается с дороги, сообщение.
+## Сценарии: 1) HALT как раньше: стоит на краю; 2) COAST: у края не тормозит, катится прямо, на столе ниже дороги на высоту головки,
+## останавливается от трения; 3) разрыв провода 1 ю: машина ловит следующий кусок; 4) разрыв 2.5 ю: не ловит;
+## 5) край стола: падает, снимается с дороги, сообщение; 6) стол ниже конца дороги: падает на него и стоит на его высоте;
+## 7) съезд с подъёма: уходит вверх по баллистике и приземляется на стол.
 ## Раскладка вдоль -Z: односторонняя прямая S20 (ось по z = 0, концы +10 и -10). Стол это StaticBody3D на слое ground. Тест возвращает правила как было.
 
 const ROAD_PATH := "res://data/roads/objects/road_s20.tres"
@@ -26,7 +28,7 @@ func spawn(path: String, pos: Vector3) -> Entity:
 	return e
 
 
-func table(z_from: float, z_to: float) -> void:
+func table(z_from: float, z_to: float, top := 0.0) -> void:
 	var b := StaticBody3D.new()
 	b.collision_layer = Global.active_layers([&"ground"])
 	b.collision_mask = 0
@@ -36,7 +38,7 @@ func table(z_from: float, z_to: float) -> void:
 	cs.shape = sh
 	b.add_child(cs)
 	add_child(b)
-	b.global_position = Vector3(0.0, -0.5, (z_from + z_to) * 0.5)
+	b.global_position = Vector3(0.0, top - 0.5, (z_from + z_to) * 0.5)
 
 
 func clear() -> void:
@@ -86,6 +88,7 @@ func _ready() -> void:
 	road = spawn(ROAD_PATH, Vector3.ZERO)
 	await frames(5)
 	v = await start_car(road)
+	var y_road := v.entity.global_position.y
 	var was_free := false
 	var saved_on_road := true
 	var free_speed := 0.0
@@ -104,6 +107,8 @@ func _ready() -> void:
 	var z := v.entity.global_position.z
 	var want := -10.0 - free_speed * free_speed / (2.0 * C_RoadVehicle.FREE_FRICTION)
 	check("прошла по касательной: x около 0, z около %.1f (получилось %.1f)" % [want, z], absf(v.entity.global_position.x) < 0.3 and absf(z - want) < 4.0)
+	var drop := y_road - v.entity.global_position.y
+	check("на столе кузов ниже, чем на дороге, на высоту головки %.2f (получилось %.2f)" % [v._head_h, drop], absf(drop - v._head_h) < 0.12)
 
 	print("== 3. Разрыв провода 1 ю")
 	await clear()
@@ -149,6 +154,36 @@ func _ready() -> void:
 	v = await start_car(road)
 	var fell := await wait_until(func(): return v.mode == C_RoadVehicle.Mode.OFF_ROAD and v.entity.global_position.y < -20.0)
 	check("упала со стола и снята с дороги", fell)
+
+	print("== 6. Стол ниже конца дороги")
+	await clear()
+	table(30.0, -120.0, -3.0)
+	road = spawn(ROAD_PATH, Vector3.ZERO)
+	await frames(5)
+	v = await start_car(road)
+	y_road = v.entity.global_position.y
+	await wait_until(func(): return v.mode == C_RoadVehicle.Mode.OFF_ROAD)
+	var y_end := v.entity.global_position.y
+	check("упала на стол и встала на его высоте (получилось %.2f, ждали %.2f)" % [y_end, y_road - v._head_h - 3.0], v.mode == C_RoadVehicle.Mode.OFF_ROAD and absf(y_end - (y_road - v._head_h - 3.0)) < 0.15)
+
+	print("== 7. Съезд с подъёма")
+	await clear()
+	table(30.0, -120.0, -1.0)
+	var ramp := spawn(ROAD_PATH, Vector3.ZERO)
+	ramp.global_basis = Basis(Vector3.RIGHT, deg_to_rad(15.0))   # конец дороги (z = -10) поднят: ход идёт вверх
+	await frames(5)
+	v = await start_car(ramp)
+	var max_y := -INF
+	var took_off := false
+	for i in MAX_FRAMES:
+		max_y = maxf(max_y, v.entity.global_position.y)
+		if v.mode == C_RoadVehicle.Mode.FREE:
+			took_off = true
+		elif took_off:
+			break
+		await get_tree().physics_frame
+	check("ушла с подъёма вверх (макс. высота %.2f)" % max_y, took_off and max_y > 1.0)
+	check("приземлилась на стол и встала на нём", v.mode == C_RoadVehicle.Mode.OFF_ROAD and absf(v.entity.global_position.y - (-1.0 + v._ride)) < 0.2)
 
 	CSM.apply_rules(saved)
 	print("== Итого: %s" % ("всё прошло" if _fails == 0 else "провалено проверок: %d" % _fails))

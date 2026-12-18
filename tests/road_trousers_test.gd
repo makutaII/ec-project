@@ -153,6 +153,10 @@ func _ready() -> void:
 	check("въезд теперь в левую штанину", pc.lane_for_entry(pc.path_node.to_global(pc.lanes[0].sample_baked(0.0)), 1.0, 1) == 0
 			and pc.lane_for_entry(pc.path_node.to_global(pc.lanes[1].sample_baked(0.0)), 1.0, 0) == -1)
 
+	print("== 7. Блокировка при драге")
+	check("одно- и двусторонние дороги одно семейство, рельсы другое", C_Path.network_family(&"road") == C_Path.network_family(&"road2")
+			and C_Path.network_family(&"rail") != C_Path.network_family(&"road2"))
+
 	CSM.set_left_hand(saved_hand, false)
 	CSM.apply_rules(saved_rules)
 	print("== Итого: %s" % ("всё прошло" if _fails == 0 else "провалено проверок: %d" % _fails))

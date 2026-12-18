@@ -54,7 +54,8 @@ func _should_block(_area):
 	if not ent or ent == entity: return false # Игнорим себя
 	if ent.has_comp(C_Ghost): return false    # Игнорим гостов
 	# XX claude-car CS1: основания рельса и дороги не мешают друг другу (слой ghost общий, слои tracks и roads разные)
-	if C_Path.network_of(ent) != C_Path.network_of(entity): return false
+	# XX claude-car E2: одно- и двусторонние дороги (road и road2) блокируют друг друга, это одно семейство
+	if C_Path.network_family(C_Path.network_of(ent)) != C_Path.network_family(C_Path.network_of(entity)): return false
 	return true
 
 

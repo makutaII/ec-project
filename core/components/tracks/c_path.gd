@@ -471,6 +471,11 @@ func network_id() -> StringName:
 
 # XX claude-car CS1
 ## Сеть сущности по её пути. Сущность без C_Path (и null) считается рельсовой
+## XX claude-car CS6 E2: семейство сети для блокировки при пересечении: дороги road и road2 (одно- и двусторонние) мешают друг другу, рельсы и дороги нет
+static func network_family(net: StringName) -> StringName:
+	return &"road" if net == &"road2" else net
+
+
 static func network_of(e: Entity) -> StringName:
 	var p := e.get_comp(C_Path) as C_Path if e != null else null
 	return p.network_id() if p != null else &"rail"
