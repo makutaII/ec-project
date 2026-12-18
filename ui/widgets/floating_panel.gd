@@ -28,6 +28,8 @@ var min_panel_size := Vector2(420, 240)
 var default_panel_size := Vector2(574, 260)
 
 var _id: StringName
+## Высота уже выравнивается по экрану (resized не зовёт выравнивание повторно)
+var _fit_queued := false
 var _handle: Control
 var _body: Control
 var _grip_host: Container
@@ -82,6 +84,7 @@ func setup_floating(id: StringName, handle: Control, body: Control, button_host:
 	_load_saved()
 	visibility_changed.connect(_on_visibility_changed)
 	get_viewport().size_changed.connect(_on_viewport_resized)
+	resized.connect(_on_resized)
 
 
 func is_collapsed() -> bool:
@@ -152,8 +155,31 @@ func _apply_size() -> void:
 	if _collapsed:
 		size = Vector2(w, 0.0)   # контейнер сожмёт до высоты заголовка
 	else:
-		var h := clampf(_want_size.y, custom_minimum_size.y, maxf(custom_minimum_size.y, vp.y - BOTTOM_LIMIT - TOP_LIMIT))
+		var h := clampf(_want_size.y, custom_minimum_size.y, _max_height())
 		size = Vector2(w, h)
+
+
+## Самая большая высота окна: не выше экрана и не заходит под ToolDock, чтобы ручка размера оставалась на виду
+func _max_height() -> float:
+	return maxf(custom_minimum_size.y, _viewport_size().y - BOTTOM_LIMIT - TOP_LIMIT)
+
+
+## Высота выросла выше предела (содержимое на миг раздуло панель): после раскладки возвращаем сохранённый размер
+func _on_resized() -> void:
+	if _fit_queued or not _placed or _collapsed or not visible or size.y <= _max_height() + 0.5:
+		return
+	_fit_queued = true
+	_refit_height()
+
+
+func _refit_height() -> void:
+	await get_tree().process_frame   # минимальный размер содержимого успевает пересчитаться
+	await get_tree().process_frame
+	_fit_queued = false
+	if _collapsed or not visible:
+		return
+	_apply_size()
+	_fit_bottom()
 
 
 func _on_viewport_resized() -> void:
@@ -234,7 +260,7 @@ func _on_grip_input(event: InputEvent) -> void:
 		var delta := get_global_mouse_position() - _resize_start_mouse
 		var vp := _viewport_size()
 		var w := clampf(_resize_start_size.x + delta.x, custom_minimum_size.x, maxf(custom_minimum_size.x, vp.x - position.x))
-		var h := clampf(_resize_start_size.y + delta.y, custom_minimum_size.y, maxf(custom_minimum_size.y, vp.y - position.y))
+		var h := clampf(_resize_start_size.y + delta.y, custom_minimum_size.y, maxf(custom_minimum_size.y, minf(_max_height(), vp.y - position.y)))
 		_want_size = Vector2(w, h)
 		size = _want_size
 		_grip.accept_event()

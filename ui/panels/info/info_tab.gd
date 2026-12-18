@@ -234,6 +234,7 @@ func footer_message(key: StringName, text: String, kind: StringName = &"info") -
 		label = Label.new()
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label.custom_minimum_size = Vector2(160, 0)   # без ширины перенос по слову на первой раскладке раздувает высоту подвала
 		_footer_messages.add_child(label)
 		_footer_labels[key] = label
 	label.text = text

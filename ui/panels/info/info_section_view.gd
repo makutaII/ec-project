@@ -44,7 +44,6 @@ static func make_row(row: Dictionary, live: Array[Dictionary]) -> Control:
 			s.step = float(row.step)
 			s.custom_minimum_size = Vector2(80, 0)
 			s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			s.scrollable = false   # колесо над ползунком листает страницу, а не меняет значение (точный ввод в поле рядом)
 			ctl = s
 			# H2f: рядом с ползунком число: показывает значение и принимает точный ввод (Enter или выход из поля применяют)
 			var sp := SpinBox.new()

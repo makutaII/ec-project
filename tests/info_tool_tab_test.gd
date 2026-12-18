@@ -1,7 +1,7 @@
 extends Node
 
 # XX claude-ui (новый файл)
-## Вкладка «Инструмент» без выбранного объекта: заголовок с названием инструмента, ползунки не мешают прокрутке.
+## Вкладка «Инструмент» без выбранного объекта: заголовок с названием инструмента.
 ## Запуск: открыть tests/info_tool_tab_test.tscn и нажать F6. Результат в Output: во всех строках OK, в конце ИТОГ: OK.
 
 var _bad := 0
@@ -45,10 +45,6 @@ func _ready() -> void:
 	header.text = "  прежний объект"
 	panel.set_target(null)
 	check("снятие выбора ставит название инструмента", header.text.strip_edges() == "Кисть · другая", header.text)
-
-	var sliders := panel._tool_tab.control.find_children("*", "HSlider", true, false)
-	check("ползунок есть", sliders.size() == 1)
-	check("колесо над ползунком его не меняет", sliders.size() == 1 and not (sliders[0] as HSlider).scrollable)
 
 	panel.queue_free()
 	print("ИТОГ: ", "OK" if _bad == 0 else "ОШИБОК %d" % _bad)
