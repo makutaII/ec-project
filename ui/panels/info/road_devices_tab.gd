@@ -29,12 +29,7 @@ var _status: Array = []   # пары [RoadDevice, Label] для живого с�
 
 func _setup() -> void:
 	var box := make_page("Навесы")
-	block_heading(box, "Навесы (Car System)")
-	var hint := Label.new()
-	hint.text = "Электроустройства вешает моделист: тип и положение на сегменте. Срабатывают в точке установки."
-	hint.theme_type_variation = &"LabelDim"
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(hint)
+	block_heading(box, "Навесы", "Электроустройства вешает моделист: тип и положение на сегменте. Срабатывают в точке установки")
 	# XX claude-car CS4f: подключение к контроллеру сети дорог (у контроллера своя шина)
 	var crow := HBoxContainer.new()
 	var clab := Label.new()
@@ -175,6 +170,11 @@ func _build_device(h: C_RoadDevices, dev: RoadDevice) -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
 	var head := HBoxContainer.new()
+	var title := Label.new()
+	title.text = dev.display_name()
+	title.mouse_filter = Control.MOUSE_FILTER_PASS
+	title.tooltip_text = String(KIND_HINTS.get(dev.kind, ""))   # пояснение к типу навеса подсказкой на названии
+	head.add_child(title)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(spacer)
@@ -183,11 +183,6 @@ func _build_device(h: C_RoadDevices, dev: RoadDevice) -> Control:
 	del.pressed.connect(_on_remove_pressed.bind(dev))
 	head.add_child(del)
 	box.add_child(head)
-	var hint := Label.new()
-	hint.text = String(KIND_HINTS.get(dev.kind, ""))
-	hint.theme_type_variation = &"LabelDim"
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(hint)
 
 	# Положение на сегменте
 	var length := h.route_length(maxi(dev.route, 0))

@@ -4,7 +4,7 @@ extends Node
 ## ATTN_23 W10n и дальше: раскладка вкладок инфопанели по принятой таблице (§23.12.6, «Раскладка вкладок»).
 ## Запуск: открыть tests/info_tabs_layout_test.tscn и нажать F6. Результат в Output: во всех строках OK, в конце ИТОГ: OK.
 ## Создаёт по образцовому объекту каждой группы, показывает его настоящей InfoPanel и проверяет, какие вкладки и блоки видны.
-## Дополняется по шагам W10n, W10o, W10p. Заодно проверяет действия блока «Питание трака»: клип, датчик, изостыки.
+## Дополняется по шагам W10n, W10o, W10p. Заодно проверяет действия блока «Питание трака» (клип, датчик, изостыки) и сброс защиты шины контроллера дорог.
 
 var _bad := 0
 var _panel: InfoPanel
@@ -65,6 +65,28 @@ func _ready() -> void:
 		check("изостык выключен", not sock.is_gap(0))
 	await _hide(track)
 
+	print("== W10o. Автодороги")
+	var stop := await _show("road.special.road_busstop_l")
+	check("остановка: блоки «Стрелка» и «Навесы», «Сеть» есть", _blocks() == ["InfoSwitchTab", "InfoRoadDevicesTab"] and _tabs().has("Сеть"), str(_blocks()))
+	check("заголовки блоков без «(Car System)»", _heading(InfoRoadDevicesTab) == "Навесы" and _heading(InfoSwitchTab) == "Стрелка", _heading(InfoRoadDevicesTab))
+	await _hide(stop)
+	var fork := await _show("road.junction.road_fork_l")
+	check("развилка: «Стрелка» и «Навесы», «Сети» нет", _blocks() == ["InfoSwitchTab", "InfoRoadDevicesTab"] and not _tabs().has("Сеть"), str(_blocks()))
+	await _hide(fork)
+	var car := await _show("road.passenger.car_blue")
+	check("машина: блок «Машина»", _blocks() == ["InfoRoadVehicleTab"] and _heading(InfoRoadVehicleTab) == "Машина", str(_blocks()))
+	await _hide(car)
+	var ctl := await _show("dc_controller.3d.road_controller_01")
+	check("контроллер дорог: один блок, «Коммутатора» нет", _blocks() == ["InfoRoadControllerTab"] and _heading(InfoRoadControllerTab) == "Контроллер дорог", str(_blocks()))
+	check("у контроллера дорог «Сеть» есть, сброс защиты скрыт", _tabs().has("Сеть") and not _panel._power._reset_btn.visible)
+	var road_ctl := ctl.get_comp(C_RoadController) as C_RoadController
+	road_ctl.bus.tripped = true
+	_panel._power.update_tab()
+	check("шина отключена защитой: «Сбросить защиту шины» в подвале «Сети»", _panel._power._reset_btn.visible and _panel._power._reset_btn.text == "Сбросить защиту шины")
+	_panel._power._on_reset_pressed()
+	check("после сброса защита снята, кнопка скрыта", not road_ctl.bus.tripped and not _panel._power._reset_btn.visible)
+	await _hide(ctl)
+
 	_panel.queue_free()
 	_factory.free()
 	PGM.reset_state()
@@ -113,6 +135,14 @@ func _blocks() -> Array:
 				if block.can_show(_panel.current_target):
 					res.append(String((block.get_script() as Script).get_global_name()))
 	return res
+
+
+## Подпись блока (первая надпись в его контейнере)
+func _heading(cls: Script) -> String:
+	var block := _block(cls)
+	if block == null or block.control.get_child_count() == 0:
+		return ""
+	return (block.control.get_child(0) as Label).text
 
 
 func _block(cls: Script) -> InfoTab:

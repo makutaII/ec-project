@@ -90,11 +90,14 @@ func _refresh_blocks() -> void:
 			block.refresh()
 
 
-## Заголовок блока внутри вкладки-хозяина (малым шрифтом по теме)
-func block_heading(box: Control, text: String) -> void:
+## Заголовок блока внутри вкладки-хозяина (малым шрифтом по теме). tip: пояснение к блоку, показывается подсказкой на заголовке
+func block_heading(box: Control, text: String, tip: String = "") -> void:
 	var head := Label.new()
 	head.text = text
 	head.theme_type_variation = &"LabelDim"
+	if tip != "":
+		head.mouse_filter = Control.MOUSE_FILTER_PASS   # без этого подсказку надпись не показывает
+		head.tooltip_text = tip
 	box.add_child(head)
 
 

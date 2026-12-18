@@ -26,7 +26,7 @@ func _setup() -> void:
 	PGM.sensor_triggered.connect(func(_s: C_OccupancySensor, _o: bool) -> void: update_tab())
 
 
-## Питание есть у трака с C_PowerTrack и у локомотива с C_Engine
+## Питание есть у трака с C_PowerTrack и у локомотива с C_Engine, у объектов на шине, у контроллера дорог
 func can_show(entity: Entity) -> bool:
 	return entity != null and (entity.has_comp(C_PowerTrack) or entity.has_comp(C_Engine) or not BusNetInfo.of(entity).is_empty())
 
@@ -87,6 +87,8 @@ func _update_bus() -> void:
 
 func update_tab() -> void:
 	if not target: return
+	if _reset_btn != null:
+		_reset_btn.visible = false   # дальше кнопку показывает тот, чьё это состояние (трак, контроллер дорог)
 	var power_comp := target.get_comp(C_PowerTrack) as C_PowerTrack
 	if power_comp != null:
 		_update_track(power_comp)
@@ -98,6 +100,7 @@ func update_tab() -> void:
 		_n("PowerTrackTab").hide()
 		_n("PowerTrainTab").hide()
 	_update_bus()
+	_update_controller()
 
 
 ## Трак: контур, напряжение, полярность и состояние цепи в подвале
@@ -121,6 +124,7 @@ func _update_track(power_comp: C_PowerTrack) -> void:
 func refresh() -> void:
 	if not target: return
 	_update_bus()
+	_update_controller()
 	var engine := target.get_comp(C_Engine) as C_Engine
 	if engine == null: return
 
@@ -185,13 +189,31 @@ func _update_state(power_track: C_PowerTrack, clip: C_PowerClip) -> void:
 			footer_message(StringName("state%d" % i), lines[i][0], lines[i][1])
 		else:
 			footer_message(StringName("state%d" % i), "")
+	_reset_btn.text = "Сбросить защиту вывода"
 	_reset_btn.visible = out != null and out.tripped
 	refresh_footer()
 
 
-## Сброс защиты вывода этого фидера. Если причина не устранена, защита сработает снова
+## Контроллер дорог: шина отключена защитой, сброс в подвале рядом с состоянием (W10o, D-14)
+func _update_controller() -> void:
+	var c := target.get_comp(C_RoadController) as C_RoadController if target != null else null
+	if c == null:
+		return
+	footer_message(&"bus_trip", ("Шина отключена защитой: %s" % c.state_text()) if c.bus.tripped else "", &"bad")
+	_reset_btn.text = "Сбросить защиту шины"
+	_reset_btn.visible = c.bus.tripped
+	refresh_footer()
+
+
+## Сброс защиты вывода этого фидера или шины контроллера дорог. Если причина не устранена, защита сработает снова
 func _on_reset_pressed() -> void:
 	if not target:
+		return
+	var ctl := target.get_comp(C_RoadController) as C_RoadController
+	if ctl != null:
+		ctl.bus.reset()
+		ctl._refresh()
+		update_tab()
 		return
 	var clip := target.get_comp(C_PowerClip) as C_PowerClip
 	var pt := target.get_comp(C_PowerTrack) as C_PowerTrack

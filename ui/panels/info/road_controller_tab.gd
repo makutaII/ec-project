@@ -3,8 +3,9 @@ class_name InfoRoadControllerTab extends InfoTab
 ###########################
 ## Блок «Контроллер дорог» во вкладке «Настройки» (ATTN_28 §28.5, CS4f)
 ###########################
-## Встроен в InfoSettingsTab (embed), создаётся кодом. У контроллера сети дорог (C_RoadController): номер, состояние шины, нагрузка к пределу тока,
-## кнопки «Включить / выключить шину» и «Сбросить защиту», предел тока шины и список подключённых навесов со статусом и питанием.
+## Встроен в InfoSettingsTab (embed), создаётся кодом. У контроллера сети дорог (C_RoadController): номер, кнопка «Включить / выключить шину»,
+## предел тока шины, программа и список подключённых навесов со статусом и питанием. Состояние и нагрузка шины читаются во вкладке «Сеть»,
+## там же в подвале «Сбросить защиту шины» (W10o, D-14).
 ## Подключение навесов делается у самого сегмента (блок «Навесы», строка «Питание от»).
 
 var _info: Label
@@ -13,7 +14,6 @@ var _list: Label
 var _syncing := false
 ## XX claude-car CS4f-5: программа контроллера (список, описание, два времени, состояние)
 var _prog_opt: OptionButton
-var _prog_desc: Label
 var _prog_state: Label
 var _ta_label: Label
 var _ta: SpinBox
@@ -24,7 +24,7 @@ var _prog_sig := ""
 
 func _setup() -> void:
 	var box := make_page("Контроллер дорог")
-	block_heading(box, "Контроллер дорог (Car System)")
+	block_heading(box, "Контроллер дорог")
 	_info = Label.new()
 	_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_info.custom_minimum_size = Vector2(120, 0)
@@ -34,6 +34,7 @@ func _setup() -> void:
 	lab.text = "Предел тока шины, А"
 	row.add_child(lab)
 	_limit = SpinBox.new()
+	_limit.tooltip_text = "Шина отключается защитой, когда нагрузка превышает предел"
 	_limit.min_value = 0.1
 	_limit.max_value = 20.0
 	_limit.step = 0.1
@@ -42,12 +43,9 @@ func _setup() -> void:
 	box.add_child(row)
 	var power_btn := Button.new()
 	power_btn.text = "Включить / выключить шину"
+	power_btn.tooltip_text = "Включает и выключает шину контроллера. Если шина отключена защитой, сначала сбрасывает защиту"
 	power_btn.pressed.connect(_on_power_pressed)
 	box.add_child(power_btn)
-	var reset_btn := Button.new()
-	reset_btn.text = "Сбросить защиту"
-	reset_btn.pressed.connect(_on_reset_pressed)
-	box.add_child(reset_btn)
 	var psep := HSeparator.new()
 	box.add_child(psep)
 	var prow := HBoxContainer.new()
@@ -58,11 +56,6 @@ func _setup() -> void:
 	_prog_opt.item_selected.connect(_on_program_selected)
 	prow.add_child(_prog_opt)
 	box.add_child(prow)
-	_prog_desc = Label.new()
-	_prog_desc.theme_type_variation = &"LabelDim"
-	_prog_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_prog_desc.custom_minimum_size = Vector2(120, 0)
-	box.add_child(_prog_desc)
 	var arow := HBoxContainer.new()
 	_ta_label = Label.new()
 	arow.add_child(_ta_label)
@@ -114,10 +107,7 @@ func refresh() -> void:
 	if c == null:
 		return
 	_syncing = true
-	var text := "Номер контроллера: %d\n%s" % [c.ctrl_id, c.state_text()]
-	if not PGM.load_for_lights:
-		text += "\nНагрузка не считается: правило расчёта нагрузки шины выключено"
-	_info.text = text
+	_info.text = "Номер контроллера: %d" % c.ctrl_id
 	_limit.set_value_no_signal(c.bus.i_max)
 	_syncing = false
 	var lines: PackedStringArray = []
@@ -153,15 +143,6 @@ func _on_power_pressed() -> void:
 	refresh()
 
 
-func _on_reset_pressed() -> void:
-	var c := _ctl()
-	if c == null:
-		return
-	c.bus.reset()
-	c._refresh()
-	refresh()
-
-
 # ==========================================
 # Программа контроллера (CS4f-5)
 # ==========================================
@@ -182,7 +163,7 @@ func _sync_program(c: C_RoadController) -> void:
 				sel = i
 		_prog_opt.select(sel)
 	var p := c.program()
-	_prog_desc.text = p.description()
+	_prog_opt.tooltip_text = p.description()   # описание программы подсказкой на списке
 	_ta_label.text = p.label_a()
 	_tb_label.text = p.label_b()
 	_ta_label.get_parent().visible = p.label_a() != ""

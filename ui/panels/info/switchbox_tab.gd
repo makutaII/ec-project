@@ -84,7 +84,8 @@ func _setup() -> void:
 
 
 func can_show(entity: Entity) -> bool:
-	return entity != null and not entity.has_comp(C_Ghost) and entity.has_comp(C_PowerDevice)
+	# У контроллера дорог своя шина и свой блок (InfoRoadControllerTab): пустой «Коммутатор» ему не нужен (D-16)
+	return entity != null and not entity.has_comp(C_Ghost) and entity.has_comp(C_PowerDevice) and not entity.has_comp(C_RoadController)
 
 
 func _on_bind() -> void:

@@ -9,13 +9,12 @@ class_name InfoRoadVehicleTab extends InfoTab
 
 var _info: Label
 var _flags: LineEdit
-var _hint: Label
 var _syncing := false
 
 
 func _setup() -> void:
 	var box := make_page("Машина")
-	block_heading(box, "Машина (Car System)")
+	block_heading(box, "Машина")
 	_info = Label.new()
 	_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_info.custom_minimum_size = Vector2(120, 0)
@@ -30,13 +29,9 @@ func _setup() -> void:
 	_flags.focus_exited.connect(_on_flags_exited)
 	row.add_child(_flags)
 	box.add_child(row)
-	_hint = Label.new()
-	_hint.theme_type_variation = &"LabelDim"
-	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hint.custom_minimum_size = Vector2(120, 0)
-	box.add_child(_hint)
 	var reset := Button.new()
 	reset.text = "Флаги как в паспорте"
+	reset.tooltip_text = "Возвращает флаги из паспорта машины (CarConfig.flags)"
 	reset.pressed.connect(_on_reset_pressed)
 	box.add_child(reset)
 
@@ -103,7 +98,7 @@ func _sync_flags() -> void:
 		for f in cf.flags:
 			passport.append(String(f))
 	_flags.placeholder_text = "без флага"
-	_hint.text = "Флаги назначены в игре. В паспорте: %s" % (", ".join(passport) if not passport.is_empty() else "нет") if v.has_custom_flags() \
+	_flags.tooltip_text = "Флаги назначены в игре. В паспорте: %s" % (", ".join(passport) if not passport.is_empty() else "нет") if v.has_custom_flags() \
 			else "Флаги из паспорта. Впишите свои через запятую (bus1, bus2): они заменят паспортные, пусто значит без флага"
 	_syncing = false
 
