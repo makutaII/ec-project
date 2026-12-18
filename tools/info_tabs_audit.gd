@@ -14,7 +14,7 @@ const MAX_KEYS := 6   # сколько объектов группы назыв�
 
 ## Класс блока -> его заголовок в панели
 const BLOCK_NAMES := {
-	&"InfoSwitchTab": "Стрелка", &"InfoRoadDevicesTab": "Навесы", &"InfoRoadControllerTab": "Контроллер дорог",
+	&"InfoSwitchTab": "Стрелка", &"InfoRoadDevicesTab": "Навесы", &"InfoRoadControllerTab": "Контроллер дорог", &"InfoDigitalControllerTab": "Цифровой контроллер",
 	&"InfoRoadVehicleTab": "Машина", &"InfoTableTab": "Стол", &"InfoDevicesTab": "Пульт и провода",
 	&"InfoSwitchboxTab": "Коммутатор", &"InfoMechTab": "Механизмы, свет, дым", &"InfoTerrainTab": "Лист пенопласта",
 }
@@ -22,7 +22,7 @@ const BLOCK_NAMES := {
 const KINDS := {
 	&"InfoMainTab": "сведения", &"InfoPowerTab": "электрика", &"InfoHintsTab": "справка",
 	&"InfoSwitchTab": "поведение, электрика", &"InfoRoadDevicesTab": "электрика, поведение",
-	&"InfoRoadControllerTab": "электрика, поведение", &"InfoRoadVehicleTab": "поведение", &"InfoTableTab": "стройка, вид",
+	&"InfoRoadControllerTab": "электрика, поведение", &"InfoDigitalControllerTab": "электрика, поведение", &"InfoRoadVehicleTab": "поведение", &"InfoTableTab": "стройка, вид",
 	&"InfoDevicesTab": "электрика, вид (цвет провода)", &"InfoSwitchboxTab": "электрика", &"InfoMechTab": "вид, поведение",
 	&"InfoTerrainTab": "стройка, вид",
 }

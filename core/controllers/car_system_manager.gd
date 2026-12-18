@@ -44,6 +44,9 @@ var _controllers: Dictionary = {}   # номер -> C_RoadController (CS4f)
 var traffic := TrafficIndex.new()
 ## XX claude-car C3: время зон конфликта (накапливается по тикам, для тайм-аута ожидания) и куски с зонами (id -> C_Path)
 var zone_time := 0.0
+## XX claude-car B1: живые цифровые контроллеры (номер -> C_DigitalController)
+var _digital: Dictionary = {}
+var _next_digital_id := 1
 var _zone_paths: Dictionary = {}
 
 var keep_distance: bool:
@@ -323,6 +326,64 @@ func zones_of(track: Entity) -> Array[ConflictZone]:
 	return p.conflict_zones()
 
 
+# XX claude-car B1. Цифровые контроллеры: цифровая «голова» машин (контроль дистанции и очередь на слиянии) работает, пока запитан хотя бы один
+
+func register_digital(c: C_DigitalController) -> void:
+	if c == null:
+		return
+	var other = _digital.get(c.dig_id)
+	if c.dig_id <= 0 or (other != null and other != c and is_instance_valid(other)):
+		while _digital.has(_next_digital_id) and is_instance_valid(_digital[_next_digital_id]):
+			_next_digital_id += 1
+		c.dig_id = _next_digital_id
+	_digital[c.dig_id] = c
+	_next_digital_id = maxi(_next_digital_id, c.dig_id + 1)
+
+
+func unregister_digital(c: C_DigitalController) -> void:
+	if c != null and _digital.get(c.dig_id) == c:
+		_digital.erase(c.dig_id)
+
+
+## Живые цифровые контроллеры по возрастанию номера
+func digital_controllers() -> Array[C_DigitalController]:
+	var res: Array[C_DigitalController] = []
+	var ids := _digital.keys()
+	ids.sort()
+	for id in ids:
+		var c = _digital[id]
+		if c != null and is_instance_valid(c):
+			res.append(c as C_DigitalController)
+	return res
+
+
+## Цифровая система работает: виртуальный контроллер «Простого» или хотя бы один запитанный цифровой контроллер на столе
+func digital_active() -> bool:
+	if rules.virtual_controller:
+		return true
+	for c in _digital.values():
+		if is_instance_valid(c) and (c as C_DigitalController).powered():
+			return true
+	return false
+
+
+## Контроль дистанции включён: помощь `distance_assist` или цифровая система
+func distance_on() -> bool:
+	return rules.distance_assist or digital_active()
+
+
+## Очередь на слиянии включена: помощь `merge_assist` или цифровая система
+func merge_on() -> bool:
+	return rules.merge_assist or digital_active()
+
+
+## Тайм-аут ожидания в зонах конфликта, с: у цифровой системы `emergency_timeout` (если не ноль), иначе постоянный
+func zone_timeout() -> float:
+	if rules.emergency_timeout > 0.0 and digital_active():
+		return rules.emergency_timeout
+	return ConflictZone.WAIT_TIMEOUT
+
+
 func _physics_process(delta: float) -> void:
 	_acc += delta
 	if _acc < TICK:
@@ -335,6 +396,7 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(v):
 			alive.append(v)
 			v.decide(dt)
+			v.track_idle(dt)   # B1: простой для списка застрявших
 	_vehicles = alive
 	_update_controls(dt)
 	_check_crashes()

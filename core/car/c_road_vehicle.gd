@@ -382,6 +382,9 @@ func decide(_dt: float) -> void:
 				_lose_road()
 
 
+## B1: сколько секунд машина стоит без движения (едет режимом, скорость нуль, устройство её не держит) и застряла ли она по тайм-ауту цифровой системы
+var idle_t := 0.0
+var stuck := false
 ## C3: брони зон конфликта этой машины на тик и кэш плана пути
 var _zone_res: Array[ConflictZone.Res] = []
 var _plan_cache: PathAhead = null
@@ -406,9 +409,9 @@ func plan_constraints(use_snapshot := false) -> ConstraintSet:
 	var br := maxf(brake(), 0.1)
 	var cs := ConstraintSet.new()
 	cs.add(Constraint.ceiling(_limit_at(state), 0.0, br, &"curve", self))
-	if CSM.keep_distance:
+	if CSM.distance_on():
 		_add_leaders(cs, state, 0.0, br)   # CS4g, ворота G2 `distance_assist`: не наезжаем на машину впереди
-	if CSM.rules.merge_assist:
+	if CSM.merge_on():
 		_add_zone_constraints(cs, br)   # CS6 A2, ворота G2: без помощи уступку на слиянии должны давать устройства (C3: по броням зон конфликта)
 	# Элемент управления на текущем куске (стоп-секция, парковка): тормозим до точки остановки
 	_hold_s = -1.0
@@ -446,7 +449,7 @@ func plan_constraints(use_snapshot := false) -> ConstraintSet:
 		local = 0.0
 		d += PathAhead.JOINT
 		var entry: Dictionary = seg.state
-		if CSM.keep_distance:
+		if CSM.distance_on():
 			_add_leaders(cs, entry, d, br)
 		# Элемент управления на следующем куске: остановка у его точки
 		var cd_next := _control_dist(entry)
@@ -482,6 +485,19 @@ func look_distance() -> float:
 ## План пути вперёд на дальность look (по умолчанию look_distance): один обход с тем же выбором маршрута на развилках (C1, потребители в C2)
 func path_ahead(look := -1.0) -> PathAhead:
 	return PathAhead.build(state, look_distance() if look < 0.0 else look, ROAD_LAYER, _cross, _picker)
+
+
+## Простой машины для цифровой системы (B1): считает время без движения, при `emergency_timeout` у запитанной цифровой системы помечает машину застрявшей (один раз пишет в журнал)
+func track_idle(dt: float) -> void:
+	if mode == Mode.DRIVING and speed < 0.05 and hold_device == null:
+		idle_t += dt
+	else:
+		idle_t = 0.0
+	var limit := CSM.rules.emergency_timeout
+	var now_stuck := limit > 0.0 and idle_t >= limit and CSM.digital_active()
+	if now_stuck and not stuck:
+		print("🚧 Машина «%s» стоит без движения %.0f с: цифровая система считает её застрявшей" % [entity.name if entity != null else "?", idle_t])
+	stuck = now_stuck
 
 
 ## Бронь зон конфликта этой машиной (C3, зовёт `CSM.refresh_traffic` перед решениями тика). Едущая машина бронирует зоны своего плана пути на скорость * ConflictZone.HORIZON_T + 10 ю вперёд
@@ -535,7 +551,7 @@ func register_zones() -> void:
 ## с ограничением вида ZONE (метка merge)
 func _add_zone_constraints(cs: ConstraintSet, br: float) -> void:
 	for r in _zone_res:
-		if r.zone.resolve(r, CSM.zone_time):
+		if r.zone.resolve(r, CSM.zone_time, CSM.zone_timeout()):
 			cs.add(Constraint.stop(r.d_stop, br, &"merge", r.zone, Constraint.Kind.ZONE))
 
 
@@ -1009,10 +1025,10 @@ func wheel_speed() -> float:
 	return speed
 
 
-## D7: защита. Есть ли цифровая система, которая снимает мотор у потерявшейся машины. Пока это виртуальный контроллер «Простого»;
-## цифровой контроллер B1 и декодер машины D2 дополнят условие (машина с декодером и питание контроллера)
+## D7: защита. Есть ли цифровая система, которая снимает мотор у потерявшейся машины: виртуальный контроллер «Простого» или запитанный
+## цифровой контроллер B1 (`CSM.digital_active`); декодер машины D2 дополнит условие (машина с декодером)
 func _protection_on() -> bool:
-	return CSM.rules.virtual_controller
+	return CSM.digital_active()   # B1: виртуальный контроллер «Простого» или запитанный цифровой контроллер; декодер машины D2 дополнит условие
 
 
 ## D7: мотор тянет впустую (вне провода, упёршись, после аварии) дольше emergency_timeout: защита его отключает

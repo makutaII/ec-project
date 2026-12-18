@@ -141,14 +141,14 @@ func _overlap(o: Res, r: Res) -> bool:
 	return o.t_in - TIME_GAP < r.t_out + TIME_GAP and r.t_in - TIME_GAP < o.t_out + TIME_GAP
 
 
-## Решение для брони r: true уступить (встать на линию ожидания), false ехать. now: время CSM.zone_time
-func resolve(r: Res, now: float) -> bool:
+## Решение для брони r: true уступить (встать на линию ожидания), false ехать. now: время CSM.zone_time, timeout: сколько ждать до сброса тупика (B1: у цифровой системы emergency_timeout)
+func resolve(r: Res, now: float, timeout := WAIT_TIMEOUT) -> bool:
 	var id := r.v.get_instance_id()
 	if r.committed:
 		granted[id] = true
 		wait_since.erase(id)
 		return false
-	var timed_out := wait_since.has(id) and now - float(wait_since[id]) >= WAIT_TIMEOUT
+	var timed_out := wait_since.has(id) and now - float(wait_since[id]) >= timeout
 	var block := false
 	for o in reservations:
 		if o.v == r.v or o.part == r.part:
