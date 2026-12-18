@@ -1,0 +1,232 @@
+extends Node
+
+# XX claude-car C5 (новый файл)
+## Харнесс сценариев движения (ATTN_28 CS6, C5). Запуск: tests/traffic_scenarios_test.tscn, F6, смотреть Output. FAIL быть не должно.
+## Каждый сценарий это прогон мира `CSM.run_for` с метриками `TrafficRun` (аварии, время, простой, скорость). Критерий цифрового режима («Стандарт» с помощью дистанции и слияния): ни одной аварии.
+## Сценарии: 1) догон стоящей у конца дороги: цифровой режим без аварии, аналоговый («Реалистичный» без контроллера) бьётся (проверка, что харнесс аварии видит);
+## 2) выезд из кармана остановки при быстрой машине на главной (машина с соседнего куска); 3) встречные на двусторонней дороге; 4) развилка: колонна по прямой и ответвлению;
+## 5) очередь на стоп-секции и разъезд после выключения катушки; 6) тот же догон с цифровым контроллером в «Реалистичном».
+## Метрики выводятся строкой после каждого сценария, чтобы сравнивать версии.
+
+const ROAD := "res://data/roads/objects/road_s20.tres"
+const ROAD2 := "res://data/roads/objects/road2_s20.tres"
+const STOP := "res://data/roads/objects/road_stop_10.tres"
+const BAY := "res://data/roads/objects/road_busstop_r.tres"
+const FORK := "res://data/roads/objects/road_fork_r.tres"
+const DIG := "res://data/power/objects/digital_controller_01.tres"
+const CAR := "res://data/cars/objects/car_red.tres"
+const BUS := "res://data/cars/objects/car_bus.tres"
+const FWD := Vector3(0, 0, -1)
+const BACK := Vector3(0, 0, 1)
+const SPEEDUP := 4.0
+
+var _fails := 0
+var _nodes: Array[Node] = []
+
+
+func check(title: String, ok: bool) -> void:
+	if not ok:
+		_fails += 1
+	print(("  OK    " if ok else "  FAIL  "), title)
+
+
+func piece(path: String, pos: Vector3) -> Entity:
+	var f := EntityFactory.new()
+	var e := f.create_from_setting(load(path) as EntitySetting)
+	f.free()
+	add_child(e)
+	e.global_position = pos
+	_nodes.append(e)
+	return e
+
+
+func _car(path: String) -> C_RoadVehicle:
+	var e := piece(path, Vector3(900, 0, 0))
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	return e.get_comp(C_RoadVehicle) as C_RoadVehicle
+
+
+func _settle() -> void:
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+
+
+func _clear() -> void:
+	for n in _nodes:
+		if is_instance_valid(n):
+			n.queue_free()
+	_nodes.clear()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	CSM.crash_groups.clear()
+
+
+func _on_track(v: C_RoadVehicle, track: Entity) -> bool:
+	return v.state.has("track") and v.state.track == track
+
+
+func _digital() -> void:
+	CSM.apply_preset(CarPresets.STANDARD)
+
+
+func _analog() -> void:
+	CSM.apply_preset(CarPresets.REALISTIC)
+	CSM.set_option(&"end_of_road", CarRules.EndOfRoad.HALT)
+
+
+func _power_on() -> void:
+	PGM.bus.enabled = true
+	PGM.bus.tripped = false
+	PGM.mains.on = true
+	PGM.rules.supply_required = false
+
+
+## Сценарий 1: стоящая у конца дороги машина и быстрая догоняющая. Возвращает прогон
+func _chase() -> TrafficRun:
+	var roads: Array[Entity] = []
+	for i in 3:
+		roads.append(piece(ROAD, Vector3(0, 0, -20.0 * i)))
+	var lead := await _car(CAR)
+	var follow := await _car(CAR)
+	await _settle()
+	lead.snap_to(roads[2], 0, 17.0, FWD)
+	follow.snap_to(roads[0], 0, 2.0, FWD)
+	var run := TrafficRun.new()
+	run.watch(follow, func(v: C_RoadVehicle) -> bool: return v.speed < 0.05 and v.state.has("track") and v.state.track == roads[2])
+	await CSM.run_for(25.0, SPEEDUP, run)
+	return run
+
+
+func _ready() -> void:
+	var saved := CSM.rules.duplicate()
+	var saved_power := [PGM.bus.enabled, PGM.bus.tripped, PGM.mains.on, PGM.rules.supply_required]
+	_power_on()
+
+	print("== 1. Догон стоящей у конца дороги")
+	_digital()
+	var r1 := await _chase()
+	print("  цифровой: ", r1.summary())
+	check("цифровой режим: аварий нет", r1.crashes == 0)
+	check("догоняющая доехала до конца и встала за стоящей", r1.all_reached())
+	await _clear()
+	_analog()
+	var r1a := await _chase()
+	print("  аналоговый: ", r1a.summary())
+	check("аналоговый режим: харнесс видит аварию (машины слепые)", r1a.crashes >= 1)
+	await _clear()
+
+	print("== 2. Выезд из кармана при быстрой машине на главной")
+	_digital()
+	var bay := piece(BAY, Vector3.ZERO)
+	await _settle()
+	var length := ((bay.get_comp(C_Path) as C_Path).routes[0] as Curve3D).get_baked_length()
+	var feeder := piece(ROAD, Vector3(0, 0, length * 0.5 + 10.0))
+	var exit_road := piece(ROAD, Vector3(0, 0, -(length * 0.5 + 10.0)))
+	var bus := await _car(BUS)
+	var fast := await _car(CAR)
+	await _settle()
+	bus.snap_to(bay, 1, 1.0, FWD)
+	fast.snap_to(feeder, 0, 1.0, FWD)
+	fast.speed = 10.0
+	var run2 := TrafficRun.new()
+	run2.watch(bus, func(v: C_RoadVehicle) -> bool: return _on_track(v, exit_road))
+	run2.watch(fast, func(v: C_RoadVehicle) -> bool: return _on_track(v, exit_road))
+	await CSM.run_for(45.0, SPEEDUP, run2, func() -> bool: return run2.all_reached())
+	print("  ", run2.summary())
+	check("аварий нет", run2.crashes == 0)
+	check("обе машины проехали карман и дошли до выезда", run2.all_reached())
+	await _clear()
+
+	print("== 3. Встречные на двусторонней дороге")
+	_digital()
+	var tw: Array[Entity] = []
+	for i in 3:
+		tw.append(piece(ROAD2, Vector3(0, 0, -20.0 * i)))
+	var ca := await _car(CAR)
+	var cb := await _car(CAR)
+	await _settle()
+	ca.snap_to(tw[0], 0, 1.0, FWD)
+	cb.snap_to(tw[2], 1, 1.0, BACK)
+	var run3 := TrafficRun.new()
+	run3.watch(ca, func(v: C_RoadVehicle) -> bool: return _on_track(v, tw[2]))
+	run3.watch(cb, func(v: C_RoadVehicle) -> bool: return _on_track(v, tw[0]))
+	await CSM.run_for(40.0, SPEEDUP, run3, func() -> bool: return run3.all_reached())
+	print("  ", run3.summary())
+	check("встречные по своим полосам разъехались без аварии", run3.crashes == 0)
+	check("обе доехали до противоположного куска", run3.all_reached())
+	await _clear()
+
+	print("== 4. Развилка")
+	_digital()
+	var fk := piece(FORK, Vector3.ZERO)
+	await _settle()
+	var flen := ((fk.get_comp(C_Path) as C_Path).routes[0] as Curve3D).get_baked_length()
+	var out := piece(ROAD, Vector3(0, 0, -(flen * 0.5 + 10.0)))
+	var s1 := await _car(CAR)
+	var s2 := await _car(CAR)
+	var br := await _car(CAR)
+	await _settle()
+	s1.snap_to(fk, 0, 6.0, FWD)
+	s2.snap_to(fk, 0, 1.0, FWD)
+	br.snap_to(fk, 1, 1.0, FWD)
+	var run4 := TrafficRun.new()
+	run4.watch(s1, func(v: C_RoadVehicle) -> bool: return _on_track(v, out))
+	run4.watch(s2, func(v: C_RoadVehicle) -> bool: return _on_track(v, out))
+	await CSM.run_for(40.0, SPEEDUP, run4, func() -> bool: return run4.all_reached())
+	print("  ", run4.summary())
+	check("колонна по прямой и машина по ответвлению: аварий нет", run4.crashes == 0)
+	check("обе машины по прямой дошли до выезда за развилкой", run4.all_reached())
+	check("машина на ответвлении проехала свой маршрут", run4.distance_of(br) > 5.0)
+	await _clear()
+
+	print("== 5. Очередь на стоп-секции")
+	_digital()
+	var a0 := piece(ROAD, Vector3(0, 0, 0))
+	var a1 := piece(STOP, Vector3(0, 0, -15))
+	var a2 := piece(ROAD, Vector3(0, 0, -30))
+	await _settle()
+	var host := a1.get_comp(C_RoadDevices) as C_RoadDevices
+	var coil := host.devices[0]
+	coil.set_enabled(true)
+	var q: Array[C_RoadVehicle] = []
+	for i in 3:
+		q.append(await _car(CAR))
+	await _settle()
+	for i in 3:
+		q[i].snap_to(a0, 0, 1.0 + 6.0 * i, FWD)
+	var run5 := TrafficRun.new()
+	await CSM.run_for(20.0, SPEEDUP, run5)
+	print("  ожидание: ", run5.summary())
+	check("очередь собралась без аварии", run5.crashes == 0)
+	var halted := 0
+	for v in q:
+		if v.speed < 0.1:
+			halted += 1
+	check("все три стоят в очереди", halted == 3)
+	coil.set_enabled(false)
+	var run5b := TrafficRun.new()
+	for v in q:
+		run5b.watch(v, func(c: C_RoadVehicle) -> bool: return _on_track(c, a2))
+	await CSM.run_for(40.0, SPEEDUP, run5b, func() -> bool: return run5b.all_reached())
+	print("  разъезд: ", run5b.summary())
+	check("катушку выключили: очередь разъехалась без аварии", run5b.crashes == 0 and run5b.all_reached())
+	await _clear()
+
+	print("== 6. «Реалистичный» с цифровым контроллером")
+	_analog()
+	var dig := piece(DIG, Vector3(100, 0, 0))
+	await _settle()
+	var r6 := await _chase()
+	print("  ", r6.summary())
+	check("с запитанным цифровым контроллером та же ситуация без аварии", r6.crashes == 0 and r6.all_reached())
+	await _clear()
+	if is_instance_valid(dig):
+		dig.queue_free()
+
+	CSM.apply_rules(saved)
+	PGM.bus.enabled = saved_power[0]
+	PGM.bus.tripped = saved_power[1]
+	PGM.mains.on = saved_power[2]
+	PGM.rules.supply_required = saved_power[3]
+	print("ИТОГ: ", "OK" if _fails == 0 else "ОШИБОК %d" % _fails)

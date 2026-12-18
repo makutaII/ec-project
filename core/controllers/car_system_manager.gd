@@ -390,6 +390,27 @@ func zone_timeout() -> float:
 	return ConflictZone.WAIT_TIMEOUT
 
 
+# XX claude-car C5. Харнесс сценариев: прогон мира с метриками без участия игрока
+
+## Шагает мир `seconds` игровых секунд (по тикам CSM) и собирает метрики в `run` (`TrafficRun`, если не передан, создаётся). speed: ускорение времени (Engine.time_scale), на результат не влияет.
+## until: необязательное условие досрочного конца (Callable без аргументов, true: хватит). Корутина: `var run := await CSM.run_for(30.0, 4.0)`
+func run_for(seconds: float, speed := 1.0, run: TrafficRun = null, until := Callable()) -> TrafficRun:
+	if run == null:
+		run = TrafficRun.new()
+	var old_scale := Engine.time_scale
+	Engine.time_scale = maxf(speed, 0.1)
+	run.begin()
+	var guard := int(seconds * Engine.physics_ticks_per_second) * 3 + 600   # на случай, если тики CSM встали
+	while run.time < seconds and guard > 0:
+		await get_tree().physics_frame
+		guard -= 1
+		if until.is_valid() and until.call():
+			break
+	run.end()
+	Engine.time_scale = old_scale
+	return run
+
+
 func _physics_process(delta: float) -> void:
 	_acc += delta
 	if _acc < TICK:
