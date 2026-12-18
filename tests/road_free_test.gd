@@ -6,7 +6,8 @@ extends Node
 ## здесь виртуальный) не отключит мотор; отключённый гасится редуктором.
 ## Сценарии: 1) HALT как раньше: стоит на краю; 2) COAST: у края не тормозит, едет прямо от мотора, на столе ниже дороги на высоту головки,
 ## защита через 1 с отключает мотор, редуктор останавливает; 3) разрыв провода 1 ю: машина ловит следующий кусок; 4) разрыв 2.5 ю: не ловит;
-## 5) край стола: падает, снимается с дороги, сообщение; 6) стол ниже конца дороги: падает на него и стоит на его высоте;
+## 5) край стола: падает, снимается с дороги, сообщение; 10) стена: упирается, буксует, защита отключает мотор; 11) низкий предмет не замечает;
+## 12) ящик толкает; 13) стоящую вне дороги машину толкает; 6) стол ниже конца дороги: падает на него и стоит на его высоте;
 ## 7) съезд с подъёма: уходит вверх по баллистике и приземляется на стол.
 ## Раскладка вдоль -Z: односторонняя прямая S20 (ось по z = 0, концы +10 и -10). Стол это StaticBody3D на слое ground. Тест возвращает правила как было.
 
@@ -41,6 +42,20 @@ func table(z_from: float, z_to: float, top := 0.0) -> void:
 	b.add_child(cs)
 	add_child(b)
 	b.global_position = Vector3(0.0, top - 0.5, (z_from + z_to) * 0.5)
+
+
+## Стена на слое room поперёк хода: ширина 40, высота h, у z
+func wall(z: float, h: float) -> void:
+	var b := StaticBody3D.new()
+	b.collision_layer = Global.active_layers([&"room"])
+	b.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = Vector3(40.0, h, 1.0)
+	cs.shape = sh
+	b.add_child(cs)
+	add_child(b)
+	b.global_position = Vector3(0.0, h * 0.5, z)
 
 
 func clear() -> void:
@@ -222,6 +237,71 @@ func _ready() -> void:
 	await frames(180)   # три секунды вне провода
 	check("через 3 с вне провода мотор всё ещё тянет, скорость паспортная (%.1f)" % v.speed, v.mode == C_RoadVehicle.Mode.FREE and v.motor_on() and v.speed > v._config().max_speed - 0.5)
 	check("колёса крутятся", v.wheel_speed() > 5.0)
+
+	print("== 10. Препятствие: упирается и буксует, защита отключает мотор")
+	CSM.set_option(&"virtual_controller", true)
+	CSM.set_option(&"emergency_timeout", 3.0)
+	await clear()
+	table(30.0, -120.0)
+	wall(-30.0, 5.0)
+	road = spawn(ROAD_PATH, Vector3.ZERO)
+	await frames(5)
+	v = await start_car(road)
+	await wait_until(func(): return v.mode == C_RoadVehicle.Mode.FREE)
+	await wait_until(func(): return v._stalled)
+	var zc := v.entity.global_position.z
+	var half := v._config().length * 0.5
+	check("упёрлась в стену: передок у z = -30 (центр %.2f)" % zc, v.mode == C_RoadVehicle.Mode.FREE and zc > -30.0 + half - 0.4 and zc < -30.0 + half + 0.4)
+	check("мотор тянет, скорость нуль, колёса буксуют (%.1f)" % v.wheel_speed(), v.motor_on() and v.speed == 0.0 and v.wheel_speed() > 5.0)
+	await wait_until(func(): return v.mode == C_RoadVehicle.Mode.OFF_ROAD)
+	check("защита отключила мотор, машина стоит у стены", v.motor_cut == &"protection" and v.entity.global_position.z > -30.0 + half - 0.4)
+
+	print("== 11. Низкий предмет не замечает")
+	await clear()
+	table(30.0, -120.0)
+	wall(-30.0, 0.3)
+	road = spawn(ROAD_PATH, Vector3.ZERO)
+	await frames(5)
+	v = await start_car(road)
+	await wait_until(func(): return v.mode == C_RoadVehicle.Mode.OFF_ROAD)
+	check("ниже PROBE_LIFT предмет проезжает (остановилась на z = %.1f)" % v.entity.global_position.z, v.entity.global_position.z < -40.0)
+
+	print("== 12. Толкание предмета")
+	await clear()
+	table(30.0, -120.0)
+	var crate := RigidBody3D.new()
+	crate.mass = 0.5
+	crate.linear_damp = 1.0
+	crate.collision_layer = Global.active_layers([&"trains"])
+	crate.collision_mask = Global.active_layers([&"ground"])
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(3.0, 3.0, 3.0)
+	cs.shape = box
+	crate.add_child(cs)
+	add_child(crate)
+	crate.global_position = Vector3(0.0, 1.6, -25.0)
+	road = spawn(ROAD_PATH, Vector3.ZERO)
+	await frames(5)
+	v = await start_car(road)
+	await wait_until(func(): return v.mode == C_RoadVehicle.Mode.FREE)
+	await frames(240)
+	check("ящик сдвинут вперёд (z = %.1f)" % crate.global_position.z, crate.global_position.z < -28.0)
+	check("машина не прошла сквозь ящик", v.entity.global_position.z > crate.global_position.z)
+
+	print("== 13. Толкание машины")
+	await clear()
+	table(30.0, -120.0)
+	road = spawn(ROAD_PATH, Vector3.ZERO)
+	var other := spawn(CAR_PATH, Vector3(0.0, 0.0, -25.0))
+	await frames(5)
+	var ov := other.get_comp(C_RoadVehicle) as C_RoadVehicle
+	v = await start_car(road)
+	await wait_until(func(): return v.mode == C_RoadVehicle.Mode.FREE)
+	await frames(240)
+	var oz := other.global_position.z
+	check("стоящая вне дороги машина сдвинута (z = %.1f)" % oz, oz < -27.0)
+	check("толкающая не прошла сквозь (разница центров %.1f)" % (v.entity.global_position.z - oz), v.entity.global_position.z - oz > v._config().length * 0.8)
 
 	CSM.apply_rules(saved)
 	print("== Итого: %s" % ("всё прошло" if _fails == 0 else "провалено проверок: %d" % _fails))
