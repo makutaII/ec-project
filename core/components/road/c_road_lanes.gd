@@ -52,7 +52,8 @@ func rebuild() -> void:
 	var flip := -1 if CSM.left_hand else 1
 	for i in dirs.size():
 		dirs[i] *= flip
-	path.set_lanes(build_lanes(path.curve, offs), dirs)
+	var own := path.make_lane_curves(offs)   # XX claude-car E2: переход строит полосы по-своему
+	path.set_lanes(own if not own.is_empty() else build_lanes(path.curve, offs), dirs)
 
 
 ## Смещённые копии кривой base на offs (ю, + вправо по ходу). Чистая функция: годится для тестов

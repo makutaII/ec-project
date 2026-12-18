@@ -160,19 +160,20 @@ func _find_magnet(pos: Vector3) -> Dictionary:
 	var best_dy := 0.0
 	var found := false
 	var path := entity.get_comp(C_Path) as C_Path
-	var net := mine.network()   # XX claude-car CS1: магнит тянет только к сокетам своей сети
 	for node in get_tree().get_nodes_in_group(&"track_socket"):
 		var other := node as Entity
 		if other == null or other == entity or other.is_queued_for_deletion() or other.has_comp(C_Ghost):
 			continue
 		var oc := other.get_comp(C_Socket) as C_Socket
-		if not oc or oc.network() != net:
+		if not oc:
 			continue
 		for osock in oc.sockets:
 			if not oc.is_socket_free(osock.socket):
 				continue
 			var tp: Vector3 = osock.socket.global_position
 			for msock in mine.sockets:
+				if mine.socket_net(msock) != oc.socket_net(osock):
+					continue   # XX claude-car CS1, E2: магнит тянет только к сокетам своей сети (сеть у каждого сокета)
 				var mp: Vector3 = pos + yaw * msock.socket.position   # где будет мой сокет
 				var d := Vector2(tp.x - mp.x, tp.z - mp.z).length()
 				var dy := tp.y - mp.y

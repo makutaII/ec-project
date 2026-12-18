@@ -53,6 +53,18 @@ func network() -> StringName:
 	return C_Path.network_of(entity)
 
 
+## XX claude-car CS6 E2: сеть отдельного сокета (запись sockets). У перехода между односторонней и двусторонней дорогой концы разной сети
+func socket_net(s: Dictionary) -> StringName:
+	return s.get("net", network())
+
+
+## Сеть сокета-области: метка net, нет её: сеть сущности-владельца
+static func area_net(a: Area3D) -> StringName:
+	if a.has_meta(&"net"):
+		return a.get_meta(&"net")
+	return C_Path.network_of(a.get_parent() as Entity)
+
+
 
 
 # Парсим path , ищем его, а в нем curve 
@@ -101,11 +113,12 @@ func _parse_curve(c: Curve3D, p: Path3D, leg: int = 0):
 	var total := c.get_baked_length()
 	var up_first := TrackMeshBuilder.frame(c, 0.0, total).u
 	var up_last := TrackMeshBuilder.frame(c, total, total).u
-	_add_socket_if_unique(p_first, d_first, true, leg, up_first)
+	var own_path := get_comp(C_Path) as C_Path
+	_add_socket_if_unique(p_first, d_first, true, leg, up_first, own_path.end_network(true) if own_path else &"")
 	_add_cone(p.transform * p_first, Color.CHARTREUSE)  #debug
 	
 	
-	_add_socket_if_unique(p_last, d_last, false, leg, up_last)
+	_add_socket_if_unique(p_last, d_last, false, leg, up_last, own_path.end_network(false) if own_path else &"")
 	_add_cone(p.transform * p_last, Color.DEEP_PINK)#debug
 
 
@@ -114,14 +127,17 @@ func _parse_curve(c: Curve3D, p: Path3D, leg: int = 0):
 
 # Добавляем сокет в массив, только если в этой точке его еще нет (слияние для стрелок)
 ## XX claude-switch: is_start = начало маршрута. Нужен PGM для полярности: у кросса два начала (сокеты 0 и 2)
-func _add_socket_if_unique(pos: Vector3, dir: Vector3, is_start: bool = false, leg: int = 0, up: Vector3 = Vector3.UP):
+func _add_socket_if_unique(pos: Vector3, dir: Vector3, is_start: bool = false, leg: int = 0, up: Vector3 = Vector3.UP, net: StringName = &""):
 	for s in sockets:
 		if s.pos.distance_to(pos) < 0.01:
 			return # Сокет уже зарегистрирован
 			
 	var new_socket =  _add_socked_area( pos, dir)
 	new_socket.set_meta(&"joint_up", up)   # XX claude-coaster C5.4: «верх» сокета в кадре Entity, для проверки крена на стыке
+	var sock_net := net if net != &"" else network()   # XX claude-car E2: сеть сокета
+	new_socket.set_meta(&"net", sock_net)
 	sockets.append({
+		"net": sock_net,
 		"pos": pos,
 		"out_dir": dir,
 		"socket": new_socket,
@@ -192,7 +208,7 @@ func _on_socket_area_entered(s_socket: Area3D, d_socket: Area3D) -> void:
 
 	# XX claude-car CS1: сокет другой сети (рельс и дорога) не сосед и не цель снапа. Проверка раньше геометрических:
 	# призрак или трак в драге краснеет, причина "network" (ATTN_28 §28.3)
-	if neighbor_entity and neighbor_entity != entity and C_Path.network_of(neighbor_entity) != network():
+	if neighbor_entity and neighbor_entity != entity and area_net(s_socket) != area_net(d_socket):   # XX claude-car E2: сеть сокета, а не куска
 		if entity.has_comp(C_Drag) or entity.has_comp(C_Ghost):
 			_set_snap_rejected(s_socket, d_socket, true)
 			if _snap_rejected.has(s_socket):
@@ -468,7 +484,7 @@ func _is_socket_occupied(socket_area: Area3D, ignore: Entity = null) -> bool:
 			continue
 			
 		# XX claude-car CS1: сокет другой сети (рельс и дорога в одной точке) стык не занимает
-		if other_entity and C_Path.network_of(other_entity) != C_Path.network_of(my_entity):
+		if other_entity and area_net(area) != area_net(socket_area):
 			continue
 
 		# 3. Игнорируем гостов и объекты, которые сейчас находятся в режиме Drag

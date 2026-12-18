@@ -61,7 +61,7 @@ func on_entity_ready() -> void:
 	if L < 0.01:
 		return
 
-	mesh_node.mesh = TrackMeshBuilder.build_mesh(style, curve, L, false)
+	mesh_node.mesh = TrackMeshBuilder.build_mesh(style, curve, L, false, path.width_scale_fn())
 	TrackMeshBuilder.place_sleepers(sleepers.multimesh, style, curve, L)
 	_build_collision(curve, L)
 

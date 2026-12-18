@@ -185,18 +185,23 @@ static func frame(curve: Curve3D, s: float, L: float) -> Fr:
 # Меш: балласт (поверхность 0, если есть) и рельсы (style.rail_surface_index(), если включены)
 # ==========================================
 
-static func build_mesh(style: TrackStyle, curve: Curve3D, L: float, preview: bool) -> ArrayMesh:
+## scale_fn (XX claude-car E2): Callable(доля длины 0..1) -> float, сужение профиля зон дороги по длине (переход одно- и двусторонней дороги). Пустой: без изменений
+static func build_mesh(style: TrackStyle, curve: Curve3D, L: float, preview: bool, scale_fn: Callable = Callable()) -> ArrayMesh:
 	ensure_materials()
 	var n := maxi(2, ceili(L / (MESH_STEP_PREVIEW if preview else MESH_STEP)) + 1)
 	var fr: Array = []
 	for i in n:
 		fr.append(frame(curve, L * i / float(n - 1), L))
+	var scales := PackedFloat32Array()
+	if scale_fn.is_valid():
+		for i in n:
+			scales.append(float(scale_fn.call(i / float(n - 1))))
 
 	var am := ArrayMesh.new()
 
 	# XX claude-car R1: зоны дороги: по поверхности на зону слева направо (ballast_profile тогда не нужен)
 	if style.has_road_zones():
-		_build_road_zones(am, style, fr, L)
+		_build_road_zones(am, style, fr, L, scales)
 	# Балласт (необязательный): поверхность 0
 	elif style.ballast_enabled and style.ballast_profile.size() >= 2:
 		var st := SurfaceTool.new()
@@ -235,7 +240,7 @@ static func build_mesh(style: TrackStyle, curve: Curve3D, L: float, preview: boo
 
 ## Поверхности зон дороги (R1): ломаная зоны это левая ступенька, верх, правая ступенька. Ступенька строится у более высокой из двух соседних зон
 ## (у ступеньки зоны ниже соседа нулевая высота и она пропускается), у крайних зон опускается до основания (0). Скос режет угол ступеньки на bevel
-static func _build_road_zones(am: ArrayMesh, style: TrackStyle, fr: Array, L: float) -> void:
+static func _build_road_zones(am: ArrayMesh, style: TrackStyle, fr: Array, L: float, scales := PackedFloat32Array()) -> void:
 	var spans := style.road_zone_spans()
 	var n := style.road_zones.size()
 	for i in n:
@@ -263,7 +268,7 @@ static func _build_road_zones(am: ArrayMesh, style: TrackStyle, fr: Array, L: fl
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var mat: Material = z.material if z.material else _mat_ballast
 		st.set_material(mat)
-		sweep(st, fr, chain, L, z.width * 0.5, z.uv_tile, false, (sp.x + sp.y) * 0.5)
+		sweep(st, fr, chain, L, z.width * 0.5, z.uv_tile, false, (sp.x + sp.y) * 0.5, scales)
 		if _has_normal_map(mat):
 			st.generate_tangents()
 		st.commit(am)
@@ -280,7 +285,7 @@ static func _has_normal_map(mat: Material) -> bool:
 ## поперёк: длина ломаной от начала / tile.y), по оси 0 остаётся прежнее (вдоль 0.1 на ю, поперёк 0..1 по hw - полуширине).
 ## rotate: оси UV меняются местами (текстура повёрнута на 90°)
 ## cx: центр зоны по x; поперёк UV считается от 0 на левом краю до 1 на правом по hw вокруг cx (зона дороги), без cx вокруг оси (профиль)
-static func sweep(st: SurfaceTool, fr: Array, chain: Array, L: float, hw: float, tile := Vector2.ZERO, rotate := false, cx := 0.0) -> void:
+static func sweep(st: SurfaceTool, fr: Array, chain: Array, L: float, hw: float, tile := Vector2.ZERO, rotate := false, cx := 0.0, scales := PackedFloat32Array()) -> void:
 	var n := fr.size()
 	var u_scale := 1.0 / tile.x if tile.x > 0.0 else UV_V_SCALE
 	var acc := 0.0   # длина ломаной от начала до точки a
@@ -307,11 +312,13 @@ static func sweep(st: SurfaceTool, fr: Array, chain: Array, L: float, hw: float,
 			var v1 := -L * (i + 1) / float(n - 1) * u_scale
 			var n0 := (f0.r * nrm.x + f0.u * nrm.y).normalized()
 			var n1 := (f1.r * nrm.x + f1.u * nrm.y).normalized()
+			var k0 := scales[i] if not scales.is_empty() else 1.0   # XX claude-car E2: сужение профиля по длине
+			var k1 := scales[i + 1] if not scales.is_empty() else 1.0
 			var p := [
-				f0.p + f0.r * a.x + f0.u * a.y,
-				f0.p + f0.r * b.x + f0.u * b.y,
-				f1.p + f1.r * b.x + f1.u * b.y,
-				f1.p + f1.r * a.x + f1.u * a.y]
+				f0.p + f0.r * (a.x * k0) + f0.u * a.y,
+				f0.p + f0.r * (b.x * k0) + f0.u * b.y,
+				f1.p + f1.r * (b.x * k1) + f1.u * b.y,
+				f1.p + f1.r * (a.x * k1) + f1.u * a.y]
 			var nm := [n0, n0, n1, n1]
 			# U вдоль трака, V поперек (шейдер тока едет по U)
 			var uv := [Vector2(v0, ua), Vector2(v0, ub), Vector2(v1, ub), Vector2(v1, ua)]

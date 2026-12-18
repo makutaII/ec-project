@@ -842,6 +842,36 @@ func _near_ends(c: Curve3D, gpos: Vector3, tol: float) -> bool:
 	return gpos.distance_to(a) <= tol or gpos.distance_to(b) <= tol
 
 
+## XX claude-car CS6 E2: сеть сокета на конце маршрута (начало или конец). У обычного куска сеть целиком, у перехода между односторонней и двусторонней дорогой разная
+func end_network(_is_start: bool) -> StringName:
+	return network_id()
+
+
+## XX claude-car CS6 E2: Callable(доля длины 0..1) -> float, во сколько раз сужен профиль меша в этой точке. Пустой: ширина постоянная (переход сужает один конец)
+func width_scale_fn() -> Callable:
+	return Callable()
+
+
+## XX claude-car CS6 E2: свои кривые полос по смещениям осей полос стиля (C_RoadLanes). Пусто: копии главной кривой со сдвигом
+func make_lane_curves(_offs: Array[float]) -> Array[Curve3D]:
+	return []
+
+
+## XX claude-car CS6 E2: полоса въезда в точку gpos (мир) с учётом направления полосы. У перехода обе полосы начинаются в одной точке,
+## въехать можно только на ту, по которой разрешено ехать от этого края. fallback: результат entry_route
+func lane_for_entry(gpos: Vector3, tol: float, fallback: int) -> int:
+	if not has_lanes() or path_node == null:
+		return fallback
+	for i in lanes.size():
+		var c := lanes[i]
+		var d := lane_dir(i)
+		var a := path_node.to_global(c.sample_baked(0.0))
+		var b := path_node.to_global(c.sample_baked(c.get_baked_length()))
+		if (gpos.distance_to(a) <= tol and d != -1) or (gpos.distance_to(b) <= tol and d != 1):
+			return i
+	return fallback
+
+
 ## XX claude-car CS6 E1: свои точки стыка вместо концов кривых: [{pos, dir}] в координатах кривой, dir смотрит наружу. Пусто: сокеты по концам маршрутов
 func socket_points() -> Array[Dictionary]:
 	return []
