@@ -1,0 +1,134 @@
+extends Node
+
+# XX claude-ui W10n (новый файл)
+## ATTN_23 W10n и дальше: раскладка вкладок инфопанели по принятой таблице (§23.12.6, «Раскладка вкладок»).
+## Запуск: открыть tests/info_tabs_layout_test.tscn и нажать F6. Результат в Output: во всех строках OK, в конце ИТОГ: OK.
+## Создаёт по образцовому объекту каждой группы, показывает его настоящей InfoPanel и проверяет, какие вкладки и блоки видны.
+## Дополняется по шагам W10n, W10o, W10p. Заодно проверяет действия блока «Питание трака»: клип, датчик, изостыки.
+
+var _bad := 0
+var _panel: InfoPanel
+var _factory := EntityFactory.new()
+
+
+func check(label: String, cond: bool, detail: String = "") -> void:
+	if not cond:
+		_bad += 1
+	print("  %s %s %s" % ["OK " if cond else "ОШИБКА", label, detail])
+
+
+func _ready() -> void:
+	print("### info_tabs_layout_test")
+	PGM.reset_state()
+	_panel = (load("res://ui/panels/info_panel.tscn") as PackedScene).instantiate() as InfoPanel
+	add_child(_panel)
+	await get_tree().process_frame
+
+	print("== W10n. Рельсовые траки и стрелки")
+	for key in ["track.straight.g15", "track.special.buffer_stop", "track.junction.crossing", "track.special.flex_01"]:
+		var entity := await _show(key)
+		check("%s: вкладка «Настройки», в ней «Питание трака»" % key, _tabs().has("Настройки") and _blocks() == ["InfoTrackPowerTab"], str(_blocks()))
+		check("%s: «Сеть» только читается" % key, _power_editable().is_empty(), str(_power_editable()))
+		await _hide(entity)
+	var sw := await _show("track.junction.switch_l")
+	check("стрелка: блоки «Питание трака» и «Стрелка»", _blocks() == ["InfoTrackPowerTab", "InfoSwitchTab"], str(_blocks()))
+	await _hide(sw)
+	var road := await _show("road.straight.road2_s20")
+	check("дорога: блока «Питание трака» нет, «Сети» нет", not _blocks().has("InfoTrackPowerTab") and not _tabs().has("Сеть"), str(_blocks()))
+	await _hide(road)
+	var loco := await _show("train.loco.loco_01")
+	check("локомотив: «Сеть» есть, «Настройки» нет", _tabs().has("Сеть") and not _tabs().has("Настройки"), str(_tabs()))
+	await _hide(loco)
+
+	print("== W10n. Действия блока «Питание трака»")
+	var track := await _show("track.straight.g15")
+	var block := _block(InfoTrackPowerTab) as InfoTrackPowerTab
+	check("блок найден", block != null)
+	if block != null:
+		block._clip.button_pressed = true
+		await get_tree().process_frame
+		check("клипса включена: на траке клип", track.has_comp(C_PowerClip) and block._contour.disabled == false)
+		block._clip.button_pressed = false
+		await get_tree().process_frame
+		check("клипса выключена: клипа нет, номер недоступен", not track.has_comp(C_PowerClip) and block._contour.disabled)
+		block._sensor_box.button_pressed = true
+		await get_tree().process_frame
+		check("датчик занятости включён", track.has_comp(C_OccupancySensor))
+		block._sensor_box.button_pressed = false
+		await get_tree().process_frame
+		check("датчик занятости выключен", not track.has_comp(C_OccupancySensor))
+		var sock := track.get_comp(C_Socket) as C_Socket
+		check("чекбокс изостыка на каждый сокет", block._gap_boxes.size() == sock.sockets.size() and not block._gap_boxes.is_empty())
+		block._gap_boxes[0].button_pressed = true
+		check("изостык включён", sock.is_gap(0))
+		block._gap_boxes[0].button_pressed = false
+		check("изостык выключен", not sock.is_gap(0))
+	await _hide(track)
+
+	_panel.queue_free()
+	_factory.free()
+	PGM.reset_state()
+	print("ИТОГ: ", "OK" if _bad == 0 else "ОШИБОК %d" % _bad)
+
+
+## Создаёт объект каталога и показывает его панели
+func _show(key: String) -> Entity:
+	var setting: EntitySetting = null
+	for s in EntityCatalogProvider.load_all():
+		if String(s.get_key()) == key:
+			setting = s
+	check("в каталоге есть %s" % key, setting != null)
+	var entity := _factory.create_from_setting(setting)
+	add_child(entity)
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	_panel.set_target(entity)
+	for tab in _panel._tabs:
+		if tab.can_show(entity):
+			tab.refresh()
+	return entity
+
+
+func _hide(entity: Entity) -> void:
+	_panel.set_target(null)
+	entity.queue_free()
+	await get_tree().process_frame
+
+
+## Названия видимых вкладок
+func _tabs() -> PackedStringArray:
+	var res: PackedStringArray = []
+	for tab in _panel._tabs:
+		if tab.can_show(_panel.current_target):
+			res.append(_panel.tab_container.get_tab_title(_panel.tab_container.get_tab_idx_from_control(tab.control)))
+	return res
+
+
+## Классы видимых блоков вкладки «Настройки»
+func _blocks() -> Array:
+	var res: Array = []
+	for tab in _panel._tabs:
+		if tab is InfoSettingsTab:
+			for block in tab._blocks:
+				if block.can_show(_panel.current_target):
+					res.append(String((block.get_script() as Script).get_global_name()))
+	return res
+
+
+func _block(cls: Script) -> InfoTab:
+	for tab in _panel._tabs:
+		if tab is InfoSettingsTab:
+			for block in tab._blocks:
+				if is_instance_of(block, cls):
+					return block
+	return null
+
+
+## Видимые переключатели, списки и поля вкладки «Сеть» (кнопка сброса защиты в подвале не в счёт)
+func _power_editable() -> Array:
+	var res: Array = []
+	var page := _panel._power.control.find_child("TabBody", true, false) as Node
+	for c in page.find_children("*", "BaseButton", true, false):
+		if (c as Control).is_visible_in_tree() or (c as Control).visible:
+			res.append(c.name)
+	return res

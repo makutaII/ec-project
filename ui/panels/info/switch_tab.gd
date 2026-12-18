@@ -27,25 +27,24 @@ func _setup() -> void:
 	var box := make_page("Стрелка")
 	block_heading(box, "Стрелка")
 
-	var hint := Label.new()
-	hint.text = "Отладка: меняет состояние стрелки в игре, паспорт не трогает"
-	hint.theme_type_variation = &"LabelDim"
-	box.add_child(hint)
-
 	_sw_status = Label.new()
+	_sw_status.mouse_filter = Control.MOUSE_FILTER_PASS
+	_sw_status.tooltip_text = "Отладка: настройки меняют состояние стрелки в игре, паспорт (SwitchConfig) не трогают"
 	box.add_child(_sw_status)
 
 	var l1 := Label.new()
 	l1.text = "Управление"
 	box.add_child(l1)
 	_sw_control = OptionButton.new()
+	_sw_control.tooltip_text = "Ручное: рычаг у носка. Дистанционное: пульт или клавиша T"
 	_sw_control.add_item("Ручное (рычаг у носка)")
 	_sw_control.add_item("Дистанционное (пульт, клавиша T)")
 	_sw_control.item_selected.connect(_on_switch_control_selected)
 	box.add_child(_sw_control)
 
 	_sw_routing = CheckBox.new()
-	_sw_routing.text = "Power routing (E1): ток только на выбранную ветку"
+	_sw_routing.text = "Power routing (E1)"
+	_sw_routing.tooltip_text = "Ток идёт только на выбранную ветку"
 	_sw_routing.toggled.connect(_on_switch_routing_toggled)
 	box.add_child(_sw_routing)
 
@@ -53,6 +52,7 @@ func _setup() -> void:
 	l2.text = "Крестовина (E2)"
 	box.add_child(l2)
 	_sw_frog = OptionButton.new()
+	_sw_frog.tooltip_text = "Пластиковая: КЗ нет. Токопроводящая: привязана к пути 0 или переключается вместе со стрелкой"
 	_sw_frog.add_item("Пластиковая (КЗ нет)")
 	_sw_frog.add_item("Токопроводящая, привязана к пути 0")
 	_sw_frog.add_item("Токопроводящая, переключаемая")
