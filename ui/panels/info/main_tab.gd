@@ -158,6 +158,11 @@ func _build_description(box: Control) -> void:
 	box.add_child(_desc)
 
 
+## Только у выбранного объекта. Без него (панель показывает настройки инструмента) вкладки нет, иначе она открывалась пустой, со старым заголовком
+func can_show(entity: Entity) -> bool:
+	return entity != null
+
+
 func components_changed() -> void:
 	if target == null:
 		return
@@ -166,6 +171,13 @@ func components_changed() -> void:
 
 func _on_unbind() -> void:
 	_coupler = null
+	# Заголовок прежнего объекта не остаётся: следующий объект ставит свой, а у настроек инструмента его нет
+	var head := _n("HeaderLabel") as Label
+	if head != null:
+		head.text = ""
+	var head_r := _n("HeaderRLabel") as Label
+	if head_r != null:
+		head_r.text = ""
 
 
 ## Живые строки: сцепки; для трака еще уровень (низ балласта в слоях над столом), подъем
