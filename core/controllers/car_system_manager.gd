@@ -42,6 +42,9 @@ var _controllers: Dictionary = {}   # номер -> C_RoadController (CS4f)
 ## из Sidedock убран. Свойство оставлено, чтобы прежний код и тесты читали и писали одно значение
 ## XX claude-car C1: индекс движения (машины по куску и маршруту по возрастанию dist), строится раз за тик перед решениями машин. Потребители: шаг C2
 var traffic := TrafficIndex.new()
+## XX claude-car C3: время зон конфликта (накапливается по тикам, для тайм-аута ожидания) и куски с зонами (id -> C_Path)
+var zone_time := 0.0
+var _zone_paths: Dictionary = {}
 
 var keep_distance: bool:
 	get:
@@ -277,13 +280,56 @@ func take_step_usec() -> int:
 	return us
 
 
+## Снимок движения: индекс положений и брони зон конфликта по планам пути всех машин (C1, C3). Тик зовёт его перед решениями машин;
+## вызов вне тика (тесты, отладка) нужен, чтобы увидеть положения, изменённые вручную
+func refresh_traffic(dt := 0.0) -> void:
+	traffic.rebuild(_vehicles)
+	zone_time += dt
+	if _zone_paths.is_empty():
+		return
+	var live: Array[ConflictZone] = []
+	for id in _zone_paths.keys():
+		var p = _zone_paths[id]
+		if not is_instance_valid(p):
+			_zone_paths.erase(id)
+			continue
+		for z in (p as C_Path).conflict_zones():
+			z.begin()
+			live.append(z)
+	for v in _vehicles:
+		if is_instance_valid(v):
+			v.register_zones()
+	for z in live:
+		z.finish()
+
+
+## Кусок с зонами конфликта сообщает о себе при построении (карман остановки)
+func register_zone_path(p: C_Path) -> void:
+	_zone_paths[p.get_instance_id()] = p
+
+
+func has_zones() -> bool:
+	return not _zone_paths.is_empty()
+
+
+## Зоны конфликта куска (пусто, если их нет)
+func zones_of(track: Entity) -> Array[ConflictZone]:
+	var none: Array[ConflictZone] = []
+	if _zone_paths.is_empty() or track == null or not is_instance_valid(track):
+		return none
+	var p := track.get_comp(C_Path) as C_Path
+	if p == null or not _zone_paths.has(p.get_instance_id()):
+		return none
+	return p.conflict_zones()
+
+
 func _physics_process(delta: float) -> void:
 	_acc += delta
 	if _acc < TICK:
 		return
 	var dt := _acc
 	_acc = 0.0
-	traffic.rebuild(_vehicles)   # C1: снимок положений на начало тика, решения всех машин считаются по одному и тому же снимку
+	refresh_traffic(dt)   # C1: снимок положений на начало тика, решения всех машин считаются по одному и тому же снимку; C3: брони зон конфликта
 	var alive: Array[C_RoadVehicle] = []
 	for v in _vehicles:
 		if is_instance_valid(v):

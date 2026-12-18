@@ -24,6 +24,7 @@ func on_entity_ready() -> void:
 		return
 	path.set_routes(build_routes(length, bay_offset, lead, out_len, mid_len, back_len, hand), start_route)
 	path.merges = build_merges(path.routes, length, bay_offset, lead, out_len, mid_len, hand)
+	CSM.register_zone_path(path)   # C3: зоны конфликта кармана бронируются машинами (ConflictZone)
 	# маршруты совпадают на прямой до заезда и на прямой после слияния: машина в них перекладке не мешает (CS4c)
 	var sw := get_comp(C_Switch) as C_Switch
 	if sw != null:

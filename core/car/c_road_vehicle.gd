@@ -212,6 +212,7 @@ func body_width() -> float:
 
 ## Посадка на полосу. world_dir: в какую сторону смотрит машина, по нему выбирается направление ходьбы. false: полосы нет
 func snap_to(track: Entity, route: int, dist: float, world_dir: Vector3) -> bool:
+	_plan_stamp = -1   # C3: переставили, кэш плана пути недействителен
 	var st := PathWalker.from_snap(track, route, dist, world_dir)
 	if st.is_empty():
 		return false
@@ -337,6 +338,13 @@ func decide(_dt: float) -> void:
 				_lose_road()
 
 
+## C3: брони зон конфликта этой машины на тик и кэш плана пути
+var _zone_res: Array[ConflictZone.Res] = []
+var _plan_cache: PathAhead = null
+var _plan_stamp := -1
+var _plan_reach := 0.0
+
+
 ## Скорость, с которой можно ехать сейчас: минимум по ограничениям (C2, `plan_constraints`) и запись в журнал `why`.
 ## use_snapshot: решение в тике CSM читает общий снимок индекса движения; вызов вне тика (тесты, отладка) сначала строит индекс заново, чтобы видеть актуальные положения
 func _plan_speed(use_snapshot := false) -> float:
@@ -350,14 +358,14 @@ func _plan_speed(use_snapshot := false) -> float:
 ## считается так, чтобы успеть затормозить: sqrt(v_предел² + 2 * brake * d). Побочно обновляет `hold_device` и `_hold_s` (точка остановки навеса на текущем куске)
 func plan_constraints(use_snapshot := false) -> ConstraintSet:
 	if not use_snapshot:
-		CSM.traffic.rebuild(CSM.get_vehicles())
+		CSM.refresh_traffic()
 	var br := maxf(brake(), 0.1)
 	var cs := ConstraintSet.new()
 	cs.add(Constraint.ceiling(_limit_at(state), 0.0, br, &"curve", self))
 	if CSM.keep_distance:
 		_add_leaders(cs, state, 0.0, br)   # CS4g, ворота G2 `distance_assist`: не наезжаем на машину впереди
 	if CSM.rules.merge_assist:
-		_add_zone_limits(cs, br)   # CS6 A2, ворота G2: без помощи уступку на слиянии должны давать устройства
+		_add_zone_constraints(cs, br)   # CS6 A2, ворота G2: без помощи уступку на слиянии должны давать устройства (C3: по броням зон конфликта)
 	# Элемент управления на текущем куске (стоп-секция, парковка): тормозим до точки остановки
 	_hold_s = -1.0
 	hold_device = null
@@ -370,7 +378,7 @@ func plan_constraints(use_snapshot := false) -> ConstraintSet:
 	# Вперёд по плану пути: шаг LOOK_STEP внутри куска, на стыке вход на следующий кусок. Запас LOOK_STEP + JOINT к дальности нужен, чтобы в плане был кусок,
 	# на который прежний просмотр успевал перейти, пока пройденное меньше дальности
 	var look := look_distance()
-	var pa := path_ahead(look + LOOK_STEP + PathAhead.JOINT)
+	var pa := _plan_cached(look + LOOK_STEP + PathAhead.JOINT)
 	var n := pa.size()
 	var d := 0.0
 	var si := 0
@@ -432,56 +440,69 @@ func path_ahead(look := -1.0) -> PathAhead:
 	return PathAhead.build(state, look_distance() if look < 0.0 else look, ROAD_LAYER, _cross, _picker)
 
 
-## Слияние (CS4h, CS4h2). Ветка перед зоной уступает главной: машина не въезжает, пока по главному маршруту рядом едет другая, встаёт за MERGE_STOP_BEFORE до зоны.
-## Главная в свою очередь тормозит перед машиной ветки, которая уже въехала в зону (или вот-вот въедет): без этого машина, которая «успевала», но не успела выехать,
-## получала удар сзади. Работает без общего контроля дистанции. Только для движения вперёд, учитываются машины этого же куска (соседний кусок нет).
-## C2: даёт ограничения вида ZONE, машины берутся из индекса движения
-func _add_zone_limits(cs: ConstraintSet, br: float) -> void:
-	if _pc == null or _pc.merges.is_empty() or float(state.dir) <= 0.0 or not state.has("track"):
+## Бронь зон конфликта этой машиной (C3, зовёт `CSM.refresh_traffic` перед решениями тика). Едущая машина бронирует зоны своего плана пути на скорость * ConflictZone.HORIZON_T + 10 ю вперёд
+## (соседние куски учтены), с интервалом времени, за который она дойдёт до входа и выйдет из зоны с разгона. Стоящая или в аварии машина бронирует только зону, в которой стоит (интервал до бесконечности)
+func register_zones() -> void:
+	_zone_res = []
+	if mode == Mode.OFF_ROAD or not state.has("track") or not CSM.has_zones():
 		return
-	var r := int(state.route)
-	var dist := float(state.dist)
-	for m in _pc.merges:
-		if int(m.route) == r:
-			if dist >= float(m.r_from) or not _main_busy(m):
+	var moving := mode == Mode.DRIVING
+	var half := body_length() * 0.5
+	var pa: PathAhead
+	if moving:
+		var reach := maxf(look_distance() + LOOK_STEP + PathAhead.JOINT, minf(speed * ConflictZone.HORIZON_T + 10.0, ConflictZone.HORIZON_MAX))
+		pa = _plan_cached(reach)
+	else:
+		pa = path_ahead(0.1)
+	for seg in pa.segments:
+		if seg.dir <= 0.0:
+			continue
+		var zs := CSM.zones_of(seg.track)
+		for z in zs:
+			var pi := z.part_of_route(int(seg.route))
+			if pi < 0:
 				continue
-			var stop_at := float(m.r_from) - MERGE_STOP_BEFORE - body_length() * 0.5
-			cs.add(Constraint.stop(stop_at - dist, br, &"merge", null, Constraint.Kind.ZONE))
-		elif int(m.main) == r:
-			_add_branch_limits(cs, m, dist, br)
+			var p: ConflictZone.Part = z.parts[pi]
+			var rel_in := seg.offset + (p.from_d - float(seg.from_dist))
+			var rel_out := seg.offset + (p.to_d - float(seg.from_dist))
+			if rel_out + half <= 0.0:
+				continue   # зону проехали целиком
+			if not moving and rel_in - half > 0.0:
+				continue   # стоящая машина вне зоны её не занимает
+			var r := ConflictZone.Res.new()
+			r.v = self
+			r.zone = z
+			r.part = pi
+			r.priority = p.priority
+			r.d_stop = rel_in - MERGE_STOP_BEFORE - half
+			if moving:
+				r.committed = rel_in <= 0.0
+				r.t_in = ConflictZone.travel_time(maxf(rel_in - half, 0.0), speed, accel(), max_speed())
+				r.t_out = ConflictZone.travel_time(rel_out + half, speed, accel(), max_speed())
+			else:
+				r.committed = true
+				r.t_in = 0.0
+				r.t_out = INF
+			z.reserve(r)
+			_zone_res.append(r)
 
 
-## Главная перед машинами ветки, которые в зоне слияния: такая машина считается стоящей впереди на главной в точке, соответствующей
-## её положению в зоне (линейно по длине зоны), едущей со своей скоростью
-func _add_branch_limits(cs: ConstraintSet, m: Dictionary, dist: float, br: float) -> void:
-	var arr := CSM.traffic.lane(state.track, int(m.route))
-	var span := maxf(float(m.r_to) - float(m.r_from), 0.001)
-	var i := TrafficIndex.lower_bound(arr, float(m.r_from) - MERGE_ENTER_MARGIN)   # ждущие дальше от зоны это ей надо уступать, не нам
-	while i < arr.size():
-		var e: TrafficIndex.Entry = arr[i]
-		i += 1
-		if e.v == self or e.dir <= 0.0:
-			continue
-		var at := float(m.m_from) + clampf((e.dist - float(m.r_from)) / span, 0.0, 1.0) * (float(m.m_to) - float(m.m_from))
-		var ahead := at - dist
-		if ahead <= 0.0:
-			continue   # уже проехали эту точку
-		var gap := ahead - body_length() * 0.5 - e.half_len - FOLLOW_GAP
-		cs.add(Constraint.leader(e.speed, gap, br, ahead, &"merge", e.v, Constraint.Kind.ZONE))
+## Уступки по зонам конфликта (C3): у каждой брони машины зона решает, уступать ли. Уступающая встаёт на линию ожидания MERGE_STOP_BEFORE перед зоной,
+## с ограничением вида ZONE (метка merge)
+func _add_zone_constraints(cs: ConstraintSet, br: float) -> void:
+	for r in _zone_res:
+		if r.zone.resolve(r, CSM.zone_time):
+			cs.add(Constraint.stop(r.d_stop, br, &"merge", r.zone, Constraint.Kind.ZONE))
 
 
-## Есть ли на главном маршруте этого куска машина, которая попадёт в зону слияния или уже в ней
-func _main_busy(m: Dictionary) -> bool:
-	var arr := CSM.traffic.lane(state.track, int(m.main))
-	var hi := TrafficIndex.upper_bound(arr, float(m.m_to))   # дальше конца зоны на главной машины не в счёт
-	for i in hi:
-		var e: TrafficIndex.Entry = arr[i]
-		if e.v == self or e.dir <= 0.0:
-			continue
-		var back := maxf(MERGE_BACK_MIN, e.speed * MERGE_BACK_TIME)
-		if e.dist >= float(m.m_from) - back:
-			return true
-	return false
+## План пути, построенный в этом тике (общий для брони зон и решения машины). Кэш держится, пока не перестроен индекс движения и машину не переставляли
+func _plan_cached(reach: float) -> PathAhead:
+	if _plan_cache != null and _plan_stamp == CSM.traffic.stamp and _plan_reach >= reach:
+		return _plan_cache
+	_plan_cache = path_ahead(reach)
+	_plan_stamp = CSM.traffic.stamp
+	_plan_reach = reach
+	return _plan_cache
 
 
 ## Безопасная скорость за препятствием, которое едет со скоростью lead_v на расстоянии gap и тормозит так же, как мы (S1, исправление A1 аудита):
