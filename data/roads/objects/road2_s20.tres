@@ -1,22 +1,22 @@
-[gd_resource type="Resource" script_class="EntitySetting" format=3]
+[gd_resource type="Resource" script_class="EntitySetting" format=3 uid="uid://bmiwug7513i0p"]
 
 [ext_resource type="Script" uid="uid://m4g5jbfwmaa0" path="res://core/component_setting.gd" id="1_cs"]
 [ext_resource type="Script" uid="uid://wi02cu3hgsbm" path="res://core/road/road_config.gd" id="2_rc"]
 [ext_resource type="Script" uid="uid://mpakwrr6lum8" path="res://core/components/comp_settings/identity_setting.gd" id="3_id"]
 [ext_resource type="Script" uid="uid://1xmvhthiwc64" path="res://core/components/comp_settings/stylevisual_setting.gd" id="4_sv"]
-[ext_resource type="Resource" path="res://data/roads/styles/asphalt_2way.tres" id="5_st"]
+[ext_resource type="Resource" uid="uid://1q4xyfvnkih0" path="res://data/roads/styles/asphalt_2way.tres" id="5_st"]
 [ext_resource type="Script" uid="uid://b1jwuxb32so7e" path="res://core/components/comp_settings/trackdraggable_setting.gd" id="7_dr"]
 [ext_resource type="Script" uid="uid://djbifkyei01t7" path="res://core/components/comp_settings/pivot_setting.gd" id="8_pv"]
 [ext_resource type="Script" uid="uid://cuumo0qj7r7gb" path="res://core/components/comp_settings/hoverable_setting.gd" id="9_hv"]
 [ext_resource type="Script" uid="uid://deljgsmo4bpow" path="res://core/components/comp_settings/selectable_setting.gd" id="10_sl"]
 [ext_resource type="Script" uid="uid://chprgtlxn3aub" path="res://core/components/comp_settings/blockable_setting.gd" id="11_bl"]
 [ext_resource type="Script" uid="uid://bv065wdiw674c" path="res://core/components/comp_settings/socked_setting.gd" id="12_sk"]
+[ext_resource type="Script" uid="uid://xvcuju0tqha3" path="res://core/car/road_device_config.gd" id="13_mt44i"]
 [ext_resource type="Script" uid="uid://cs257ge2f37bu" path="res://core/components/comp_settings/tracksupport_setting.gd" id="13_su"]
 [ext_resource type="Texture2D" uid="uid://c8tndy1lksot8" path="res://ui/icons/transport/rail-road.svg" id="15_ic"]
 [ext_resource type="Script" uid="uid://do5hjkm3r2pdg" path="res://core/entity_setting.gd" id="16_es"]
-
-[ext_resource type="Script" path="res://core/car/road_devices_setting.gd" id="40_dv"]
-[ext_resource type="Script" path="res://core/components/comp_settings/road_lanes_setting.gd" id="41_ln"]
+[ext_resource type="Script" uid="uid://cad4xa3jh5apr" path="res://core/car/road_devices_setting.gd" id="40_dv"]
+[ext_resource type="Script" uid="uid://dsk6058wf5qw0" path="res://core/components/comp_settings/road_lanes_setting.gd" id="41_ln"]
 
 [sub_resource type="Resource" id="Resource_cfg"]
 script = ExtResource("2_rc")

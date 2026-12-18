@@ -1,48 +1,8 @@
-[gd_resource type="Resource" script_class="TrackStyle" format=3]
+[gd_resource type="Resource" script_class="TrackStyle" format=3 uid="uid://1q4xyfvnkih0"]
 
-[ext_resource type="Script" path="res://core/components/tracks/track_style.gd" id="1_ts"]
-[ext_resource type="Script" path="res://core/components/tracks/road_zone.gd" id="2_rz"]
-[ext_resource type="Shader" path="res://data/roads/shaders/road_surface.gdshader" id="2_sh"]
-
-[sub_resource type="ShaderMaterial" id="Material_left"]
-render_priority = 0
-shader = ExtResource("2_sh")
-shader_parameter/asphalt_color = Color(0.17, 0.17, 0.18, 1)
-shader_parameter/asphalt_roughness = 0.95
-shader_parameter/use_asphalt_texture = false
-shader_parameter/asphalt_tiling = Vector2(0.1, 4)
-shader_parameter/line_color = Color(0.9, 0.9, 0.84, 1)
-shader_parameter/dash_length = 2.5
-shader_parameter/gap_length = 2.5
-shader_parameter/line_width = 0.04
-shader_parameter/edge_line_color = Color(0.9, 0.9, 0.84, 1)
-shader_parameter/edge_line_width = 0.03
-shader_parameter/edge_line_inset = 0.04
-shader_parameter/line_enabled = true
-shader_parameter/line_pos = 1.0
-shader_parameter/edge_line_enabled = true
-shader_parameter/edge_line_left = true
-shader_parameter/edge_line_right = false
-
-[sub_resource type="ShaderMaterial" id="Material_right"]
-render_priority = 0
-shader = ExtResource("2_sh")
-shader_parameter/asphalt_color = Color(0.17, 0.17, 0.18, 1)
-shader_parameter/asphalt_roughness = 0.95
-shader_parameter/use_asphalt_texture = false
-shader_parameter/asphalt_tiling = Vector2(0.1, 4)
-shader_parameter/line_color = Color(0.9, 0.9, 0.84, 1)
-shader_parameter/dash_length = 2.5
-shader_parameter/gap_length = 2.5
-shader_parameter/line_width = 0.04
-shader_parameter/edge_line_color = Color(0.9, 0.9, 0.84, 1)
-shader_parameter/edge_line_width = 0.03
-shader_parameter/edge_line_inset = 0.04
-shader_parameter/line_enabled = true
-shader_parameter/line_pos = 0.0
-shader_parameter/edge_line_enabled = true
-shader_parameter/edge_line_left = false
-shader_parameter/edge_line_right = true
+[ext_resource type="Script" uid="uid://cfpx56q1cgoy5" path="res://core/components/tracks/track_style.gd" id="1_ts"]
+[ext_resource type="Script" uid="uid://b31rv1x0qevu7" path="res://core/components/tracks/road_zone.gd" id="2_rz"]
+[ext_resource type="Shader" uid="uid://rhbsjgsh4xd7" path="res://data/roads/shaders/road_surface.gdshader" id="2_sh"]
 
 [sub_resource type="ShaderMaterial" id="Material_shoulder"]
 render_priority = 0
@@ -52,36 +12,76 @@ shader_parameter/asphalt_roughness = 0.95
 shader_parameter/use_asphalt_texture = false
 shader_parameter/asphalt_tiling = Vector2(0.1, 4)
 shader_parameter/line_color = Color(0.9, 0.9, 0.84, 1)
+shader_parameter/line_pos = 0.5
+shader_parameter/line_width = 0.04
 shader_parameter/dash_length = 2.5
 shader_parameter/gap_length = 2.5
-shader_parameter/line_width = 0.04
+shader_parameter/line_enabled = false
+shader_parameter/edge_line_enabled = false
 shader_parameter/edge_line_color = Color(0.9, 0.9, 0.84, 1)
 shader_parameter/edge_line_width = 0.03
 shader_parameter/edge_line_inset = 0.04
-shader_parameter/line_enabled = false
-shader_parameter/edge_line_enabled = false
+shader_parameter/edge_line_left = true
+shader_parameter/edge_line_right = true
 
 [sub_resource type="Resource" id="Zone_shoulder_l"]
 script = ExtResource("2_rz")
 kind = 3
 width = 2.0
-height = 0.3
 material = SubResource("Material_shoulder")
 uv_tile = Vector2(1, 0)
+
+[sub_resource type="ShaderMaterial" id="Material_left"]
+render_priority = 0
+shader = ExtResource("2_sh")
+shader_parameter/asphalt_color = Color(0.17, 0.17, 0.18, 1)
+shader_parameter/asphalt_roughness = 0.95
+shader_parameter/use_asphalt_texture = false
+shader_parameter/asphalt_tiling = Vector2(0.1, 4)
+shader_parameter/line_color = Color(0.9, 0.9, 0.84, 1)
+shader_parameter/line_pos = 1.0
+shader_parameter/line_width = 0.04
+shader_parameter/dash_length = 2.5
+shader_parameter/gap_length = 2.5
+shader_parameter/line_enabled = true
+shader_parameter/edge_line_enabled = true
+shader_parameter/edge_line_color = Color(0.9, 0.9, 0.84, 1)
+shader_parameter/edge_line_width = 0.03
+shader_parameter/edge_line_inset = 0.04
+shader_parameter/edge_line_left = true
+shader_parameter/edge_line_right = false
 
 [sub_resource type="Resource" id="Zone_lane_l"]
 script = ExtResource("2_rz")
 direction = 2
 width = 3.0
-height = 0.3
 material = SubResource("Material_left")
 uv_tile = Vector2(1, 0)
+
+[sub_resource type="ShaderMaterial" id="Material_right"]
+render_priority = 0
+shader = ExtResource("2_sh")
+shader_parameter/asphalt_color = Color(0.17, 0.17, 0.18, 1)
+shader_parameter/asphalt_roughness = 0.95
+shader_parameter/use_asphalt_texture = false
+shader_parameter/asphalt_tiling = Vector2(0.1, 4)
+shader_parameter/line_color = Color(0.9, 0.9, 0.84, 1)
+shader_parameter/line_pos = 0.0
+shader_parameter/line_width = 0.04
+shader_parameter/dash_length = 2.5
+shader_parameter/gap_length = 2.5
+shader_parameter/line_enabled = true
+shader_parameter/edge_line_enabled = true
+shader_parameter/edge_line_color = Color(0.9, 0.9, 0.84, 1)
+shader_parameter/edge_line_width = 0.03
+shader_parameter/edge_line_inset = 0.04
+shader_parameter/edge_line_left = false
+shader_parameter/edge_line_right = true
 
 [sub_resource type="Resource" id="Zone_lane_r"]
 script = ExtResource("2_rz")
 direction = 1
 width = 3.0
-height = 0.3
 material = SubResource("Material_right")
 uv_tile = Vector2(1, 0)
 
@@ -89,7 +89,6 @@ uv_tile = Vector2(1, 0)
 script = ExtResource("2_rz")
 kind = 3
 width = 2.0
-height = 0.3
 material = SubResource("Material_shoulder")
 uv_tile = Vector2(1, 0)
 
@@ -100,5 +99,6 @@ rail_enabled = false
 rail_profile = null
 sleeper_enabled = false
 road_zones = Array[ExtResource("2_rz")]([SubResource("Zone_shoulder_l"), SubResource("Zone_lane_l"), SubResource("Zone_lane_r"), SubResource("Zone_shoulder_r")])
+ballast_profile = null
 collision_width = 8.0
 collision_end_inset = 0.4
