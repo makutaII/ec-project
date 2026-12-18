@@ -3,11 +3,12 @@ extends Node
 # XX claude-car C2 (новый файл)
 ## Тест модели ограничений (ATTN_28 CS6, C2). Запуск: tests/constraint_test.tscn, F6, смотреть Output. FAIL быть не должно.
 ## Сценарии: 1) формулы `Constraint` и набор `ConstraintSet`; 2) сверка модели с прежним расчётом `_plan_speed_legacy` на случайных расстановках:
-## цепочка кусков с навесом, контроль дистанции включён и выключен (зоны слияния с C3 считаются по времени и в сверку не входят, их проверяет road_merge_test); 3) вид ограничения: ведущий, обломок, конец дороги, ограничивающая метка в `why`;
+## цепочка кусков с навесом, контроль дистанции включён и выключен, слияние на кармане остановки; 3) вид ограничения: ведущий, обломок, конец дороги, ограничивающая метка в `why`;
 ## 4) снимок индекса: решение в тике читает снимок, вызов вне тика строит индекс заново; 5) флаг `crashed` записи индекса.
 
 const ROAD_PATH := "res://data/roads/objects/road_s20.tres"
 const STOP_PATH := "res://data/roads/objects/road_stop_10.tres"
+const BAY_PATH := "res://data/roads/objects/road_busstop_l.tres"
 const CAR_PATH := "res://data/cars/objects/car_red.tres"
 const BUS_PATH := "res://data/cars/objects/car_bus.tres"
 const FWD := Vector3(0, 0, -1)
@@ -132,6 +133,31 @@ func _ready() -> void:
 		tight += _compare(cars, "впритык")
 	check("машины вплотную через границу кусков: модель совпала", tight == 0)
 	await _free_all(cars + chain)
+
+	var bay := piece(BAY_PATH, Vector3.ZERO)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	(bay.get_comp(C_RoadDevices) as C_RoadDevices).tick(0.0, [])
+	var m: Dictionary = (bay.get_comp(C_Path) as C_Path).merges[0]
+	var bay_cars: Array = []
+	for i in 4:
+		bay_cars.append(await _spawn(BUS_PATH if i % 2 == 0 else CAR_PATH))
+	var bad_bay := 0
+	var bay_trials := 0
+	for keep in [true, false]:
+		CSM.keep_distance = keep
+		for t in 50:
+			for i in bay_cars.size():
+				var cv := bay_cars[i] as C_RoadVehicle
+				var on_branch := i % 2 == 0
+				var d := rng.randf_range(float(m.r_from) - 6.0, float(m.r_to) + 2.0) if on_branch else rng.randf_range(float(m.m_from) - 12.0, float(m.m_to) + 2.0)
+				if not cv.snap_to(bay, 1 if on_branch else 0, maxf(d, 0.2), FWD):
+					cv.mode = C_RoadVehicle.Mode.OFF_ROAD
+				cv.speed = rng.randf_range(0.0, 8.0)
+			bad_bay += _compare(bay_cars, "карман")
+			bay_trials += 1
+	check("слияние на кармане: модель совпала с прежним расчётом на %d расстановках" % bay_trials, bad_bay == 0)
+	await _free_all(bay_cars + [bay])
 
 	print("== 3. Вид ограничения")
 	CSM.keep_distance = true

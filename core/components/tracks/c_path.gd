@@ -694,18 +694,6 @@ var vehicle_routes := false
 ## XX claude-car CS4h: зоны слияния маршрутов куска (выезд из кармана остановки на главную). Каждая: {route, main, r_from, r_to, m_from, m_to}: ветка route сливается в маршрут main,
 ## расстояния по своей кривой (r_ у ветки, m_ у главной). Машина на ветке перед зоной уступает машинам главного маршрута (C_RoadVehicle._merge_limit)
 var merges: Array[Dictionary] = []
-## XX claude-car C3: зоны конфликта по времени, построенные из `merges` (ConflictZone). Пересобираются, когда меняется число зон слияния
-var _zones: Array[ConflictZone] = []
-var _zones_n := -1
-
-
-func conflict_zones() -> Array[ConflictZone]:
-	if _zones_n != merges.size():
-		_zones = []
-		for m in merges:
-			_zones.append(ConflictZone.from_merge(m))
-		_zones_n = merges.size()
-	return _zones
 ## XX claude-car R3: полосы машин двустороннего куска слева направо (смещённые копии главной кривой, их строит C_RoadLanes по стилю дороги).
 ## Главная кривая остаётся осью: меш, коллизия, опоры, сокеты. Номер маршрута машины это номер полосы, curve_of, entry_route и route_at работают по полосам.
 ## lane_dirs: направление по полосе, 1 вперёд (A -> B), -1 назад, 0 любое. Меньше двух полос: кусок обычный
