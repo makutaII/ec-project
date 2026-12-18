@@ -185,5 +185,25 @@ func _ready() -> void:
 	check("ушла с подъёма вверх (макс. высота %.2f)" % max_y, took_off and max_y > 1.0)
 	check("приземлилась на стол и встала на нём", v.mode == C_RoadVehicle.Mode.OFF_ROAD and absf(v.entity.global_position.y - (-1.0 + v._ride)) < 0.2)
 
+	print("== 8. Кувырок при падении")
+	await clear()
+	table(30.0, -120.0, -3.0)
+	road = spawn(ROAD_PATH, Vector3.ZERO)
+	await frames(5)
+	v = await start_car(road)
+	await wait_until(func(): return v.mode == C_RoadVehicle.Mode.OFF_ROAD)
+	check("небольшое падение: на колёса, не перевернулась", not v.flipped and v.entity.global_basis.y.y > 0.95)
+	await clear()
+	table(30.0, -120.0, -40.0)
+	road = spawn(ROAD_PATH, Vector3.ZERO)
+	await frames(5)
+	v = await start_car(road)
+	await wait_until(func(): return v.mode == C_RoadVehicle.Mode.OFF_ROAD)
+	var up := v.entity.global_basis.y.y
+	check("падение с 40 ю: поза согласована с флагом (flipped %s, верх кузова y %.2f)" % [v.flipped, up], (v.flipped and up < -0.95) or (not v.flipped and up > 0.95))
+	if v.flipped:
+		v.on_component_added(C_Drag)
+		check("взятая в руки перестаёт быть перевёрнутой", not v.flipped)
+
 	CSM.apply_rules(saved)
 	print("== Итого: %s" % ("всё прошло" if _fails == 0 else "провалено проверок: %d" % _fails))

@@ -63,6 +63,12 @@ const FALL_KILL_Y := -30.0
 const FREE_PROBE_UP := 0.6
 const FREE_PROBE_DOWN := 400.0
 const FREE_SNAP := 0.12
+## Кувырок в полёте (математика без ригидбоди): после TUMBLE_DELAY с в воздухе кузов вращается вокруг своей оси X носом вниз,
+## угловое ускорение TUMBLE_ACCEL рад/с² до TUMBLE_MAX_W рад/с. При приземлении накопленный угол решает исход: меньше четверти оборота
+## встаёт на колёса, иначе остаётся вверх колёсами (flipped)
+const TUMBLE_DELAY := 0.15
+const TUMBLE_ACCEL := 6.0
+const TUMBLE_MAX_W := 12.0
 
 var mode := Mode.OFF_ROAD
 ## Состояние ходьбы {track, route, dist, dir}. Пусто, когда машина не на полосе
@@ -83,6 +89,12 @@ var _vy := 0.0              # D1: вертикальная скорость ка
 var _ride := 0.0            # D1: насколько центр кузова выше поверхности опоры (высота головки минус высота основания куска)
 var _free_grounded := false # D1: машина касается опоры (трение действует только на ней)
 var _fall_said := false     # D1: сообщение о падении уже показано
+var _free_fwd := Vector3.FORWARD   # D1: горизонтальное направление качения (кувырок поворачивает кузов, но не ход)
+var _air_t := 0.0           # D1: сколько в воздухе подряд, с
+var _air_pitch := 0.0       # D1: накопленный угол кувырка, рад
+var _tumble_w := 0.0        # D1: угловая скорость кувырка, рад/с
+## Лежит вверх колёсами после падения (сбрасывается, когда машину берут в руки)
+var flipped := false
 var _saved_on_road := false
 var _held := false          # машина призрак или в драге: не едет
 var _hold_s := -1.0         # точка остановки по элементу управления на текущем маршруте (dist), -1 нет
@@ -119,6 +131,7 @@ func _exit_tree() -> void:
 func on_component_added(t: Script) -> void:
 	if t == C_Drag or t == C_Ghost:
 		_held = true
+		flipped = false
 
 
 func on_component_removed(t: Script) -> void:
@@ -265,6 +278,9 @@ func _lose_road() -> void:
 	target_speed = 0.0
 	_vy = 0.0
 	_free_grounded = false
+	_air_t = 0.0
+	_air_pitch = 0.0
+	_tumble_w = 0.0
 
 
 ## Кэш пути по новому состоянию ходьбы
@@ -774,6 +790,11 @@ func _go_free() -> void:
 	_free_dist = 0.0
 	_free_grounded = false
 	_fall_said = false
+	flipped = false
+	_air_t = 0.0
+	_air_pitch = 0.0
+	_tumble_w = 0.0
+	_free_fwd = Vector3(f3.x, 0.0, f3.z).normalized() if absf(f3.y) < 0.99 else Vector3.FORWARD
 	mode = Mode.FREE
 
 
@@ -783,15 +804,16 @@ func _free_step(delta: float) -> void:
 	if _held:
 		_lose_road()   # взяли в драг: дальше решает посадка или бросок
 		return
-	var fwd := -entity.global_basis.z
-	fwd.y = 0.0
-	fwd = fwd.normalized() if fwd.length_squared() > 0.0001 else Vector3.FORWARD
+	var fwd := _free_fwd
 	if _free_grounded:
 		speed = maxf(speed - FREE_FRICTION * delta, 0.0)
 	var step := speed * delta
 	var pos := entity.global_position + fwd * step
 	_free_dist += step
 	var sy := _surface_y(pos)
+	if not is_nan(sy) and flipped:
+		sy += _config().height   # вверх колёсами центр кузова выше опоры на высоту кузова
+	var was_air := not _free_grounded
 	_free_grounded = false
 	if is_nan(sy):
 		# опоры нет совсем: край стола
@@ -800,6 +822,7 @@ func _free_step(delta: float) -> void:
 			Toasts.say("Машина «%s» съехала с дороги и упала" % type_name(), Toasts.BAD, Toasts.DEFAULT_SECONDS, StringName("fall:%d" % entity.get_instance_id()))
 		_vy -= FALL_GRAVITY * delta
 		pos.y += _vy * delta
+		_tumble(delta)
 		if pos.y < FALL_KILL_Y:
 			entity.global_position = pos
 			_lose_road()
@@ -811,16 +834,45 @@ func _free_step(delta: float) -> void:
 	else:
 		_vy -= FALL_GRAVITY * delta
 		pos.y += _vy * delta
+		_tumble(delta)
 		if _vy <= 0.0 and pos.y <= sy:
 			pos.y = sy   # приземлилась
 			_vy = 0.0
 			_free_grounded = true
-	entity.global_basis = entity.global_basis.orthonormalized().slerp(Basis.looking_at(fwd, Vector3.UP), clampf(8.0 * delta, 0.0, 1.0))
+	if _free_grounded and was_air:
+		_land()
+	if _free_grounded:
+		_air_t = 0.0
+		if not flipped:
+			entity.global_basis = entity.global_basis.orthonormalized().slerp(Basis.looking_at(fwd, Vector3.UP), clampf(8.0 * delta, 0.0, 1.0))
 	entity.global_position = pos
 	if _free_dist <= GUIDE_GAP + CATCH_EXTRA and _try_catch(fwd):
 		return
 	if _free_grounded and speed <= 0.0:
 		_lose_road()   # остановилась на месте вне дороги
+
+
+## D1: полёт: после короткой паузы кузов крутится вокруг своей оси X носом вниз
+func _tumble(delta: float) -> void:
+	_air_t += delta
+	if _air_t <= TUMBLE_DELAY:
+		return
+	_tumble_w = minf(_tumble_w + TUMBLE_ACCEL * delta, TUMBLE_MAX_W)
+	var da := _tumble_w * delta
+	_air_pitch += da
+	entity.global_basis = entity.global_basis.rotated(entity.global_basis.x.normalized(), -da)
+
+
+## D1: приземление после кувырка: накопленный угол в пределах четверти оборота (в обе стороны) значит на колёса, иначе вверх колёсами
+func _land() -> void:
+	var a := fposmod(_air_pitch + PI, TAU) - PI
+	flipped = _air_t > TUMBLE_DELAY and absf(a) > PI * 0.5
+	if flipped:
+		var level := Basis.looking_at(_free_fwd, Vector3.UP)
+		entity.global_basis = level.rotated(level.x, PI)
+		speed *= 0.4   # скребёт кузовом
+	_air_pitch = 0.0
+	_tumble_w = 0.0
 
 
 ## D1: высота центра кузова над ближайшей опорой под точкой (стол, дорога, рельсы) или NAN, если опоры под ней нет
