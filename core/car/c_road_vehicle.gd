@@ -14,6 +14,9 @@ class_name C_RoadVehicle extends Component
 ## Вагоны машину не видят (слой cars), машина вагоны тоже: она только ходит по сплайну и не имеет физики.
 
 ## Слой пути, по которому ходит машина
+## C4 b): давление виновной на обломок при опции `crash_push`: доля паспортной скорости под нагрузкой и предел пути, ю
+const CRASH_PUSH_SPEED_FRAC := 0.25
+const CRASH_PUSH_MAX := 60.0
 const ROAD_LAYER := &"roads"
 ## Параметры по умолчанию, если в паспорте нет CarConfig
 const DEFAULT_SPEED := 10.0
@@ -106,6 +109,7 @@ var _probe_shape: BoxShape3D
 ## XX claude-car CS6 D7: причина отключения мотора. Пусто: мотор тянет. &"protection" цифровая защита (emergency_timeout), позже &"battery" (D4)
 ## и &"stop" (автоматика дороги). У мотора нет качения: пока он тянет, машина едет, пока не упрётся или не упадёт; отключённый гасится редуктором
 var motor_cut := &""
+var _pushed := 0.0          # C4 b): сколько виновная уже протолкнула обломок, ю
 var _prot_t := 0.0          # D7: сколько мотор тянет впустую (вне провода, упёршись, после аварии), с
 ## Лежит вверх колёсами после падения (сбрасывается, когда машину берут в руки)
 var flipped := false
@@ -1144,6 +1148,27 @@ func _protect(delta: float) -> void:
 ## D7: авария: мотор остаётся включённым, колёса крутятся, пока защита не отключит его
 func _crashed_step(delta: float) -> void:
 	_protect(delta)
+	if CSM.rules.crash_push and motor_on():
+		_push_step(delta)
+
+
+## C4, вариант b) (опция `crash_push`): виновная авария машина с работающим мотором давит на обломок. Мотор под нагрузкой тянет на CRASH_PUSH_SPEED_FRAC паспортной скорости,
+## пострадавшая сдвигается вдоль провода (`shove`), виновная идёт следом, пока обе не съедут с провода (конец провода: `shove` снимает машину с дороги) или не пройдёт
+## CRASH_PUSH_MAX (замкнутая дорога). Защита мотора (`_protect`) и разряд батареи (D4) прекращают давление
+func _push_step(delta: float) -> void:
+	if crash.get("role") != &"culprit" or _pushed >= CRASH_PUSH_MAX or _held or _crv == null:
+		return
+	var other := crash.get("other") as C_RoadVehicle
+	if other == null or not is_instance_valid(other) or other.is_held() or other.entity == null:
+		return
+	var fwd := -entity.global_basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var moved := other.shove(fwd, _config().max_speed * CRASH_PUSH_SPEED_FRAC * delta)
+	if moved <= 0.0:
+		return
+	_pushed += moved
+	shove(fwd, moved)   # виновная идёт следом, контакт не теряется; на конце провода сама слезает с него
 
 
 ## D1: полёт: после короткой паузы кузов крутится вокруг своей оси X носом вниз
@@ -1318,6 +1343,7 @@ static func crash_message(reason: StringName, culprit_name: String, victim_name:
 
 func _clear_crash() -> void:
 	crash = {}
+	_pushed = 0.0
 
 
 ## D7: мотор снова тянет (посадили на провод, взяли в руки, съехали с провода)
