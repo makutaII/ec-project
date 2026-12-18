@@ -5,7 +5,7 @@ extends Node
 ## Создаёт по объекту на каждую настройку каталога, показывает его настоящей InfoPanel и спрашивает can_show каждой вкладки
 ## и каждого блока. Объекты с одинаковым набором строк объединяются. Таблица (Markdown) выводится в Output и пишется в
 ## user://info_tabs_audit.md. «Можно менять» это видимые кнопки, списки, поля и слайдеры только что созданного объекта:
-## то, что появляется от состояния (клип поставлен, сработала защита), сюда не попадает.
+## то, что появляется от состояния (клип поставлен, сработала защита), сюда не попадает. Кнопка без текста названа по подсказке или имени узла.
 ## Сам по себе ничего в проекте не меняет.
 
 const PANEL := preload("res://ui/panels/info_panel.tscn")
@@ -166,14 +166,16 @@ func _section_edits(section: InfoSection) -> Array:
 func _edits(node: Node, out: Array) -> void:
 	var caption := ""
 	for child in node.get_children():
-		if child is Control and not (child as Control).visible:
-			continue
+		if child.is_queued_for_deletion() or (child is Control and not (child as Control).visible):
+			continue   # удаляемые узлы (пересобранные чекбоксы прежнего объекта) ещё в дереве до конца кадра
 		if child is Label:
 			caption = (child as Label).text.strip_edges().trim_suffix(":")
 		elif child is OptionButton:
 			out.append("список «%s»" % caption)
 		elif child is Button:
-			out.append("«%s»" % (child as Button).text)
+			var button := child as Button
+			var shown := button.text if button.text != "" else (button.tooltip_text if button.tooltip_text != "" else String(button.name))
+			out.append("«%s»" % shown)
 		elif child is SpinBox:
 			out.append("число «%s»" % caption)
 		elif child is Slider:
