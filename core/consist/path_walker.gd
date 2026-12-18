@@ -94,7 +94,9 @@ static func advance(s: Dictionary, d: float, layer: StringName = &"tracks", extr
 	var nroute := npc.entry_route(probe)
 	if nroute < 0:
 		return {}
-	nroute = npc.lane_for_entry(probe, 1.0, nroute)   # XX claude-car E2: у перехода обе полосы начинаются в одной точке
+	nroute = npc.lane_for_entry(probe, 1.0, nroute)   # XX claude-car E2: на полосу въезжают только по её направлению (штанина выезда закрыта для въезда)
+	if nroute < 0:
+		return {}
 	if picker.is_valid() and npc.vehicle_routes:
 		nroute = clampi(int(picker.call(next_track, nroute, probe)), 0, maxi(npc.routes.size() - 1, 0))
 	var ncrv := npc.curve_of(nroute)

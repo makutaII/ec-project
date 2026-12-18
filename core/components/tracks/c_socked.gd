@@ -55,7 +55,8 @@ func network() -> StringName:
 
 ## XX claude-car CS6 E2: сеть отдельного сокета (запись sockets). У перехода между односторонней и двусторонней дорогой концы разной сети
 func socket_net(s: Dictionary) -> StringName:
-	return s.get("net", network())
+	var n: StringName = s.get("net", &"")
+	return n if n != &"" else network()
 
 
 ## Сеть сокета-области: метка net, нет её: сеть сущности-владельца
@@ -83,7 +84,7 @@ func _parse_paths():
 				_parse_curve(curves[i], path_comp.path_node, i if split else 0)
 		else:
 			for p in own:
-				_add_socket_if_unique(p.pos, p.dir, true)
+				_add_socket_if_unique(p.pos, p.dir, bool(p.get("start", true)), 0, Vector3.UP, p.get("net", &""))
 		_refresh_gap_markers()   # изостыки могли прийти из сейва раньше сокетов
 
 
@@ -113,12 +114,11 @@ func _parse_curve(c: Curve3D, p: Path3D, leg: int = 0):
 	var total := c.get_baked_length()
 	var up_first := TrackMeshBuilder.frame(c, 0.0, total).u
 	var up_last := TrackMeshBuilder.frame(c, total, total).u
-	var own_path := get_comp(C_Path) as C_Path
-	_add_socket_if_unique(p_first, d_first, true, leg, up_first, own_path.end_network(true) if own_path else &"")
+	_add_socket_if_unique(p_first, d_first, true, leg, up_first)
 	_add_cone(p.transform * p_first, Color.CHARTREUSE)  #debug
 	
 	
-	_add_socket_if_unique(p_last, d_last, false, leg, up_last, own_path.end_network(false) if own_path else &"")
+	_add_socket_if_unique(p_last, d_last, false, leg, up_last)
 	_add_cone(p.transform * p_last, Color.DEEP_PINK)#debug
 
 
@@ -134,10 +134,12 @@ func _add_socket_if_unique(pos: Vector3, dir: Vector3, is_start: bool = false, l
 			
 	var new_socket =  _add_socked_area( pos, dir)
 	new_socket.set_meta(&"joint_up", up)   # XX claude-coaster C5.4: «верх» сокета в кадре Entity, для проверки крена на стыке
-	var sock_net := net if net != &"" else network()   # XX claude-car E2: сеть сокета
-	new_socket.set_meta(&"net", sock_net)
+	# XX claude-car E2: сеть сокета запоминается, только если куск задал её сам (штаны: концы разных сетей). Иначе она считается при проверке
+	# по сети сущности: у двустороннего куска полосы (а с ними и сеть road2) появляются позже сокетов, кешировать её нельзя
+	if net != &"":
+		new_socket.set_meta(&"net", net)
 	sockets.append({
-		"net": sock_net,
+		"net": net,
 		"pos": pos,
 		"out_dir": dir,
 		"socket": new_socket,

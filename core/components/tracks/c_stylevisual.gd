@@ -61,7 +61,7 @@ func on_entity_ready() -> void:
 	if L < 0.01:
 		return
 
-	mesh_node.mesh = TrackMeshBuilder.build_mesh(style, curve, L, false, path.width_scale_fn())
+	mesh_node.mesh = TrackMeshBuilder.build_mesh(style, curve, L, false, path.zone_shift_fn())
 	TrackMeshBuilder.place_sleepers(sleepers.multimesh, style, curve, L)
 	_build_collision(curve, L)
 
@@ -100,11 +100,21 @@ func _build_collision(curve: Curve3D, L: float) -> void:
 	ballast.get_child(0).queue_free()   # заглушка из build_skeleton
 	head.get_child(0).queue_free()
 
-	var cuts := TrackMeshBuilder.collision_cuts(curve, L, false, true, style.collision_end_inset)   # прямая: одна коллизия
 	var own_path := get_comp(C_Path) as C_Path
 	var rails := own_path == null or own_path.has_rail_shapes()   # XX claude-car CS1c: у дороги рельсов нет
+	# XX claude-car E2: у штанов основание по коробкам вдоль каждой ноги, у остальных по главной кривой
+	var parts: Array[Dictionary] = own_path.leg_collision() if own_path != null else []
+	if parts.is_empty():
+		parts = [{"curve": curve, "width": -1.0}]
+	for part in parts:
+		_build_collision_part(part.curve, part.width, rails)
+
+
+func _build_collision_part(curve: Curve3D, width: float, rails: bool) -> void:
+	var L := curve.get_baked_length()
+	var cuts := TrackMeshBuilder.collision_cuts(curve, L, false, true, style.collision_end_inset)   # прямая: одна коллизия
 	for i in cuts.size() - 1:
-		var bx := TrackMeshBuilder.segment_boxes(style, curve, L, cuts[i], cuts[i + 1])
+		var bx := TrackMeshBuilder.segment_boxes(style, curve, L, cuts[i], cuts[i + 1], width)
 		var cb := TrackMeshBuilder.new_shape(bx.ballast_size)
 		cb.transform = bx.ballast_xf
 		ballast.add_child(cb)
