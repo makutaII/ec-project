@@ -40,7 +40,8 @@ func has_wire(t: PowerTerminal) -> bool:
 ## Связь устройства (`link`) может нести: terminal, flip (реверсор, скрутка), via (устройство), drop_v (падение В: диод 0.7, светодиодный драйвер),
 ## ohm (сопротивление Ом: резистор). Устройство, которое не проводит (выключатель разомкнут, предохранитель сгорел), просто не отдаёт связь.
 ## Источник другого вида путь не завершает и дальше не проводит. Чистая логика: tests/power_trace_test.tscn
-func trace(start: PowerTerminal, kind: int) -> Dictionary:
+## extra_kinds (W10d, политика PHYSICAL): виды источников, которые тоже засчитываются (вывод рельсов для потребителя шины)
+func trace(start: PowerTerminal, kind: int, extra_kinds: Array = []) -> Dictionary:
 	var res := {"wired": has_wire(start), "reachable": false, "sources": [], "source": null, "flip": false, "drop_v": 0.0, "ohm": 0.0, "via": []}
 	if not res.wired:
 		return res
@@ -63,7 +64,7 @@ func trace(start: PowerTerminal, kind: int) -> Dictionary:
 				continue
 			seen[nt] = true
 			if nt.role == PowerTerminal.Role.SRC:
-				if nt.kind == kind:
+				if nt.kind == kind or extra_kinds.has(nt.kind):
 					(res.sources as Array).append({"terminal": nt, "flip": n[1], "drop_v": n[2], "ohm": n[3], "via": n[4]})
 					# XX claude-wire W9b: перемычки шины: выводы, соединённые с достигнутым, тоже источники этой цепи (мощность складывается)
 					var ties: Array = [[nt, n[1]]]

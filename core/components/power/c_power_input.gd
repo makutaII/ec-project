@@ -133,7 +133,8 @@ func best_source() -> Dictionary:
 		var v := maxf(0.0, base - float(s["drop_v"]) - float(s["ohm"]) * current_a)
 		if v > best_v:
 			best_v = v
-			best = {"volts": v, "flip": bool(s["flip"]), "via": s["via"], "terminal": s["terminal"]}
+			# W10d: вывод рельсов с отрицательной командой подаёт обратную полярность
+			best = {"volts": v, "flip": bool(s["flip"]) != PGM.terminal_inverted(s["terminal"]), "via": s["via"], "terminal": s["terminal"]}
 	return best
 
 

@@ -363,6 +363,8 @@ func bus_powered() -> bool:
 
 ## XX claude-wire W8b: напряжения источников и входов. Шина 12 В (из AccessoryBus), сигнал 5 В при уровне. Сеть 230 В виртуальная (PGM.mains), проводов к ней нет
 const SIGNAL_VOLTS := 5.0
+## XX claude-wire W10d: напряжение на рельсах при команде 100 %, В (шина 12 В, поэтому полный газ перебивает шину)
+const RAIL_FULL_VOLTS := 14.0
 
 
 ## Напряжение, которое отдаёт вывод-источник t (PowerTerminal SRC вида ACCESSORY или SIGNAL), В. 0: источник не отдаёт
@@ -376,7 +378,37 @@ func terminal_volts(t) -> float:   # без типа: в кэше трассы �
 			return bus.voltage(mains, rules.supply_required)
 		PowerTerminal.Kind.SIGNAL:
 			return SIGNAL_VOLTS if t.level else 0.0
+		PowerTerminal.Kind.TRACK:
+			return absf(_rail_signed_volts(t))   # W10d: вывод рельсов для потребителя шины (PHYSICAL), знак см. terminal_inverted
 	return 0.0
+
+
+## XX claude-wire W10d: вывод рельсов отдаёт отрицательное напряжение (обратная полярность). Для остальных источников false
+func terminal_inverted(t) -> bool:
+	if t == null or not is_instance_valid(t) or t.kind != PowerTerminal.Kind.TRACK:
+		return false
+	return _rail_signed_volts(t) < 0.0
+
+
+## Что отдаёт вывод рельсов на клемме t, В со знаком: команда 100 % даёт RAIL_FULL_VOLTS.
+## Только при политике PHYSICAL (иначе 0): рельсы прежде не были источником для чужих потребителей
+func _rail_signed_volts(t: PowerTerminal) -> float:
+	if not mix_physical() or t.role != PowerTerminal.Role.SRC or t.output_label <= 0:
+		return 0.0
+	var o := get_output(t.output_label)
+	var s := get_source_of(t.output_label)
+	if o == null or s == null:
+		return 0.0
+	return PowerSolver.voltage_of(s, o, mains) / maxf(o.v_max, 1.0) * RAIL_FULL_VOLTS
+
+
+## Что вывод рельсов задаёт по команде, В со знаком, без учёта защиты: отключение защитой не должно менять, кто из источников сильнее (W10d)
+func rail_command_volts(label: int) -> float:
+	var o := get_output(label)
+	var s := get_source_of(label)
+	if o == null or s == null or not s.enabled or s.estop:
+		return 0.0
+	return clampf(float(o.command), -o.v_max, o.v_max) / maxf(o.v_max, 1.0) * RAIL_FULL_VOLTS
 
 
 ## Общее напряжение вида без конкретного источника (для входов без трассы): шина, сигнал (0)
@@ -1178,9 +1210,14 @@ func _update_mix() -> void:
 		mix_changed.emit(mix_by_island.size())
 
 
-## Защита от смешения включена: «Реалистичная» (FREE), политика ISOLATE, защита от КЗ не «Нет» (D-3: без защиты только показ)
+## Защита от смешения включена: «Реалистичная» (FREE), политика ISOLATE или PHYSICAL, защита от КЗ не «Нет» (D-3: без защиты только показ)
 func mix_protection_active() -> bool:
-	return rules.connect_policy == DCSRules.ConnectPolicy.FREE and rules.mix_policy == DCSRules.MixPolicy.ISOLATE and short_protection_on()
+	return rules.connect_policy == DCSRules.ConnectPolicy.FREE and short_protection_on()
+
+
+## XX claude-wire W10d: политика «предсказуемое поведение» (только при соединении любых сетей)
+func mix_physical() -> bool:
+	return rules.connect_policy == DCSRules.ConnectPolicy.FREE and rules.mix_policy == DCSRules.MixPolicy.PHYSICAL
 
 
 ## Причина «чужая сеть» у потребителей смешанных островов, чей вид не совпадает ни с одним источником острова (W10c)
@@ -1196,11 +1233,42 @@ func _apply_mix_reasons() -> void:
 		for t in islands.sinks(id):
 			var pt := t as PowerTerminal
 			if not src_kinds.has(pt.kind):
+				if mix_physical() and pt.kind == PowerTerminal.Kind.ACCESSORY and src_kinds.has(PowerTerminal.Kind.TRACK):
+					continue   # W10d: потребитель шины на выводе рельсов питается по модулю напряжения (M2)
 				pt.mix_reason = "чужая сеть"
 				_mix_reason_terms.append(pt)
 
 
-## Защита ISOLATE (W10c): в островах с источниками двух сетей питания (M1) выводы рельсов и шины отключаются защитой `mix`.
+## Какие источники острова с M1 отключает защита `mix`. ISOLATE: оба вида. PHYSICAL (W10d): только слабый, сильный держит узел.
+## Сила: модуль напряжения вывода рельсов по команде против 12 В включённого вывода шины (выключенный вывод ни с кем не спорит).
+## Равны и полярность одна: тока нет, никто не отключается; равны и полярность противоположная: КЗ, отключаются оба.
+## Возвращает {"rails": bool, "bus": bool}
+func _mix_weak(id: int) -> Dictionary:
+	if not mix_physical():
+		return {"rails": true, "bus": true}
+	var rail := 0.0
+	var rail_any := false
+	var bus_any := false
+	for t in islands.sources(id):
+		var pt := t as PowerTerminal
+		if pt.kind == PowerTerminal.Kind.TRACK and pt.output_label > 0:
+			var v := rail_command_volts(pt.output_label)
+			if not rail_any or absf(v) > absf(rail):
+				rail = v
+			rail_any = true
+		elif pt.kind == PowerTerminal.Kind.ACCESSORY:
+			var pr = pt.get_meta(&"bus_out", null)
+			if pr != null and is_instance_valid(pr[0]) and (pr[0] as C_BusSource).output_on(int(pr[1])) and (pr[0] as C_BusSource).mains_ok():
+				bus_any = true
+	if not rail_any or not bus_any:
+		return {"rails": false, "bus": false}
+	var diff := absf(rail) - AccessoryBus.VOLTS
+	if absf(diff) <= 0.5:
+		return {"rails": rail < 0.0, "bus": rail < 0.0}
+	return {"rails": diff < 0.0, "bus": diff > 0.0}
+
+
+## Защита от смешения (W10c, W10d): в островах с источниками двух сетей питания (M1) выводы отключаются защитой `mix`.
 ## Когда смешение ушло, отключённое нами возвращается (даже при ручном сбросе: причина устранена)
 func _apply_mix_protection() -> void:
 	var rails := {}
@@ -1209,11 +1277,13 @@ func _apply_mix_protection() -> void:
 		for id in mix_by_island:
 			if not (mix_by_island[id]["cases"] as Array).has(WireMix.Case.M1):
 				continue
+			var weak := _mix_weak(id)
 			for t in islands.sources(id):
 				var pt := t as PowerTerminal
 				if pt.kind == PowerTerminal.Kind.TRACK and pt.output_label > 0:
-					rails[pt.output_label] = true
-				elif pt.kind == PowerTerminal.Kind.ACCESSORY:
+					if bool(weak["rails"]):
+						rails[pt.output_label] = true
+				elif pt.kind == PowerTerminal.Kind.ACCESSORY and bool(weak["bus"]):
 					var pr = pt.get_meta(&"bus_out", null)
 					if pr != null and is_instance_valid(pr[0]):
 						bus["%d:%d" % [(pr[0] as Object).get_instance_id(), int(pr[1])]] = pr
@@ -1281,7 +1351,9 @@ func _solve_wiring() -> void:
 	for n in get_tree().get_nodes_in_group(&"power_input"):
 		var inp := n as C_PowerInput
 		if inp != null and is_instance_valid(inp.terminal):
-			inp.apply_trace(g.trace(inp.terminal, inp.kind))
+			# W10d, PHYSICAL: потребитель шины видит и выводы рельсов (M2)
+			var extra: Array = [PowerTerminal.Kind.TRACK] if mix_physical() and inp.kind == PowerTerminal.Kind.ACCESSORY else []
+			inp.apply_trace(g.trace(inp.terminal, inp.kind, extra))
 
 
 func _tracks_in_nets() -> int:

@@ -18,8 +18,10 @@ enum ConnectPolicy { STRICT, FREE }
 
 ## XX claude-wire W10c: что делать со смешением сетей (только при ConnectPolicy.FREE, то есть в «Реалистичной»). ISOLATE «защита»:
 ## потребитель чужой сети не питается (причина «чужая сеть»), выводы двух сетей на одном узле отключаются защитой с причиной `mix`
-## (при ShortProtection.NONE защиты нет: только показ). PHYSICAL и DAMAGE позже (ATTN_23 §23.12.3)
-enum MixPolicy { ISOLATE }
+## (при ShortProtection.NONE защиты нет: только показ). XX claude-wire W10d: PHYSICAL «предсказуемое поведение»: потребитель шины на выводе
+## рельсов работает от модуля напряжения (M2), а при выводах двух сетей на одном узле отключается защитой более слабый (M1), сильный держит узел.
+## Клип рельсов на выводе шины остаётся без питания, как при ISOLATE (M3, решение D-2). DAMAGE позже (ATTN_23 §23.12.3)
+enum MixPolicy { ISOLATE, PHYSICAL }
 
 ## Секунд до автосброса защиты при ShortProtection.AUTO
 const AUTO_RESET_S := 3.0
@@ -78,7 +80,7 @@ static func from_dict(d: Dictionary) -> DCSRules:
 	# Сейв без поля (до W10r): «Реалистичная» соединяла всё, остальные пресеты теперь строгие
 	var default_connect := ConnectPolicy.FREE if r.preset == &"realistic" else ConnectPolicy.STRICT
 	r.connect_policy = clampi(int(d.get("connect_policy", int(default_connect))), 0, 1) as ConnectPolicy
-	r.mix_policy = clampi(int(d.get("mix_policy", 0)), 0, 0) as MixPolicy   # W10c: пока одно значение, ISOLATE
+	r.mix_policy = clampi(int(d.get("mix_policy", 0)), 0, MixPolicy.size() - 1) as MixPolicy   # W10c, W10d: ISOLATE или PHYSICAL
 	return r
 
 
