@@ -10,9 +10,15 @@
 [ext_resource type="Script" uid="uid://deljgsmo4bpow" path="res://core/components/comp_settings/selectable_setting.gd" id="8_sl"]
 [ext_resource type="Texture2D" uid="uid://b84xfah1iwf43" path="res://ui/icons/transport/mine-truck.svg" id="9_ic"]
 [ext_resource type="Script" uid="uid://do5hjkm3r2pdg" path="res://core/entity_setting.gd" id="10_es"]
+[ext_resource type="Script" path="res://core/car/car_device_config.gd" id="20_cdc"]
+[ext_resource type="Script" path="res://core/car/car_decoder_config.gd" id="21_dec"]
+
+[sub_resource type="Resource" id="Resource_decoder"]
+script = ExtResource("21_dec")
 
 [sub_resource type="Resource" id="Resource_cfg"]
 script = ExtResource("2_cc")
+devices = Array[ExtResource("20_cdc")]([SubResource("Resource_decoder")])
 length = 12.0
 width = 2.6
 height = 2.9

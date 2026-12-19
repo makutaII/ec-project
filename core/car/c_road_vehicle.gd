@@ -115,6 +115,10 @@ var _hold_s := -1.0         # точка остановки по элемент�
 var _cfg: CarConfig
 var _flags: Array[StringName] = []     # флаги, назначенные в игре (CS4g)
 var _flags_custom := false
+var _devices: Array[CarDeviceConfig] = []   # XX claude-car CS6 D2: устройства, назначенные в игре (копии), если _devices_custom
+var _devices_custom := false
+## Счётчик правок списка устройств: по нему инфопанель перестраивает карточки
+var devices_version := 0
 # Кэш пути под колёсами: шаг в кадр не должен искать компоненты
 var _track: Entity
 var _pc: C_Path
@@ -162,8 +166,11 @@ func is_held() -> bool:
 	return _held
 
 
+## Предел скорости: паспортная скорость, а если на машине стоит ограничитель (D2), то не выше его предела
 func max_speed() -> float:
-	return _config().max_speed if _config() != null else DEFAULT_SPEED
+	var m := _config().max_speed if _config() != null else DEFAULT_SPEED
+	var lim := device(CarDeviceConfig.KIND_SPEED_LIMITER) as CarSpeedLimiterConfig
+	return minf(m, lim.limit) if lim != null else m
 
 
 func accel() -> float:
@@ -225,6 +232,94 @@ static func parse_flags(text: String) -> Array[StringName]:
 		if not f.is_empty() and not res.has(f):
 			res.append(f)
 	return res
+
+
+# ---------- устройства машины (CS6 D2) ----------
+
+## Действующий список устройств: назначенные в игре, иначе паспортные (их не менять: правка идёт через add_device и set_device_param)
+func devices() -> Array[CarDeviceConfig]:
+	if _devices_custom:
+		return _devices
+	var cf := _config()
+	if cf == null:
+		var none: Array[CarDeviceConfig] = []
+		return none
+	return cf.devices
+
+
+func device(kind: StringName) -> CarDeviceConfig:
+	for d in devices():
+		if d != null and d.kind() == kind:
+			return d
+	return null
+
+
+func has_device(kind: StringName) -> bool:
+	return device(kind) != null
+
+
+## Цифровая машина: стоит цифровой декодер. Без него аналоговая, слепая (D7: защита и B1 различают их по этому признаку)
+func is_digital() -> bool:
+	var d := device(CarDeviceConfig.KIND_DECODER) as CarDecoderConfig
+	return d != null and d.digital
+
+
+func has_custom_devices() -> bool:
+	return _devices_custom
+
+
+## Первая правка в игре: копируем паспортный список, дальше правим копию
+func _own_devices() -> Array[CarDeviceConfig]:
+	if not _devices_custom:
+		_devices = []
+		for d in devices():
+			if d != null:
+				_devices.append(d.copy())
+		_devices_custom = true
+	return _devices
+
+
+## Навесить устройство вида kind со значениями по умолчанию. Одно устройство вида на машину: повтор игнорируется
+func add_device(kind: StringName) -> bool:
+	if has_device(kind):
+		return false
+	var c := CarDeviceConfig.for_kind(kind)
+	if c == null:
+		return false
+	_own_devices().append(c)
+	devices_version += 1
+	return true
+
+
+func remove_device(kind: StringName) -> void:
+	var list := _own_devices()
+	for i in list.size():
+		if list[i].kind() == kind:
+			list.remove_at(i)
+			devices_version += 1
+			return
+
+
+## Поменять число устройства (ключ из CarDeviceConfig.params). Значение зажимается в пределы описания
+func set_device_param(kind: StringName, key: StringName, value: Variant) -> void:
+	var d := device(kind)
+	if d == null:
+		return
+	if d.get(key) == value:
+		return
+	var own := _own_devices()
+	for c in own:
+		if c.kind() == kind:
+			c.apply({String(key): value})
+			devices_version += 1
+			return
+
+
+## Вернуть устройства паспорта
+func clear_custom_devices() -> void:
+	_devices = []
+	_devices_custom = false
+	devices_version += 1
 
 
 ## Длина маршрута, по которому едет машина (кэш), ю; для замка развилки в CSM
@@ -494,7 +589,7 @@ func track_idle(dt: float) -> void:
 	else:
 		idle_t = 0.0
 	var limit := CSM.rules.emergency_timeout
-	var now_stuck := limit > 0.0 and idle_t >= limit and CSM.digital_active()
+	var now_stuck := limit > 0.0 and idle_t >= limit and digital_covered()
 	if now_stuck and not stuck:
 		print("🚧 Машина «%s» стоит без движения %.0f с: цифровая система считает её застрявшей" % [entity.name if entity != null else "?", idle_t])
 	stuck = now_stuck
@@ -844,7 +939,7 @@ func _free_step(delta: float) -> void:
 	if _free_grounded:
 		var cf := _config()
 		if motor_on() and not flipped:   # вверх колёсами мотор вхолостую: ходу нет
-			speed = move_toward(speed, cf.max_speed, cf.accel * delta)   # D7: мотор тянет, пока его не отключат
+			speed = move_toward(speed, max_speed(), cf.accel * delta)   # D7: мотор тянет, пока его не отключат
 		else:
 			speed = move_toward(speed, 0.0, cf.motor_drag * delta)   # отключён: редуктор гасит ход, не качение
 	_protect(delta)
@@ -1019,16 +1114,22 @@ func wheel_speed() -> float:
 		return speed
 	match mode:
 		Mode.CRASHED:
-			return _config().max_speed
+			return max_speed()
 		Mode.FREE:
-			return _config().max_speed if (_stalled or flipped or not _free_grounded) else speed
+			return max_speed() if (_stalled or flipped or not _free_grounded) else speed
 	return speed
 
 
-## D7: защита. Есть ли цифровая система, которая снимает мотор у потерявшейся машины: виртуальный контроллер «Простого» или запитанный
-## цифровой контроллер B1 (`CSM.digital_active`); декодер машины D2 дополнит условие (машина с декодером)
+## B1 + D2: видит ли цифровая система эту машину. Система работает (виртуальный контроллер «Простого» или запитанный цифровой контроллер, `CSM.digital_active`)
+## и либо устройства не обязательны (правило `devices_required` выключено: виртуальные устройства), либо на машине цифровой декодер (`is_digital`).
+## Аналоговая машина без декодера для цифровой системы слепая: ни застрявшей, ни защиты
+func digital_covered() -> bool:
+	return CSM.digital_active() and (not CSM.rules.devices_required or is_digital())
+
+
+## D7: защита. Есть ли цифровая система, которая снимает мотор у потерявшейся машины (`digital_covered`)
 func _protection_on() -> bool:
-	return CSM.digital_active()   # B1: виртуальный контроллер «Простого» или запитанный цифровой контроллер; декодер машины D2 дополнит условие
+	return digital_covered()
 
 
 ## D7: мотор тянет впустую (вне провода, упёршись, после аварии) дольше emergency_timeout: защита его отключает
@@ -1237,6 +1338,8 @@ func save_data() -> Dictionary:
 		'on_road': mode != Mode.OFF_ROAD and mode != Mode.FREE,   # D1: катящаяся без провода при загрузке стоит на месте вне дороги
 		'flags_custom': _flags_custom,
 		'flags': ",".join(_flags),
+		'devices_custom': _devices_custom,
+		'devices': _devices.map(func(d: CarDeviceConfig) -> Dictionary: return d.to_dict()),
 	}
 
 
@@ -1244,6 +1347,14 @@ func load_data(data: Dictionary) -> void:
 	_saved_on_road = bool(data.get("on_road", false))
 	if bool(data.get("flags_custom", false)):
 		set_custom_flags(C_RoadVehicle.parse_flags(String(data.get("flags", ""))))
+	if bool(data.get("devices_custom", false)):
+		_devices = []
+		for d in data.get("devices", []):
+			var c := CarDeviceConfig.from_dict(d)
+			if c != null:
+				_devices.append(c)
+		_devices_custom = true
+		devices_version += 1
 
 
 ## Вызывается из SaveManager после того, как все объекты расставлены. Положение и поворот машина уже получила из сейва вместе с

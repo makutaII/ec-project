@@ -10,6 +10,12 @@ class_name InfoRoadVehicleTab extends InfoTab
 var _info: Label
 var _flags: LineEdit
 var _syncing := false
+## XX claude-car CS6 D2: блок «Устройства» (карточки по списку C_RoadVehicle.devices, перестраиваются по devices_version)
+var _dev_list: VBoxContainer
+var _dev_add: OptionButton
+var _dev_reset: Button
+var _dev_hint: Label
+var _dev_ver := -1
 
 
 func _setup() -> void:
@@ -34,6 +40,28 @@ func _setup() -> void:
 	reset.tooltip_text = "Возвращает флаги из паспорта машины (CarConfig.flags)"
 	reset.pressed.connect(_on_reset_pressed)
 	box.add_child(reset)
+	# XX claude-car CS6 D2: устройства машины
+	block_heading(box, "Устройства машины")
+	_dev_hint = Label.new()
+	_dev_hint.theme_type_variation = &"LabelDim"
+	_dev_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_dev_hint.custom_minimum_size = Vector2(120, 0)
+	box.add_child(_dev_hint)
+	_dev_list = VBoxContainer.new()
+	_dev_list.add_theme_constant_override("separation", 8)
+	box.add_child(_dev_list)
+	var arow := HBoxContainer.new()
+	_dev_add = OptionButton.new()
+	arow.add_child(_dev_add)
+	var abtn := Button.new()
+	abtn.text = "Установить"
+	abtn.pressed.connect(_on_dev_add_pressed)
+	arow.add_child(abtn)
+	box.add_child(arow)
+	_dev_reset = Button.new()
+	_dev_reset.text = "Устройства как в паспорте"
+	_dev_reset.pressed.connect(_on_dev_reset_pressed)
+	box.add_child(_dev_reset)
 
 
 func can_show(entity: Entity) -> bool:
@@ -46,6 +74,7 @@ func _veh() -> C_RoadVehicle:
 
 func _on_bind() -> void:
 	_sync_flags()
+	_dev_ver = -1
 	refresh()
 
 
@@ -79,7 +108,111 @@ func refresh() -> void:
 			text += "\nОграничивает: %s (%s)" % [by, String(v.why.get("kind", ""))]
 	if not v.crash.is_empty():
 		text += "\n" + v.crash_text()
+	var cf := CarConfig.from_entity(v.entity)
+	if cf != null and v.max_speed() < cf.max_speed - 0.001:
+		text += "\nПредел скорости %.1f ю/с (паспорт %.1f, ограничитель)" % [v.max_speed(), cf.max_speed]
 	_info.text = text
+	if v.devices_version != _dev_ver:
+		_rebuild_devices(v)
+
+
+# ==========================================
+# Устройства машины (CS6 D2)
+# ==========================================
+
+func _rebuild_devices(v: C_RoadVehicle) -> void:
+	_dev_ver = v.devices_version
+	for c in _dev_list.get_children():
+		c.queue_free()
+	var list := v.devices()
+	_dev_hint.text = ("Устройства назначены в игре." if v.has_custom_devices() else "Устройства из паспорта.") \
+			+ (" Цифровая машина." if v.is_digital() else " Аналоговая машина, слепая.")
+	if list.is_empty():
+		var empty := Label.new()
+		empty.text = "Устройств нет"
+		empty.theme_type_variation = &"LabelDim"
+		_dev_list.add_child(empty)
+	for d in list:
+		_dev_list.add_child(_build_device(v, d))
+	_dev_add.clear()
+	for k in CarDeviceConfig.KINDS:
+		if not v.has_device(k):
+			_dev_add.add_item(String(CarDeviceConfig.NAMES[k]))
+			_dev_add.set_item_metadata(_dev_add.item_count - 1, k)
+	_dev_add.disabled = _dev_add.item_count == 0
+	_dev_reset.disabled = not v.has_custom_devices()
+
+
+func _build_device(v: C_RoadVehicle, d: CarDeviceConfig) -> Control:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 2)
+	var head := HBoxContainer.new()
+	var name_l := Label.new()
+	name_l.text = String(CarDeviceConfig.NAMES.get(d.kind(), d.kind()))
+	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(name_l)
+	var del := Button.new()
+	del.text = "Снять"
+	del.pressed.connect(_on_dev_remove_pressed.bind(d.kind()))
+	head.add_child(del)
+	box.add_child(head)
+	var hint := Label.new()
+	hint.text = String(CarDeviceConfig.HINTS.get(d.kind(), ""))
+	hint.theme_type_variation = &"LabelDim"
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.custom_minimum_size = Vector2(120, 0)
+	box.add_child(hint)
+	for p in d.params():
+		var row := HBoxContainer.new()
+		if p.type == &"bool":
+			var cb := CheckBox.new()
+			cb.text = String(p.title)
+			cb.button_pressed = bool(d.get(p.key))
+			cb.toggled.connect(_on_dev_param.bind(d.kind(), p.key))
+			row.add_child(cb)
+		else:
+			var lab := Label.new()
+			lab.text = String(p.title)
+			lab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(lab)
+			var sp := SpinBox.new()
+			sp.min_value = float(p.min)
+			sp.max_value = float(p.max)
+			sp.step = float(p.step)
+			sp.value = float(d.get(p.key))
+			sp.value_changed.connect(_on_dev_param.bind(d.kind(), p.key))
+			row.add_child(sp)
+		box.add_child(row)
+	return box
+
+
+func _on_dev_param(value: Variant, kind: StringName, key: StringName) -> void:
+	var v := _veh()
+	if v != null:
+		v.set_device_param(kind, key, value)
+		_dev_ver = v.devices_version   # свои правки панель не перестраивает: иначе у поля теряется фокус
+
+
+func _on_dev_add_pressed() -> void:
+	var v := _veh()
+	if v == null or _dev_add.item_count == 0 or _dev_add.selected < 0:
+		return
+	v.add_device(_dev_add.get_item_metadata(_dev_add.selected))
+	_rebuild_devices(v)
+
+
+func _on_dev_remove_pressed(kind: StringName) -> void:
+	var v := _veh()
+	if v != null:
+		v.remove_device(kind)
+		_rebuild_devices(v)
+
+
+func _on_dev_reset_pressed() -> void:
+	var v := _veh()
+	if v != null:
+		v.clear_custom_devices()
+		_rebuild_devices(v)
 
 
 ## Поле флагов показывает действующие флаги, подсказка говорит, откуда они
