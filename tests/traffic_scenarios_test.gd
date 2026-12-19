@@ -105,6 +105,56 @@ func _chase() -> TrafficRun:
 	return run
 
 
+## Сценарий 5: очередь на стоп-секции и разъезд после выключения катушки. speed: ускорение времени, probe: печатать состояние передней машины по секундам
+func _queue(label: String, speed: float, probe: bool) -> void:
+	_digital()
+	_power_on()   # в предыдущих сценариях шина могла отключиться защитой: питание заново
+	var a0 := piece(ROAD, Vector3(0, 0, 0))
+	var a1 := piece(STOP, Vector3(0, 0, -15))
+	var a2 := piece(ROAD, Vector3(0, 0, -30))
+	await _settle()
+	var host := a1.get_comp(C_RoadDevices) as C_RoadDevices
+	var coil := host.devices[0]
+	coil.set_enabled(true)
+	var q: Array[C_RoadVehicle] = []
+	for i in 3:
+		q.append(await _car(CAR))
+	await _settle()
+	for i in 3:
+		q[i].snap_to(a0, 0, 1.0 + 6.0 * i, FWD)
+	var run5 := TrafficRun.new()
+	if probe:
+		for sec in 6:
+			await CSM.run_for(1.0, speed, run5)
+			var f := q[2]
+			print("    [зонд очереди] t=%d: мир z %.1f, кусок %s, режим %s, v %.1f, hold_s %.1f, до навеса %.1f, навес «%s»" % [sec + 1, f.entity.global_position.z,
+				(f.state.track.name if f.state.has("track") else "-"), C_RoadVehicle.Mode.keys()[f.mode], f.speed, f._hold_s, f._control_dist(f.state), String(f.hold_device.kind) if f.hold_device != null else "-"])
+		await CSM.run_for(14.0, speed, run5)
+	else:
+		await CSM.run_for(20.0, speed, run5)
+	print("  ожидание (%s): %s" % [label, run5.summary()])
+	check("очередь собралась без аварии (%s)" % label, run5.crashes == 0)
+	var halted := 0
+	for v in q:
+		if v.speed < 0.1:
+			halted += 1
+	check("все три стоят в очереди (%s)" % label, halted == 3)
+	var held := _on_track(q[2], a1) and q[2].mode == C_RoadVehicle.Mode.HALTED and q[2].halt_reason == &"control"
+	check("передняя держится катушкой на стоп-секции (%s)" % label, held)
+	if not held:
+		_diag("очередь", q)
+		print("    [очередь] катушка: enabled %s, can_hold %s, bus_ok %s, holds_for(передней) %s, шина: включена %s, защита %s, сеть %s, виртуальный контроллер %s, датчики обязательны %s, группа «%s»" % [
+			coil.enabled, coil.can_hold(), coil.bus_ok(), coil.holds_for(q[2]), PGM.bus.enabled, PGM.bus.tripped, PGM.mains.on, CSM.rules.virtual_controller, CSM.rules.sensors_required, String(coil.group)])
+	coil.set_enabled(false)
+	var run5b := TrafficRun.new()
+	for v in q:
+		run5b.watch(v, func(c: C_RoadVehicle) -> bool: return _on_track(c, a2))
+	await CSM.run_for(40.0, speed, run5b, func() -> bool: return run5b.all_reached())
+	print("  разъезд (%s): %s" % [label, run5b.summary()])
+	check("катушку выключили: очередь разъехалась без аварии (%s)" % label, run5b.crashes == 0 and run5b.all_reached())
+	await _clear()
+
+
 func _ready() -> void:
 	var saved := CSM.rules.duplicate()
 	var saved_power := [PGM.bus.enabled, PGM.bus.tripped, PGM.mains.on, PGM.rules.supply_required]
@@ -201,50 +251,8 @@ func _ready() -> void:
 	await _clear()
 
 	print("== 5. Очередь на стоп-секции")
-	_digital()
-	_power_on()   # в предыдущих сценариях шина могла отключиться защитой: питание заново
-	var a0 := piece(ROAD, Vector3(0, 0, 0))
-	var a1 := piece(STOP, Vector3(0, 0, -15))
-	var a2 := piece(ROAD, Vector3(0, 0, -30))
-	await _settle()
-	var host := a1.get_comp(C_RoadDevices) as C_RoadDevices
-	var coil := host.devices[0]
-	coil.set_enabled(true)
-	var q: Array[C_RoadVehicle] = []
-	for i in 3:
-		q.append(await _car(CAR))
-	await _settle()
-	for i in 3:
-		q[i].snap_to(a0, 0, 1.0 + 6.0 * i, FWD)
-	# зонд: первые секунды на обычной скорости, по секундам состояние передней машины у стоп-секции
-	var run5 := TrafficRun.new()
-	for sec in 6:
-		await CSM.run_for(1.0, 1.0, run5)
-		var f := q[2]
-		print("    [зонд очереди] t=%d: мир z %.1f, кусок %s, режим %s, v %.1f, hold_s %.1f, до навеса %.1f, навес «%s», devices_of куска стопа это хозяин: %s" % [sec + 1, f.entity.global_position.z,
-			(f.state.track.name if f.state.has("track") else "-"), C_RoadVehicle.Mode.keys()[f.mode], f.speed, f._hold_s, f._control_dist(f.state), String(f.hold_device.kind) if f.hold_device != null else "-", str(CSM.devices_of(a1) == host)])
-	await CSM.run_for(14.0, 1.0, run5)
-	print("  ожидание: ", run5.summary())
-	check("очередь собралась без аварии", run5.crashes == 0)
-	var halted := 0
-	for v in q:
-		if v.speed < 0.1:
-			halted += 1
-	check("все три стоят в очереди", halted == 3)
-	check("передняя держится катушкой на стоп-секции", _on_track(q[2], a1) and q[2].mode == C_RoadVehicle.Mode.HALTED and q[2].halt_reason == &"control")
-	if not (_on_track(q[2], a1) and q[2].mode == C_RoadVehicle.Mode.HALTED):
-		_diag("очередь", q)
-		print("    [очередь] катушка: enabled %s, can_hold %s, bus_ok %s, holds_for(передней) %s, шина: включена %s, защита %s, сеть %s, виртуальный контроллер %s, датчики обязательны %s, группа «%s»" % [
-			coil.enabled, coil.can_hold(), coil.bus_ok(), coil.holds_for(q[2]), PGM.bus.enabled, PGM.bus.tripped, PGM.mains.on, CSM.rules.virtual_controller, CSM.rules.sensors_required, String(coil.group)])
-		print("    [очередь] навесов у куска %d, kind %s, s %.1f, route %d" % [host.devices.size(), String(coil.kind), coil.s, coil.route])
-	coil.set_enabled(false)
-	var run5b := TrafficRun.new()
-	for v in q:
-		run5b.watch(v, func(c: C_RoadVehicle) -> bool: return _on_track(c, a2))
-	await CSM.run_for(40.0, SPEEDUP, run5b, func() -> bool: return run5b.all_reached())
-	print("  разъезд: ", run5b.summary())
-	check("катушку выключили: очередь разъехалась без аварии", run5b.crashes == 0 and run5b.all_reached())
-	await _clear()
+	await _queue("обычная скорость", 1.0, true)
+	await _queue("ускорение %d" % int(SPEEDUP), SPEEDUP, false)
 
 	print("== 6. «Реалистичный» с цифровым контроллером")
 	_analog()
