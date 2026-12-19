@@ -16,7 +16,7 @@ class_name C_RoadVehicle extends Component
 ## Слой пути, по которому ходит машина
 ## C4 b): давление виновной на обломок при опции `crash_push`: доля паспортной скорости под нагрузкой и предел пути, ю
 const CRASH_PUSH_SPEED_FRAC := 0.25
-## C5: машина на соседнем маршруте того же куска мешает, если её ось ближе этой доли ширины моего кузова к моему маршруту (кузовы перекрываются)
+## C5: множитель половины ширины кузова в допуске, насколько ось машины на соседнем маршруте того же куска может быть сдвинута от моего маршрута, чтобы мешать (допуск ещё включает 0.6 длины кузова)
 const SHARED_LATERAL := 1.0
 const CRASH_PUSH_MAX := 60.0
 const ROAD_LAYER := &"roads"
@@ -759,7 +759,7 @@ func _add_shared_leaders(cs: ConstraintSet, st: Dictionary, d0: float, br: float
 	var mine: Curve3D = pc.routes[r]
 	var dir := float(st.dir)
 	var at := float(st.dist)
-	var reach := body_width() * SHARED_LATERAL
+	var reach := body_length() * 0.6 + body_width() * SHARED_LATERAL * 0.5   # кузовы повёрнуты друг к другу на расхождении маршрутов: перекрываются и при смещении осей больше ширины
 	for r2 in pc.routes.size():
 		if r2 == r:
 			continue

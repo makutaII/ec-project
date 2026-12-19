@@ -128,8 +128,8 @@ func _ready() -> void:
 	var bay := piece(BAY, Vector3.ZERO)
 	await _settle()
 	var length := ((bay.get_comp(C_Path) as C_Path).routes[0] as Curve3D).get_baked_length()
-	var feeder := piece(ROAD, Vector3(0, 0, 10.0))   # прямой кусок s20 центрирован: подъезд от z=20 до z=0, где начинается карман (карман и развилка начинаются в своей точке и идут в -Z)
-	var exit_road := piece(ROAD, Vector3(0, 0, -length - 10.0))
+	var feeder := piece(ROAD, Vector3(0, 0, length * 0.5 + 10.0))   # все куски центрированы по своей середине: подъезд стыкуется с началом кармана (z=+L/2), выезд с его концом
+	var exit_road := piece(ROAD, Vector3(0, 0, -(length * 0.5 + 10.0)))
 	await _settle()
 	for d in (bay.get_comp(C_RoadDevices) as C_RoadDevices).devices:
 		d.set_enabled(false)   # стоп и привод остановки не нужны: проверяем слияние, а не остановку у платформы
@@ -177,7 +177,7 @@ func _ready() -> void:
 	var fk := piece(FORK, Vector3.ZERO)
 	await _settle()
 	var flen := ((fk.get_comp(C_Path) as C_Path).routes[0] as Curve3D).get_baked_length()
-	var out := piece(ROAD, Vector3(0, 0, -flen - 10.0))
+	var out := piece(ROAD, Vector3(0, 0, -(flen * 0.5 + 10.0)))
 	await _settle()
 	var s1 := await _car(CAR)
 	var s2 := await _car(CAR)
@@ -224,6 +224,9 @@ func _ready() -> void:
 		if v.speed < 0.1:
 			halted += 1
 	check("все три стоят в очереди", halted == 3)
+	check("передняя держится катушкой на стоп-секции", _on_track(q[2], a1) and q[2].mode == C_RoadVehicle.Mode.HALTED and q[2].halt_reason == &"control")
+	if not (_on_track(q[2], a1) and q[2].mode == C_RoadVehicle.Mode.HALTED):
+		_diag("очередь", q)
 	coil.set_enabled(false)
 	var run5b := TrafficRun.new()
 	for v in q:
