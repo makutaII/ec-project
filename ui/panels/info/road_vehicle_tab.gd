@@ -108,6 +108,13 @@ func refresh() -> void:
 			text += "\nОграничивает: %s (%s)" % [by, String(v.why.get("kind", ""))]
 	if not v.crash.is_empty():
 		text += "\n" + v.crash_text()
+	match v.distance_mode():
+		&"help":
+			text += "\nДистанция: по помощи или цифровой системе"
+		&"ir":
+			text += "\nДистанция: ИК-датчик, дальность %.0f ю" % v.ir_config().range_dist
+		_:
+			text += "\nДистанция: не держит (слепая)"
 	var cf := CarConfig.from_entity(v.entity)
 	if cf != null and v.max_speed() < cf.max_speed - 0.001:
 		text += "\nПредел скорости %.1f ю/с (паспорт %.1f, ограничитель)" % [v.max_speed(), cf.max_speed]

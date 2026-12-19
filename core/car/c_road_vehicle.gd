@@ -264,6 +264,55 @@ func has_custom_devices() -> bool:
 	return _devices_custom
 
 
+# ---------- ИК-датчик дистанции (CS6 D3) ----------
+
+## Виртуальный ИК-датчик для машин, когда устройства не обязательны (правило `devices_required` выключено): числа по умолчанию
+static var _virtual_ir: CarIrDistanceConfig
+
+
+## Помощь дистанции без устройства: опция `distance_assist` или цифровая система, видящая эту машину (B1, D2). Знает всех ведущих индекса движения на любой дальности
+func distance_help() -> bool:
+	return CSM.rules.distance_assist or digital_covered()
+
+
+## ИК-датчик этой машины: установленное устройство, а если устройства не обязательны, виртуальный с числами по умолчанию. Иначе null
+func ir_config() -> CarIrDistanceConfig:
+	var d := device(CarDeviceConfig.KIND_IR_DISTANCE) as CarIrDistanceConfig
+	if d != null:
+		return d
+	if CSM.rules.devices_required:
+		return null
+	if _virtual_ir == null:
+		_virtual_ir = CarIrDistanceConfig.new()
+	return _virtual_ir
+
+
+## Передатчик сзади: ведущую по нему видят датчики идущих следом. Установленное устройство с передатчиком, а если устройства не обязательны, виртуальный
+func ir_transmits() -> bool:
+	var d := device(CarDeviceConfig.KIND_IR_DISTANCE) as CarIrDistanceConfig
+	if d != null:
+		return d.transmitter
+	return not CSM.rules.devices_required
+
+
+## Как машина узнаёт о ведущем: &"help" помощь или цифровая система (любая дальность), &"ir" свой ИК-датчик (в пределах дальности и при передатчике у ведущей),
+## &"none" слепая: ведущих не видит, едет в неё (аварии C4 решают остальное)
+func distance_mode() -> StringName:
+	if distance_help():
+		return &"help"
+	return &"ir" if ir_config() != null else &"none"
+
+
+## Видит ли машина ведущую e, до которой от её передка путь total_ahead (с учётом пройденного по просмотру)
+func _sees_leader(e: TrafficIndex.Entry, total_ahead: float) -> bool:
+	if distance_help():
+		return true
+	var ir := ir_config()
+	if ir == null or e.v == null or not is_instance_valid(e.v) or not e.v.ir_transmits():
+		return false
+	return total_ahead - body_length() * 0.5 - e.half_len <= ir.range_dist
+
+
 ## Первая правка в игре: копируем паспортный список, дальше правим копию
 func _own_devices() -> Array[CarDeviceConfig]:
 	if not _devices_custom:
@@ -500,8 +549,9 @@ func plan_constraints(use_snapshot := false) -> ConstraintSet:
 	var br := maxf(brake(), 0.1)
 	var cs := ConstraintSet.new()
 	cs.add(Constraint.ceiling(_limit_at(state), 0.0, br, &"curve", self))
-	if CSM.distance_on():
-		_add_leaders(cs, state, 0.0, br)   # CS4g, ворота G2 `distance_assist`: не наезжаем на машину впереди
+	var dmode := distance_mode()   # D3: помощь, свой ИК-датчик или слепая
+	if dmode != &"none":
+		_add_leaders(cs, state, 0.0, br)   # CS4g, ворота G2 `distance_assist`, D3: не наезжаем на машину впереди, которую видим
 	if CSM.merge_on():
 		_add_zone_constraints(cs, br)   # CS6 A2, ворота G2: без помощи уступку на слиянии должны давать устройства (C3: по броням зон конфликта)
 	# Элемент управления на текущем куске (стоп-секция, парковка): тормозим до точки остановки
@@ -540,7 +590,7 @@ func plan_constraints(use_snapshot := false) -> ConstraintSet:
 		local = 0.0
 		d += PathAhead.JOINT
 		var entry: Dictionary = seg.state
-		if CSM.distance_on():
+		if dmode != &"none":
 			_add_leaders(cs, entry, d, br)
 		# Элемент управления на следующем куске: остановка у его точки
 		var cd_next := _control_dist(entry)
@@ -686,6 +736,8 @@ func _add_leaders(cs: ConstraintSet, st: Dictionary, d0: float, br: float) -> vo
 
 ## Один ведущий e на расстоянии ahead впереди по пути, d0 пройдено по просмотру (общая часть `_add_leaders` и `_add_shared_leaders`)
 func _add_leader(cs: ConstraintSet, e: TrafficIndex.Entry, d0: float, ahead: float, br: float) -> void:
+	if not _sees_leader(e, d0 + ahead):
+		return   # D3: ИК-датчик не видит (дальше дальности или у ведущей нет передатчика), слепая машина тем более
 	var gap := d0 + ahead - body_length() * 0.5 - e.half_len - FOLLOW_GAP - speed * FOLLOW_HEADWAY
 	var k := Constraint.Kind.OBSTACLE if e.crashed else Constraint.Kind.LEADER
 	cs.add(Constraint.leader(e.speed, gap, br, d0 + ahead, &"follow", e.v, k))
