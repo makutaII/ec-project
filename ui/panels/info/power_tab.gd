@@ -2,7 +2,7 @@ class_name InfoPowerTab extends InfoTab
 
 ###########################
 ## Вкладка «Сеть» (бывшая «Питание»): только чтение. Контур, напряжение и полярность трака, контур, напряжение и потребление локомотива,
-## нагрузка шины. Клип, номер контура, полярность клипа, изостыки и датчик занятости переехали в «Настройки» (блок InfoTrackPowerTab, W10n)
+## нагрузка шины, блоки состояния «Пульт», «Провод», «Прибор», «Проводка секции» (W10p, InfoSourceNetTab и другие). Клип, номер контура, полярность клипа, изостыки и датчик занятости переехали в «Настройки» (блок InfoTrackPowerTab, W10n)
 ###########################
 ## Видна только у объектов с питанием: у трака с C_PowerTrack и у локомотива с C_Engine (U5a.2).
 ## Узлы в info_panel.tscn (PowerTab). Трак обновляется по сигналам PGM (update_tab, on_power_track_updated),
@@ -23,23 +23,34 @@ var _reset_btn: Button
 func _setup() -> void:
 	_build_train_current_row()
 	_build_bus_block()
+	# W10p: блоки состояния «Пульт», «Провод», «Прибор», «Проводка секции» (только чтение, D-13, D-18)
+	_blocks_box = VBoxContainer.new()
+	_blocks_box.add_theme_constant_override("separation", 6)
+	control.add_child(_blocks_box)
+	_embed_blocks([InfoSourceNetTab.new(), InfoWireNetTab.new(), InfoDeviceNetTab.new(), InfoTableNetTab.new()])
 	PGM.sensor_triggered.connect(func(_s: C_OccupancySensor, _o: bool) -> void: update_tab())
 
 
 ## Питание есть у трака с C_PowerTrack и у локомотива с C_Engine, у объектов на шине, у контроллера дорог
 func can_show(entity: Entity) -> bool:
-	return entity != null and (entity.has_comp(C_PowerTrack) or entity.has_comp(C_Engine) or not BusNetInfo.of(entity).is_empty())
+	return entity != null and (entity.has_comp(C_PowerTrack) or entity.has_comp(C_Engine) or not BusNetInfo.of(entity).is_empty() or _blocks_can_show(entity))
 
 
 func components_changed() -> void:
 	if target == null:
 		return
 	update_tab()
+	_bind_blocks()
 	panel.refresh_tab_visibility()
 
 
 func _on_bind() -> void:
 	update_tab()
+	_bind_blocks()
+
+
+func _on_unbind() -> void:
+	_unbind_blocks()
 
 
 ## Кнопка действия в подвале: сброс защиты вывода (видна, только когда вывод отключен защитой)
@@ -101,6 +112,7 @@ func update_tab() -> void:
 		_n("PowerTrainTab").hide()
 	_update_bus()
 	_update_controller()
+	_update_source()
 
 
 ## Трак: контур, напряжение, полярность и состояние цепи в подвале
@@ -123,8 +135,10 @@ func _update_track(power_comp: C_PowerTrack) -> void:
 ## Локомотив: контур, напряжение его источника питания и ток, который он берёт сейчас
 func refresh() -> void:
 	if not target: return
+	_refresh_blocks()
 	_update_bus()
 	_update_controller()
+	_update_source()
 	var engine := target.get_comp(C_Engine) as C_Engine
 	if engine == null: return
 
@@ -205,9 +219,30 @@ func _update_controller() -> void:
 	refresh_footer()
 
 
-## Сброс защиты вывода этого фидера или шины контроллера дорог. Если причина не устранена, защита сработает снова
+## Пульт 3D: защита вывода сработала, сброс источника в подвале рядом с состоянием (W10p, D-14)
+func _update_source() -> void:
+	var ps := target.get_comp(C_PowerSource) as C_PowerSource if target != null else null
+	if ps == null or ps.source == null:
+		return
+	var tripped: PowerOutput = null
+	for o in ps.source.outputs:
+		if o.tripped:
+			tripped = o
+			break
+	footer_message(&"src_trip", ("Вывод %d отключен защитой: %s" % [tripped.label, tripped.state_text()]) if tripped != null else "", &"bad")
+	_reset_btn.text = "Сбросить защиту источника"
+	_reset_btn.visible = tripped != null
+	refresh_footer()
+
+
+## Сброс защиты вывода этого фидера, источника пульта или шины контроллера дорог. Если причина не устранена, защита сработает снова
 func _on_reset_pressed() -> void:
 	if not target:
+		return
+	var ps := target.get_comp(C_PowerSource) as C_PowerSource
+	if ps != null and ps.source != null:
+		PGM.reset_protection(ps.source)
+		update_tab()
 		return
 	var ctl := target.get_comp(C_RoadController) as C_RoadController
 	if ctl != null:

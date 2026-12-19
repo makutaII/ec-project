@@ -4,8 +4,8 @@ class_name InfoSwitchboxTab extends InfoTab
 ## Блок «Коммутатор» во вкладке «Настройки» (ATTN_10 D5, U5a.4)
 ###########################
 ## Встроен в InfoSettingsTab (embed). У универсального переключателя, кнопки, реверсора и предохранителя: положение, замена предохранителя, лимит тока, число клемм, вид клемм (рельсы или шина).
+## Состояние прибора читается в блоке «Прибор» вкладки «Сеть» (InfoDeviceNetTab, W10p).
 
-var _state: Label
 var _pos_box: HBoxContainer
 var _fuse_box: VBoxContainer
 var _limit: SpinBox
@@ -25,10 +25,6 @@ var _syncing := false
 func _setup() -> void:
 	var box := make_page("Коммутатор")
 	block_heading(box, "Коммутатор")
-	_state = Label.new()
-	_state.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_state.custom_minimum_size = Vector2(120, 0)
-	box.add_child(_state)
 	_pos_box = HBoxContainer.new()
 	box.add_child(_pos_box)
 
@@ -84,8 +80,8 @@ func _setup() -> void:
 
 
 func can_show(entity: Entity) -> bool:
-	# У контроллера дорог своя шина и свой блок (InfoRoadControllerTab): пустой «Коммутатор» ему не нужен (D-16)
-	return entity != null and not entity.has_comp(C_Ghost) and entity.has_comp(C_PowerDevice) and not entity.has_comp(C_RoadController)
+	# У контроллера дорог и цифрового контроллера своя шина и свой блок: пустой «Коммутатор» им не нужен (D-16)
+	return entity != null and not entity.has_comp(C_Ghost) and entity.has_comp(C_PowerDevice) and not entity.has_comp(C_RoadController) and not entity.has_comp(C_DigitalController)
 
 
 func _on_bind() -> void:
@@ -118,7 +114,6 @@ func refresh() -> void:
 		return
 	if _pos_box.get_child_count() != dev.positions():
 		_build_positions(dev)
-	_state.text = "%s: %s" % [dev.title(), dev.state_text()]
 	var fuse := dev as C_Fuse
 	_fuse_box.visible = fuse != null
 	if fuse != null:

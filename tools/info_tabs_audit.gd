@@ -15,7 +15,8 @@ const MAX_KEYS := 6   # сколько объектов группы назыв�
 ## Класс блока -> его заголовок в панели
 const BLOCK_NAMES := {
 	&"InfoTrackPowerTab": "Питание трака", &"InfoSwitchTab": "Стрелка", &"InfoRoadDevicesTab": "Навесы", &"InfoRoadControllerTab": "Контроллер дорог", &"InfoDigitalControllerTab": "Цифровой контроллер",
-	&"InfoRoadVehicleTab": "Машина", &"InfoTableTab": "Стол", &"InfoDevicesTab": "Пульт и провода",
+	&"InfoRoadVehicleTab": "Машина", &"InfoTableTab": "Стол", &"InfoDevicesTab": "Провод", &"InfoFoamSettingsTab": "Лист: толщина", &"InfoSectionsTab": "Секции компонентов",
+	&"InfoSourceNetTab": "Пульт", &"InfoWireNetTab": "Провод (сеть)", &"InfoDeviceNetTab": "Прибор", &"InfoTableNetTab": "Проводка секции",
 	&"InfoSwitchboxTab": "Коммутатор", &"InfoMechTab": "Механизмы, свет, дым", &"InfoTerrainTab": "Лист пенопласта",
 }
 ## Суть содержимого: электрика, вид, поведение, сведения (задана руками, по коду её не вывести)
@@ -23,7 +24,8 @@ const KINDS := {
 	&"InfoMainTab": "сведения", &"InfoPowerTab": "электрика", &"InfoHintsTab": "справка",
 	&"InfoTrackPowerTab": "электрика", &"InfoSwitchTab": "поведение, электрика", &"InfoRoadDevicesTab": "электрика, поведение",
 	&"InfoRoadControllerTab": "электрика, поведение", &"InfoDigitalControllerTab": "электрика, поведение", &"InfoRoadVehicleTab": "поведение", &"InfoTableTab": "стройка, вид",
-	&"InfoDevicesTab": "электрика, вид (цвет провода)", &"InfoSwitchboxTab": "электрика", &"InfoMechTab": "вид, поведение",
+	&"InfoDevicesTab": "электрика, вид (цвет провода)", &"InfoFoamSettingsTab": "стройка", &"InfoSectionsTab": "поведение",
+	&"InfoSourceNetTab": "электрика", &"InfoWireNetTab": "электрика", &"InfoDeviceNetTab": "электрика", &"InfoTableNetTab": "электрика", &"InfoSwitchboxTab": "электрика", &"InfoMechTab": "вид, поведение",
 	&"InfoTerrainTab": "стройка, вид",
 }
 const SECTION_KINDS := {"Ложе трака": "стройка, вид", "Портал тоннеля": "вид", "Привод трака": "поведение", "Линия финиша": "поведение"}
@@ -123,6 +125,11 @@ func _rows(panel: InfoPanel, entity: Entity) -> PackedStringArray:
 				rows.append(_row(title, section.title, _section_edits(section), SECTION_KINDS.get(section.title, "?")))
 			_block_rows(rows, title, tab, entity)
 		elif tab is InfoSettingsTab:
+			_block_rows(rows, title, tab, entity)
+		elif tab is InfoPowerTab:
+			var net: Array = []
+			_edits(tab.control, net)
+			rows.append(_row(title, "", net, KINDS.get(_class_of(tab), "?")))
 			_block_rows(rows, title, tab, entity)
 		else:
 			var found: Array = []

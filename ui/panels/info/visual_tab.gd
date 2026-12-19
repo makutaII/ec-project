@@ -74,7 +74,8 @@ static func _collect(entity: Entity) -> Array[InfoSection]:
 		if child is Component and child.has_method(&"get_info_sections"):
 			var comp: Variant = child   # метод есть не у всех компонентов: вызываем без статической проверки
 			for s in comp.get_info_sections():
-				out.append(s)
+				if s.tab == &"view":   # секции «Настройки» показывает InfoSectionsTab
+					out.append(s)
 	return out
 
 

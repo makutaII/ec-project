@@ -121,7 +121,7 @@ func get_info_sections() -> Array[InfoSection]:
 			func() -> float: return float(laps),
 			func(v: float) -> void: set_laps(int(v))),
 		InfoSection.note("Один круг это обычный финиш. Время идёт по головному вагону. Круг засчитывается, когда линию пересёк вагон; стоящий на линии на старте не считается.", &"info"),
-	])]
+	], &"settings")]
 
 
 func save_data() -> Dictionary:

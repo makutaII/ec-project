@@ -86,6 +86,43 @@ func _ready() -> void:
 	_panel._power._on_reset_pressed()
 	check("после сброса защита снята, кнопка скрыта", not road_ctl.bus.tripped and not _panel._power._reset_btn.visible)
 	await _hide(ctl)
+	var digital := await _show("dc_controller.3d.digital_controller_01")
+	check("цифровой контроллер: свой блок, «Коммутатора» и «Прибора» нет", _blocks() == ["InfoDigitalControllerTab"] and not _blocks(InfoPowerTab).has("InfoDeviceNetTab"), "%s %s" % [_blocks(), _blocks(InfoPowerTab)])
+	await _hide(digital)
+
+	print("== W10p. Пульты, приборы, провода, стол, лист, аттракцион")
+	var pult := await _show("dc_controller.3d.dc_3d_2")
+	check("пульт: «Сеть» есть, «Настройки» нет", _tabs().has("Сеть") and not _tabs().has("Настройки"), str(_tabs()))
+	check("пульт: блок «Пульт» в «Сети»", _blocks(InfoPowerTab) == ["InfoSourceNetTab"], str(_blocks(InfoPowerTab)))
+	check("сброс защиты источника скрыт, пока защита не сработала", not _panel._power._reset_btn.visible)
+	var src := (pult.get_comp(C_PowerSource) as C_PowerSource).source
+	src.outputs[0].tripped = true
+	_panel._power.update_tab()
+	check("защита сработала: «Сбросить защиту источника» в подвале «Сети»", _panel._power._reset_btn.visible and _panel._power._reset_btn.text == "Сбросить защиту источника")
+	_panel._power._on_reset_pressed()
+	check("после сброса защита снята, кнопка скрыта", not src.outputs[0].tripped and not _panel._power._reset_btn.visible)
+	await _hide(pult)
+	var wire := await _show("dc_controller.wire.wire_01")
+	check("провод: «Сеть» и «Настройки»", _tabs().has("Сеть") and _tabs().has("Настройки"), str(_tabs()))
+	check("провод: блок «Провод» в обеих", _blocks(InfoPowerTab) == ["InfoWireNetTab"] and _blocks() == ["InfoDevicesTab"] and _heading(InfoDevicesTab) == "Провод")
+	await _hide(wire)
+	var fuse := await _show("dc_controller.switch.fuse_01")
+	check("предохранитель: «Прибор» в «Сети», «Коммутатор» в «Настройках»", _blocks(InfoPowerTab) == ["InfoDeviceNetTab"] and _blocks() == ["InfoSwitchboxTab"], str(_blocks()))
+	await _hide(fuse)
+	var section := await _show("table.section.sec_50x50")
+	check("секция стола: «Проводка секции» в «Сети», «Стол» в «Настройках»", _blocks(InfoPowerTab) == ["InfoTableNetTab"] and _blocks() == ["InfoTableTab"], str(_blocks(InfoPowerTab)))
+	await _hide(section)
+	var foam := await _show("terrain.foam.foam_20x20")
+	check("лист: толщина в «Настройках», стадия в «Виде»", _blocks() == ["InfoFoamSettingsTab"] and _blocks(InfoVisualTab) == ["InfoTerrainTab"] and _tabs().has("Вид"), "%s %s" % [_blocks(), _blocks(InfoVisualTab)])
+	await _hide(foam)
+	for key in ["coaster_track.drive.ride_chain_15", "coaster_track.gate.ride_finish_10"]:
+		var ride := await _show(key)
+		var titles: Array = []
+		for sec in InfoVisualTab._collect(ride):
+			titles.append(sec.title)
+		check("%s: параметры в «Настройках»" % key, _blocks() == ["InfoSectionsTab"], str(_blocks()))
+		check("%s: на «Виде» только ложе" % key, titles == ["Ложе трака"], str(titles))
+		await _hide(ride)
 
 	_panel.queue_free()
 	_factory.free()
@@ -126,11 +163,11 @@ func _tabs() -> PackedStringArray:
 	return res
 
 
-## Классы видимых блоков вкладки «Настройки»
-func _blocks() -> Array:
+## Классы видимых блоков вкладки-хозяина: «Настройки» (по умолчанию), «Сеть» или «Вид»
+func _blocks(host: Script = InfoSettingsTab) -> Array:
 	var res: Array = []
 	for tab in _panel._tabs:
-		if tab is InfoSettingsTab:
+		if is_instance_of(tab, host):
 			for block in tab._blocks:
 				if block.can_show(_panel.current_target):
 					res.append(String((block.get_script() as Script).get_global_name()))
@@ -147,10 +184,9 @@ func _heading(cls: Script) -> String:
 
 func _block(cls: Script) -> InfoTab:
 	for tab in _panel._tabs:
-		if tab is InfoSettingsTab:
-			for block in tab._blocks:
-				if is_instance_of(block, cls):
-					return block
+		for block in tab._blocks:
+			if is_instance_of(block, cls):
+				return block
 	return null
 
 

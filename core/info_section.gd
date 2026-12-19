@@ -17,11 +17,14 @@ class_name InfoSection extends RefCounted
 
 var title := ""
 var rows: Array[Dictionary] = []
+## Где секция показывается: &"view" это вкладка «Вид», &"settings" вкладка «Настройки» (W10p, D-13: что игрок меняет)
+var tab: StringName = &"view"
 
 
-static func make(p_title: String, p_rows: Array) -> InfoSection:
+static func make(p_title: String, p_rows: Array, p_tab: StringName = &"view") -> InfoSection:
 	var s := InfoSection.new()
 	s.title = p_title
+	s.tab = p_tab
 	for r in p_rows:
 		s.rows.append(r)
 	return s

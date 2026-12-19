@@ -294,7 +294,7 @@ func get_info_sections() -> Array[InfoSection]:
 			func(v: float) -> void: gain = v),
 		InfoSection.label("Тянет уклон до", _max_grade_text),
 		InfoSection.note(_hint_text, &"info"),
-	])]
+	], &"settings")]
 
 
 func _hint_text() -> String:
