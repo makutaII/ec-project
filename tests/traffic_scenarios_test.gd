@@ -62,6 +62,13 @@ func _clear() -> void:
 	CSM.crash_groups.clear()
 
 
+## Диагностика сбоя сценария: по каждой машине кусок, место, скорость, режим и ограничения (для разбора по Output)
+func _diag(label: String, vs: Array) -> void:
+	for v in vs:
+		var cv := v as C_RoadVehicle
+		print("    [%s] %s режим %s: %s" % [label, cv.type_name(), C_RoadVehicle.Mode.keys()[cv.mode], C_RoadVehicle.snapshot_line(cv.snapshot())])
+
+
 func _on_track(v: C_RoadVehicle, track: Entity) -> bool:
 	return v.state.has("track") and v.state.track == track
 
@@ -121,8 +128,11 @@ func _ready() -> void:
 	var bay := piece(BAY, Vector3.ZERO)
 	await _settle()
 	var length := ((bay.get_comp(C_Path) as C_Path).routes[0] as Curve3D).get_baked_length()
-	var feeder := piece(ROAD, Vector3(0, 0, length * 0.5 + 10.0))
-	var exit_road := piece(ROAD, Vector3(0, 0, -(length * 0.5 + 10.0)))
+	var feeder := piece(ROAD, Vector3(0, 0, 20.0))   # кусок начинается в своей точке и идёт в -Z: подъезд заканчивается там, где начинается карман
+	var exit_road := piece(ROAD, Vector3(0, 0, -length))
+	await _settle()
+	for d in (bay.get_comp(C_RoadDevices) as C_RoadDevices).devices:
+		d.set_enabled(false)   # стоп и привод остановки не нужны: проверяем слияние, а не остановку у платформы
 	var bus := await _car(BUS)
 	var fast := await _car(CAR)
 	await _settle()
@@ -136,6 +146,8 @@ func _ready() -> void:
 	print("  ", run2.summary())
 	check("аварий нет", run2.crashes == 0)
 	check("обе машины проехали карман и дошли до выезда", run2.all_reached())
+	if run2.crashes > 0 or not run2.all_reached():
+		_diag("карман", [bus, fast])
 	await _clear()
 
 	print("== 3. Встречные на двусторонней дороге")
@@ -147,7 +159,7 @@ func _ready() -> void:
 	var cb := await _car(CAR)
 	await _settle()
 	ca.snap_to(tw[0], 0, 1.0, FWD)
-	cb.snap_to(tw[2], 1, 1.0, BACK)
+	cb.snap_to(tw[2], 1, 19.0, BACK)
 	var run3 := TrafficRun.new()
 	run3.watch(ca, func(v: C_RoadVehicle) -> bool: return _on_track(v, tw[2]))
 	run3.watch(cb, func(v: C_RoadVehicle) -> bool: return _on_track(v, tw[0]))
@@ -155,6 +167,8 @@ func _ready() -> void:
 	print("  ", run3.summary())
 	check("встречные по своим полосам разъехались без аварии", run3.crashes == 0)
 	check("обе доехали до противоположного куска", run3.all_reached())
+	if run3.crashes > 0 or not run3.all_reached():
+		_diag("двусторонняя", [ca, cb])
 	await _clear()
 
 	print("== 4. Развилка")
@@ -162,14 +176,16 @@ func _ready() -> void:
 	var fk := piece(FORK, Vector3.ZERO)
 	await _settle()
 	var flen := ((fk.get_comp(C_Path) as C_Path).routes[0] as Curve3D).get_baked_length()
-	var out := piece(ROAD, Vector3(0, 0, -(flen * 0.5 + 10.0)))
+	var out := piece(ROAD, Vector3(0, 0, -flen))
+	await _settle()
 	var s1 := await _car(CAR)
 	var s2 := await _car(CAR)
 	var br := await _car(CAR)
 	await _settle()
-	s1.snap_to(fk, 0, 6.0, FWD)
-	s2.snap_to(fk, 0, 1.0, FWD)
+	# начало развилки общее для маршрутов: машины разнесены по длине, чтобы не стоять друг в друге
 	br.snap_to(fk, 1, 1.0, FWD)
+	s2.snap_to(fk, 0, 9.0, FWD)
+	s1.snap_to(fk, 0, 17.0, FWD)
 	var run4 := TrafficRun.new()
 	run4.watch(s1, func(v: C_RoadVehicle) -> bool: return _on_track(v, out))
 	run4.watch(s2, func(v: C_RoadVehicle) -> bool: return _on_track(v, out))
@@ -178,6 +194,8 @@ func _ready() -> void:
 	check("колонна по прямой и машина по ответвлению: аварий нет", run4.crashes == 0)
 	check("обе машины по прямой дошли до выезда за развилкой", run4.all_reached())
 	check("машина на ответвлении проехала свой маршрут", run4.distance_of(br) > 5.0)
+	if run4.crashes > 0 or not run4.all_reached() or run4.distance_of(br) <= 5.0:
+		_diag("развилка", [s1, s2, br])
 	await _clear()
 
 	print("== 5. Очередь на стоп-секции")

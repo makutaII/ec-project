@@ -257,6 +257,9 @@ func _ready() -> void:
 
 	print("== 11. аварии")
 	await clear()
+	var rules_before := CSM.rules.duplicate()   # C5: аварии проверяются в аналоговом режиме: в «Стандарте» дистанцию держит помощь, догоняющая не бьётся
+	CSM.apply_preset(CarPresets.REALISTIC)
+	CSM.set_option(&"end_of_road", CarRules.EndOfRoad.HALT)
 	var crashes: Array = []
 	var on_crash := func(c: C_RoadVehicle, v: C_RoadVehicle, r: StringName) -> void: crashes.append([c, v, r])
 	CSM.crashed.connect(on_crash)
@@ -320,6 +323,7 @@ func _ready() -> void:
 		await get_tree().physics_frame
 	check("встречные на соседних полосах (5 ю друг от друга) разъезжаются без аварии", crashes.is_empty())
 	CSM.crashed.disconnect(on_crash)
+	CSM.apply_rules(rules_before)
 
 	await clear()
 	print("== Итого: %s" % ("всё прошло" if _fails == 0 else "провалено проверок: %d" % _fails))

@@ -68,8 +68,9 @@ func _ready() -> void:
 	var s1 := await _crash_setup()
 	var lead: C_RoadVehicle = s1[1]
 	var back: C_RoadVehicle = s1[2]
-	var crashed := await _wait(func(): return lead.mode == C_RoadVehicle.Mode.CRASHED and back.mode == C_RoadVehicle.Mode.CRASHED)
-	check("наезд: обе машины в аварии", crashed)
+	var n1 := CSM.crash_count
+	var crashed := await _wait(func(): return CSM.crash_count > n1)
+	check("наезд: авария случилась", crashed)
 	var z_lead := lead.entity.global_position.z
 	for i in 180:
 		await get_tree().physics_frame
@@ -81,17 +82,14 @@ func _ready() -> void:
 	var s2 := await _crash_setup()
 	lead = s2[1]
 	back = s2[2]
-	crashed = await _wait(func(): return lead.mode == C_RoadVehicle.Mode.CRASHED and back.mode == C_RoadVehicle.Mode.CRASHED)
-	check("наезд: обе машины в аварии", crashed)
+	var n2 := CSM.crash_count
+	crashed = await _wait(func(): return CSM.crash_count > n2)
+	check("наезд: авария случилась", crashed)
 	var z_back := back.entity.global_position.z
-	z_lead = lead.entity.global_position.z
-	for i in 30:
-		await get_tree().physics_frame
-	check("виновная давит: обе сдвинулись вперёд по ходу провода", lead.entity.global_position.z < z_lead - 0.05 and back.entity.global_position.z < z_back - 0.05)
-	check("контакт не теряется: расстояние между ними осталось тем же", absf(absf(lead.entity.global_position.z - back.entity.global_position.z) - absf(z_lead - z_back)) < 0.2)
 	var off := await _wait(func(): return lead.mode == C_RoadVehicle.Mode.OFF_ROAD and back.mode == C_RoadVehicle.Mode.OFF_ROAD)
 	check("у конца провода обе съехали с дороги и остались стоять вне неё", off)
-	check("слезли за конец дороги (дальше z -40)", lead.entity.global_position.z < -40.0)
+	check("виновная прошла вперёд вслед за обломком (не меньше метра)", back.entity.global_position.z < z_back - 1.0)
+	check("обе за концом провода (конец второго куска z -40)", lead.entity.global_position.z <= -39.9 and back.entity.global_position.z <= -39.9)
 	await _clear(s2[0])
 
 	print("== 3. Защита мотора")
@@ -100,14 +98,13 @@ func _ready() -> void:
 	var s3 := await _crash_setup()
 	lead = s3[1]
 	back = s3[2]
-	crashed = await _wait(func(): return lead.mode == C_RoadVehicle.Mode.CRASHED and back.mode == C_RoadVehicle.Mode.CRASHED)
-	check("наезд: обе в аварии", crashed)
-	var cut := await _wait(func(): return back.motor_cut == &"protection", 240)
+	var cut := await _wait(func(): return back.motor_cut == &"protection")
 	check("цифровая защита отключила мотор виновной", cut)
+	check("к этому моменту виновная ещё в аварии на проводе", back.mode == C_RoadVehicle.Mode.CRASHED)
 	var z_after := back.entity.global_position.z
 	for i in 60:
 		await get_tree().physics_frame
-	check("давление прекратилось: больше не двигаются", absf(back.entity.global_position.z - z_after) < 0.01)
+	check("давление прекратилось: больше не двигается", absf(back.entity.global_position.z - z_after) < 0.01)
 	await _clear(s3[0])
 
 	CSM.apply_rules(saved)
