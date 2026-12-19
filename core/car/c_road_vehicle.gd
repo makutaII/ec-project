@@ -16,6 +16,8 @@ class_name C_RoadVehicle extends Component
 ## Слой пути, по которому ходит машина
 ## C4 b): давление виновной на обломок при опции `crash_push`: доля паспортной скорости под нагрузкой и предел пути, ю
 const CRASH_PUSH_SPEED_FRAC := 0.25
+## C5: машина на соседнем маршруте того же куска мешает, если её ось ближе этой доли ширины моего кузова к моему маршруту (кузовы перекрываются)
+const SHARED_LATERAL := 1.0
 const CRASH_PUSH_MAX := 60.0
 const ROAD_LAYER := &"roads"
 ## Параметры по умолчанию, если в паспорте нет CarConfig
@@ -675,6 +677,7 @@ static func _safe_behind(lead_v: float, gap: float, br: float) -> float:
 ## d0: сколько уже прошли по просмотру вперёд. За машиной впереди едем не быстрее неё плюс тормозной запас до зазора FOLLOW_GAP (между кузовами) и с выдержкой по времени
 ## FOLLOW_HEADWAY. Стоящая в аварии машина (обломок) даёт вид OBSTACLE. C2: перебор идёт по машинам этой полосы из индекса от границы поиска, а не по всем машинам мира
 func _add_leaders(cs: ConstraintSet, st: Dictionary, d0: float, br: float) -> void:
+	_add_shared_leaders(cs, st, d0, br)
 	var arr := CSM.traffic.lane(st.track, int(st.route))
 	if arr.is_empty():
 		return
@@ -688,9 +691,50 @@ func _add_leaders(cs: ConstraintSet, st: Dictionary, d0: float, br: float) -> vo
 		if e.v == self or e.dir != dir:
 			continue
 		var ahead := (e.dist - at) * dir
-		var gap := d0 + ahead - body_length() * 0.5 - e.half_len - FOLLOW_GAP - speed * FOLLOW_HEADWAY
-		var k := Constraint.Kind.OBSTACLE if e.crashed else Constraint.Kind.LEADER
-		cs.add(Constraint.leader(e.speed, gap, br, d0 + ahead, &"follow", e.v, k))
+		_add_leader(cs, e, d0, ahead, br)
+
+
+## Один ведущий e на расстоянии ahead впереди по пути, d0 пройдено по просмотру (общая часть `_add_leaders` и `_add_shared_leaders`)
+func _add_leader(cs: ConstraintSet, e: TrafficIndex.Entry, d0: float, ahead: float, br: float) -> void:
+	var gap := d0 + ahead - body_length() * 0.5 - e.half_len - FOLLOW_GAP - speed * FOLLOW_HEADWAY
+	var k := Constraint.Kind.OBSTACLE if e.crashed else Constraint.Kind.LEADER
+	cs.add(Constraint.leader(e.speed, gap, br, d0 + ahead, &"follow", e.v, k))
+
+
+## C5: ведущие на других маршрутах того же куска (развилка, карман), пока маршруты идут рядом: у развилки они выходят из одного места и расходятся плавно, кузовы
+## на соседних маршрутах перекрываются на всём начале. Индекс ведёт полосы по (кусок, маршрут), поэтому машину на ответвлении по прежнему коду видели бы только те, что на нём же.
+## Машина на другом маршруте считается ведущей, если по положению (кривая её маршрута в кадре куска) она ближе ширины кузова к моему маршруту и впереди по ходу
+func _add_shared_leaders(cs: ConstraintSet, st: Dictionary, d0: float, br: float) -> void:
+	var track := st.track as Entity
+	if track == null or not is_instance_valid(track):
+		return
+	var pc := track.get_comp(C_Path) as C_Path
+	if pc == null or pc.routes.size() < 2:
+		return
+	var r := int(st.route)
+	if r < 0 or r >= pc.routes.size():
+		return
+	var mine: Curve3D = pc.routes[r]
+	var dir := float(st.dir)
+	var at := float(st.dist)
+	var reach := body_width() * SHARED_LATERAL
+	for r2 in pc.routes.size():
+		if r2 == r:
+			continue
+		var arr := CSM.traffic.lane(track, r2)
+		if arr.is_empty():
+			continue
+		var other: Curve3D = pc.routes[r2]
+		for e in arr:
+			if e.v == self or e.dir != dir:
+				continue
+			var p := other.sample_baked(e.dist)
+			var off := mine.get_closest_offset(p)
+			if mine.sample_baked(off).distance_to(p) > reach:
+				continue   # на своём маршруте, но не на моём пути
+			var ahead := (off - at) * dir
+			if ahead > 0.0:
+				_add_leader(cs, e, d0, ahead, br)
 
 
 # ==========================================

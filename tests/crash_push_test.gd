@@ -89,16 +89,20 @@ func _ready() -> void:
 	var off := await _wait(func(): return lead.mode == C_RoadVehicle.Mode.OFF_ROAD and back.mode == C_RoadVehicle.Mode.OFF_ROAD)
 	check("у конца провода обе съехали с дороги и остались стоять вне неё", off)
 	check("виновная прошла вперёд вслед за обломком (не меньше метра)", back.entity.global_position.z < z_back - 1.0)
-	check("обе за концом провода (конец второго куска z -40)", lead.entity.global_position.z <= -39.9 and back.entity.global_position.z <= -39.9)
+	check("обе за концом провода (конец второго куска z -30)", lead.entity.global_position.z <= -29.9 and back.entity.global_position.z <= -29.9)
 	await _clear(s2[0])
 
 	print("== 3. Защита мотора")
-	CSM.set_option(&"virtual_controller", true)
+	# авария без цифровой системы (при ней машины не разбиваются), потом система включается: защита снимает мотор у виновной, пока она ещё на проводе
 	CSM.set_option(&"emergency_timeout", 0.5)
 	var s3 := await _crash_setup()
 	lead = s3[1]
 	back = s3[2]
-	var cut := await _wait(func(): return back.motor_cut == &"protection")
+	var n3 := CSM.crash_count
+	crashed = await _wait(func(): return CSM.crash_count > n3)
+	check("наезд: авария случилась", crashed)
+	CSM.set_option(&"virtual_controller", true)
+	var cut := await _wait(func(): return back.motor_cut == &"protection", 240)
 	check("цифровая защита отключила мотор виновной", cut)
 	check("к этому моменту виновная ещё в аварии на проводе", back.mode == C_RoadVehicle.Mode.CRASHED)
 	var z_after := back.entity.global_position.z

@@ -66,7 +66,7 @@ func _clear() -> void:
 func _diag(label: String, vs: Array) -> void:
 	for v in vs:
 		var cv := v as C_RoadVehicle
-		print("    [%s] %s режим %s: %s" % [label, cv.type_name(), C_RoadVehicle.Mode.keys()[cv.mode], C_RoadVehicle.snapshot_line(cv.snapshot())])
+		print("    [%s] %s режим %s, мир (%.1f, %.1f): %s" % [label, cv.type_name(), C_RoadVehicle.Mode.keys()[cv.mode], cv.entity.global_position.x, cv.entity.global_position.z, C_RoadVehicle.snapshot_line(cv.snapshot())])
 
 
 func _on_track(v: C_RoadVehicle, track: Entity) -> bool:
@@ -128,8 +128,8 @@ func _ready() -> void:
 	var bay := piece(BAY, Vector3.ZERO)
 	await _settle()
 	var length := ((bay.get_comp(C_Path) as C_Path).routes[0] as Curve3D).get_baked_length()
-	var feeder := piece(ROAD, Vector3(0, 0, 20.0))   # кусок начинается в своей точке и идёт в -Z: подъезд заканчивается там, где начинается карман
-	var exit_road := piece(ROAD, Vector3(0, 0, -length))
+	var feeder := piece(ROAD, Vector3(0, 0, 10.0))   # прямой кусок s20 центрирован: подъезд от z=20 до z=0, где начинается карман (карман и развилка начинаются в своей точке и идут в -Z)
+	var exit_road := piece(ROAD, Vector3(0, 0, -length - 10.0))
 	await _settle()
 	for d in (bay.get_comp(C_RoadDevices) as C_RoadDevices).devices:
 		d.set_enabled(false)   # стоп и привод остановки не нужны: проверяем слияние, а не остановку у платформы
@@ -158,8 +158,9 @@ func _ready() -> void:
 	var ca := await _car(CAR)
 	var cb := await _car(CAR)
 	await _settle()
-	ca.snap_to(tw[0], 0, 1.0, FWD)
-	cb.snap_to(tw[2], 1, 19.0, BACK)
+	# правостороннее: полоса 1 («вперёд», в -Z), полоса 0 назад (в +Z); snap_to берёт направление у полосы
+	ca.snap_to(tw[0], 1, 1.0, FWD)
+	cb.snap_to(tw[2], 0, 1.0, BACK)
 	var run3 := TrafficRun.new()
 	run3.watch(ca, func(v: C_RoadVehicle) -> bool: return _on_track(v, tw[2]))
 	run3.watch(cb, func(v: C_RoadVehicle) -> bool: return _on_track(v, tw[0]))
@@ -176,7 +177,7 @@ func _ready() -> void:
 	var fk := piece(FORK, Vector3.ZERO)
 	await _settle()
 	var flen := ((fk.get_comp(C_Path) as C_Path).routes[0] as Curve3D).get_baked_length()
-	var out := piece(ROAD, Vector3(0, 0, -flen))
+	var out := piece(ROAD, Vector3(0, 0, -flen - 10.0))
 	await _settle()
 	var s1 := await _car(CAR)
 	var s2 := await _car(CAR)
@@ -186,6 +187,7 @@ func _ready() -> void:
 	br.snap_to(fk, 1, 1.0, FWD)
 	s2.snap_to(fk, 0, 9.0, FWD)
 	s1.snap_to(fk, 0, 17.0, FWD)
+	check("машина на ответвлении видит ведущую на прямой (маршруты рядом)", br.plan_constraints().min_of_tag(&"follow") < INF)
 	var run4 := TrafficRun.new()
 	run4.watch(s1, func(v: C_RoadVehicle) -> bool: return _on_track(v, out))
 	run4.watch(s2, func(v: C_RoadVehicle) -> bool: return _on_track(v, out))
