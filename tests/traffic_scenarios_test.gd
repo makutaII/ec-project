@@ -202,6 +202,7 @@ func _ready() -> void:
 
 	print("== 5. Очередь на стоп-секции")
 	_digital()
+	_power_on()   # в предыдущих сценариях шина могла отключиться защитой: питание заново
 	var a0 := piece(ROAD, Vector3(0, 0, 0))
 	var a1 := piece(STOP, Vector3(0, 0, -15))
 	var a2 := piece(ROAD, Vector3(0, 0, -30))
@@ -227,6 +228,9 @@ func _ready() -> void:
 	check("передняя держится катушкой на стоп-секции", _on_track(q[2], a1) and q[2].mode == C_RoadVehicle.Mode.HALTED and q[2].halt_reason == &"control")
 	if not (_on_track(q[2], a1) and q[2].mode == C_RoadVehicle.Mode.HALTED):
 		_diag("очередь", q)
+		print("    [очередь] катушка: enabled %s, can_hold %s, bus_ok %s, holds_for(передней) %s, шина: включена %s, защита %s, сеть %s, виртуальный контроллер %s, датчики обязательны %s, группа «%s»" % [
+			coil.enabled, coil.can_hold(), coil.bus_ok(), coil.holds_for(q[2]), PGM.bus.enabled, PGM.bus.tripped, PGM.mains.on, CSM.rules.virtual_controller, CSM.rules.sensors_required, String(coil.group)])
+		print("    [очередь] навесов у куска %d, kind %s, s %.1f, route %d" % [host.devices.size(), String(coil.kind), coil.s, coil.route])
 	coil.set_enabled(false)
 	var run5b := TrafficRun.new()
 	for v in q:
