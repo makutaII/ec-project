@@ -216,8 +216,14 @@ func _ready() -> void:
 	await _settle()
 	for i in 3:
 		q[i].snap_to(a0, 0, 1.0 + 6.0 * i, FWD)
+	# зонд: первые секунды на обычной скорости, по секундам состояние передней машины у стоп-секции
 	var run5 := TrafficRun.new()
-	await CSM.run_for(20.0, SPEEDUP, run5)
+	for sec in 6:
+		await CSM.run_for(1.0, 1.0, run5)
+		var f := q[2]
+		print("    [зонд очереди] t=%d: мир z %.1f, кусок %s, режим %s, v %.1f, hold_s %.1f, до навеса %.1f, навес «%s», devices_of куска стопа это хозяин: %s" % [sec + 1, f.entity.global_position.z,
+			(f.state.track.name if f.state.has("track") else "-"), C_RoadVehicle.Mode.keys()[f.mode], f.speed, f._hold_s, f._control_dist(f.state), String(f.hold_device.kind) if f.hold_device != null else "-", str(CSM.devices_of(a1) == host)])
+	await CSM.run_for(14.0, 1.0, run5)
 	print("  ожидание: ", run5.summary())
 	check("очередь собралась без аварии", run5.crashes == 0)
 	var halted := 0
