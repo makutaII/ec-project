@@ -59,29 +59,17 @@ const CATCH_EXTRA := 0.8
 ## Воронка: насколько машина может быть сбоку от оси полосы, ю, и насколько близко должно совпадать направление (косинус угла)
 const CATCH_LATERAL := 0.9
 const CATCH_MIN_COS := 0.5
-## Падение: ускорение, ю/с², и высота, ниже которой машина считается упавшей и снимается с дороги
-const FALL_GRAVITY := 30.0
+## Высота, ниже которой упавшая машина снимается с дороги, ю
 const FALL_KILL_Y := -30.0
-## Высота поверхности под катящейся машиной (стол, дорога, рельсы) берётся лучом вниз от точки выше на PROBE_UP (ступенька вверх) на PROBE_DOWN.
-## Ближе FREE_SNAP над поверхностью машина прилипает к ней (идёт по склону), выше летит и падает
+## Высота поверхности под катящейся машиной (стол, дорога, рельсы) берётся лучом вниз от точки выше на FREE_PROBE_UP (ступенька вверх) на FREE_PROBE_DOWN.
+## Ближе CarTuning free_snap над поверхностью машина прилипает к ней (идёт по склону), выше летит и падает.
+## Числа падения, кувырка, пробы и толкания живут в CarTuning (F3, вкладка «Машина»)
 const FREE_PROBE_UP := 0.6
 const FREE_PROBE_DOWN := 400.0
-const FREE_SNAP := 0.12
-## D7: проба препятствий по ходу (как у вагона, C_Coupler._probe_obstacles): коробка кузова с поднятым низом едет вперёд на шаг плюс запас.
-## Ниже PROBE_LIFT над опорой это поверхность (дорога, стык, ступенька), а не препятствие: так же машина не замечает невысокую неровность и зазор
-## (задел на переезд рельсов, CS5). Слои те же, что у вагона (C_Coupler.PROBE_LAYERS)
-const PROBE_LIFT := 0.6
-const PROBE_LOOKAHEAD := 0.15
-## Масса, которой машина толкает предмет (RigidBody3D): не больше этого, как бы тяжёл предмет, ю·масса/с
-const PUSH_MASS := 1.0
 ## Меньший косинус между ходом толкающей и проводом толкаемой машины: поперёк провода машина не сдвигается
 const SHOVE_MIN_COS := 0.7
-## Кувырок в полёте (математика без ригидбоди): после TUMBLE_DELAY с в воздухе кузов вращается вокруг своей оси X носом вниз,
-## угловое ускорение TUMBLE_ACCEL рад/с² до TUMBLE_MAX_W рад/с. При приземлении накопленный угол решает исход: меньше четверти оборота
-## встаёт на колёса, иначе остаётся вверх колёсами (flipped)
-const TUMBLE_DELAY := 0.15
-const TUMBLE_ACCEL := 6.0
-const TUMBLE_MAX_W := 12.0
+## Глубина цепочки толкания: машина толкает машину, та толкает следующую
+const PUSH_CHAIN := 4
 
 var mode := Mode.OFF_ROAD
 ## Состояние ходьбы {track, route, dist, dir}. Пусто, когда машина не на полосе
@@ -108,6 +96,8 @@ var _air_pitch := 0.0       # D1: накопленный угол кувырка
 var _tumble_w := 0.0        # D1: угловая скорость кувырка, рад/с
 var _stalled := false       # D7: упёрлась в препятствие, мотор тянет (колёса буксуют)
 var _probe_shape: BoxShape3D
+var _blocked := false       # D7: проба пути упёрлась во что-то неподвижное
+var _push_mu := 0.0         # D7: сопротивление толкаемого (трение предмета или машины), ограничивает скорость толкающей
 ## XX claude-car CS6 D7: причина отключения мотора. Пусто: мотор тянет. &"protection" цифровая защита (emergency_timeout), позже &"battery" (D4)
 ## и &"stop" (автоматика дороги). У мотора нет качения: пока он тянет, машина едет, пока не упрётся или не упадёт; отключённый гасится редуктором
 var motor_cut := &""
@@ -994,6 +984,9 @@ func _free_step(delta: float) -> void:
 	var step := _probe_free(fwd, speed * delta)   # D7: упёрлась: едем только до препятствия, мотор тянет
 	if _stalled:
 		speed = 0.0
+	elif _push_mu > 0.0:
+		# толкает: трение толкаемого ограничивает скорость
+		speed = minf(speed, max_speed() / (1.0 + _push_mu * CarTuning.v(&"push_resist")))
 	var pos := entity.global_position + fwd * step
 	_free_dist += step
 	var sy := _surface_y(pos)
@@ -1006,19 +999,19 @@ func _free_step(delta: float) -> void:
 		if not _fall_said:
 			_fall_said = true
 			Toasts.say("Машина «%s» съехала с дороги и упала" % type_name(), Toasts.BAD, Toasts.DEFAULT_SECONDS, StringName("fall:%d" % entity.get_instance_id()))
-		_vy -= FALL_GRAVITY * delta
+		_vy -= CarTuning.v(&"fall_gravity") * delta
 		pos.y += _vy * delta
 		_tumble(delta)
 		if pos.y < FALL_KILL_Y:
 			entity.global_position = pos
 			_lose_road()
 			return
-	elif _vy <= 0.0 and pos.y <= sy + FREE_SNAP:
+	elif _vy <= 0.0 and pos.y <= sy + CarTuning.v(&"free_snap"):
 		pos.y = sy   # на опоре: идём по её высоте
 		_vy = 0.0
 		_free_grounded = true
 	else:
-		_vy -= FALL_GRAVITY * delta
+		_vy -= CarTuning.v(&"fall_gravity") * delta
 		pos.y += _vy * delta
 		_tumble(delta)
 		if _vy <= 0.0 and pos.y <= sy:
@@ -1038,90 +1031,117 @@ func _free_step(delta: float) -> void:
 		_lose_road()   # мотор отключён и ход погашен: стоит на месте вне дороги (с тянущим мотором упёршаяся машина остаётся в FREE и буксует)
 
 
-## D7: проба пути прямо на step: возвращает, сколько машина проехала бы до препятствия (≤ step). Препятствие это любое твёрдое тело или основание
-## на слоях PROBE_LAYERS вагона и другая машина, кроме едущей в том же направлении по проводу (её ведёт логика провода). Упёрлась: _stalled
-## (скорость нуль, мотор тянет, колёса буксуют). Лёгкий предмет (RigidBody3D) и машина сдвигаются: толкание
+## D7: проба пути прямо на step: возвращает, сколько машина проехала бы до препятствия (≤ step). Упёрлась: _stalled (скорость нуль, мотор тянет,
+## колёса буксуют). Лёгкий предмет (RigidBody3D) и машина сдвигаются: толкание, _push_mu это сопротивление толкаемого
 func _probe_free(fwd: Vector3, step: float) -> float:
-	_stalled = false
-	var allowed := step
+	_push_mu = 0.0
+	var allowed := _probe_move(fwd, step, null, 0, speed)
+	_stalled = _blocked
+	return allowed
+
+
+## D7: курс кузова в плоскости (у катящейся машины курс качения: кувырок поворачивает кузов, но не ход)
+func _heading() -> Vector3:
+	if mode == Mode.FREE:
+		return _free_fwd
+	var f := -entity.global_basis.z
+	f.y = 0.0
+	return f.normalized() if f.length_squared() > 0.0001 else Vector3.FORWARD
+
+
+## D7: проба пути по направлению dir (плоскость XZ) на dist: сколько машина смогла бы пройти до препятствия (≤ dist). Препятствие: твёрдое тело или
+## основание на слоях PROBE_LAYERS вагона (как у вагона, C_Coupler._probe_obstacles: коробка кузова с поднятым низом, ход вперёд на шаг плюс запас)
+## и другие машины по точному контуру кузова (CarContact), кроме едущей в ту же сторону по проводу (её ведёт логика провода) и pusher (кто нас толкает).
+## Предмет RigidBody3D получает импульс, машину сдвигает её _shove (цепочкой: толкаемая сама проверяет, что у неё впереди). v_push: скорость толкающей
+func _probe_move(dir: Vector3, dist: float, pusher: C_RoadVehicle, depth: int, v_push: float) -> float:
+	_blocked = false
+	var allowed := dist
 	var cf := _config()
 	var pos := entity.global_position
-	if not flipped and is_inside_tree():
+	var heading := _heading()
+	var lift := CarTuning.v(&"probe_lift")
+	var look := CarTuning.v(&"probe_lookahead")
+	if not flipped and is_inside_tree() and dist + look > 0.0:
 		if _probe_shape == null:
 			_probe_shape = BoxShape3D.new()
-		var h := maxf(cf.height - PROBE_LIFT, 0.1)
+		var h := maxf(cf.height - lift, 0.1)
 		_probe_shape.size = Vector3(cf.width, h, cf.length)
 		var params := PhysicsShapeQueryParameters3D.new()
 		params.shape = _probe_shape
-		params.transform = Transform3D(Basis.looking_at(fwd, Vector3.UP), pos + Vector3.UP * (PROBE_LIFT + h * 0.5))
-		params.motion = fwd * (step + PROBE_LOOKAHEAD)
+		params.transform = Transform3D(Basis.looking_at(heading, Vector3.UP), pos + Vector3.UP * (lift + h * 0.5))
+		params.motion = dir * (dist + look)
 		params.collision_mask = Global.active_layers(C_Coupler.PROBE_LAYERS)
 		params.collide_with_bodies = true
 		params.collide_with_areas = true   # основание трака это Area3D
 		var space := entity.get_world_3d().direct_space_state
 		var res := space.cast_motion(params)
 		if res.size() >= 2 and res[1] < 1.0:
-			allowed = clampf((step + PROBE_LOOKAHEAD) * res[0], 0.0, step)
-			_stalled = true
+			allowed = clampf((dist + look) * res[0], 0.0, dist)
+			_blocked = true
 			params.transform.origin += params.motion * res[1]
 			params.motion = Vector3.ZERO
+			var any_rb := false
+			var static_hit := false
 			for hit in space.intersect_shape(params, 8):
 				var rb := hit.get("collider") as RigidBody3D
-				if rb != null:
-					var rel := speed - rb.linear_velocity.dot(fwd)
-					if rel > 0.0:
-						rb.sleeping = false
-						rb.apply_central_impulse(fwd * rel * minf(rb.mass, PUSH_MASS))
-						_stalled = false   # предмет поехал: толкаем
-						speed *= 0.6
-					break
-	return minf(allowed, _probe_cars(fwd, step, allowed))
-
-
-## D7: другие машины по ходу. Едущая в том же направлении по проводу исключена. Остальных толкаем (shove): не двигается или двигается не на всю
-## глубину внедрения, значит упёрлись
-func _probe_cars(fwd: Vector3, step: float, allowed: float) -> float:
-	var cf := _config()
-	var pos := entity.global_position
-	var side := Vector3(-fwd.z, 0.0, fwd.x)
+				if rb == null:
+					static_hit = true
+					continue
+				any_rb = true
+				var rel := v_push - rb.linear_velocity.dot(dir)
+				if rel > 0.0:
+					rb.sleeping = false
+					rb.apply_central_impulse(dir * rel * minf(rb.mass, CarTuning.v(&"push_mass")))
+				var pm: PhysicsMaterial = rb.physics_material_override
+				_push_mu = maxf(_push_mu, pm.friction if pm != null else CarTuning.v(&"object_friction"))
+			_blocked = static_hit or not any_rb   # одни лёгкие предметы: толкаем, иначе упёрлись
+	var d2 := Vector2(dir.x, dir.z)
+	var h2 := Vector2(heading.x, heading.z)
 	for o in CSM.get_vehicles():
-		if o == self or o.is_held() or o.entity == null or not o.entity.is_inside_tree():
+		if o == self or o == pusher or o.is_held() or o.entity == null or not o.entity.is_inside_tree():
 			continue
+		var oh := o._heading()
+		if o.mode == Mode.DRIVING and o.speed > 0.1 and oh.dot(dir) > 0.5:
+			continue   # едет в ту же сторону по проводу: решает логика провода
 		var oc := o._config()
-		var r := o.entity.global_position - pos
-		r.y = 0.0
-		var along := r.dot(fwd)
-		var hl := (cf.length + oc.length) * 0.5
-		if along <= 0.0 or absf(r.dot(side)) >= (cf.width + oc.width) * 0.5 or along - hl > step + PROBE_LOOKAHEAD:
+		var op := o.entity.global_position
+		var d := CarContact.travel(Vector2(pos.x, pos.z), h2, cf.length * 0.5, cf.width * 0.5, Vector2(op.x, op.z), Vector2(oh.x, oh.z), oc.length * 0.5, oc.width * 0.5, d2)
+		if d > dist + look:
 			continue
-		if o.mode == Mode.DRIVING and o.speed > 0.1:
-			var oh := -o.entity.global_basis.z
-			oh.y = 0.0
-			if oh.normalized().dot(fwd) > 0.5:
-				continue   # едет в ту же сторону по проводу: решает логика провода
-		var gap := maxf(along - hl, 0.0)
-		var overlap := maxf(step - gap, 0.0)
-		var moved := o.shove(fwd, overlap) if overlap > 0.0 else 0.0
-		allowed = minf(allowed, gap + moved)
+		var overlap := maxf(dist - d, 0.0)
+		var moved := o._shove(dir, overlap, self, depth + 1, v_push) if overlap > 0.0 else 0.0
+		allowed = minf(allowed, d + moved)
+		if moved > 0.0:
+			_push_mu = maxf(_push_mu, CarTuning.v(&"car_friction") + o._push_mu)
 		if moved < overlap - 0.001:
-			_stalled = true
+			_blocked = true
 	return allowed
 
 
-## D7: машину толкает другая вдоль dir на dist. Возвращает, на сколько удалось сдвинуть. Вне дороги и вне провода сдвигается свободно, на проводе
-## только вдоль провода (поперёк не движется), сдвинутая за конец провода слезает с него и остаётся вне дороги (вариант b) C4)
+## D7: машину толкает другая вдоль dir на dist. Возвращает, на сколько удалось сдвинуть
 func shove(dir: Vector3, dist: float) -> float:
-	if _held or dist <= 0.0:
+	return _shove(dir, dist, null, 0, speed)
+
+
+## Толкание с цепочкой: сначала смотрим, что впереди у самой толкаемой (стена, другая машина), и сдвигаемся не дальше. Вне дороги и вне провода сдвигается
+## свободно, на проводе только вдоль провода (поперёк не движется), сдвинутая за конец провода слезает с него и остаётся вне дороги (вариант b) C4)
+func _shove(dir: Vector3, dist: float, pusher: C_RoadVehicle, depth: int, v_push: float) -> float:
+	if _held or dist <= 0.0 or depth > PUSH_CHAIN:
+		return 0.0
+	_push_mu = 0.0
+	var allowed := _probe_move(dir, dist, pusher, depth, v_push)
+	_blocked = false
+	if allowed <= 0.0001:
 		return 0.0
 	if mode == Mode.OFF_ROAD or mode == Mode.FREE or _crv == null:
-		entity.global_position += dir * dist
+		entity.global_position += dir * allowed
 		_snap_height()
-		return dist
+		return allowed
 	var gt := _node.global_transform * _crv.sample_baked_with_rotation(_dist)
 	var along := (-gt.basis.z).normalized().dot(dir)   # вдоль возрастания dist по кривой
 	if absf(along) < SHOVE_MIN_COS:
 		return 0.0
-	var w := dist * signf(along)
+	var w := allowed * signf(along)
 	var st := state.duplicate()
 	var flip := signf(w) != float(st.dir)
 	st.dir = signf(w)
@@ -1131,7 +1151,7 @@ func shove(dir: Vector3, dist: float) -> float:
 			nxt.dir = -float(nxt.dir)
 		_set_state(nxt)
 		_apply_pose()
-		return dist
+		return allowed
 	# конец провода: встаём на край и слезаем с него
 	var edge := _len if w > 0.0 else 0.0
 	var rest := maxf(absf(w) - absf(edge - _dist), 0.0)
@@ -1141,14 +1161,20 @@ func shove(dir: Vector3, dist: float) -> float:
 	_lose_road()
 	entity.global_position += dir * rest
 	_snap_height()
-	return dist
+	return allowed
 
 
-## D7: машину, оставшуюся вне дороги, ставим на высоту опоры под ней (стол ниже дороги)
+## D7: машину, оставшуюся вне дороги, ставим на высоту опоры под ней (стол: колёса на его высоте)
 func _snap_height() -> void:
 	var sy := _surface_y(entity.global_position)
 	if not is_nan(sy):
 		entity.global_position.y = sy
+
+
+## ⚡ Машину бросили мимо дороги: колёса на опору под ней (в драге машина парит над столом)
+func on_car_dropped(data: Dictionary) -> void:
+	if int(data.get("lift_levels", 0)) == 0:
+		_snap_height()
 
 
 ## D7: мотор тянет (не отключён автоматикой, защитой или разрядом)
@@ -1218,9 +1244,9 @@ func _push_step(delta: float) -> void:
 ## D1: полёт: после короткой паузы кузов крутится вокруг своей оси X носом вниз
 func _tumble(delta: float) -> void:
 	_air_t += delta
-	if _air_t <= TUMBLE_DELAY:
+	if _air_t <= CarTuning.v(&"tumble_delay"):
 		return
-	_tumble_w = minf(_tumble_w + TUMBLE_ACCEL * delta, TUMBLE_MAX_W)
+	_tumble_w = minf(_tumble_w + CarTuning.v(&"tumble_accel") * delta, CarTuning.v(&"tumble_max_w"))
 	var da := _tumble_w * delta
 	_air_pitch += da
 	entity.global_basis = entity.global_basis.rotated(entity.global_basis.x.normalized(), -da)
@@ -1229,7 +1255,7 @@ func _tumble(delta: float) -> void:
 ## D1: приземление после кувырка: накопленный угол в пределах четверти оборота (в обе стороны) значит на колёса, иначе вверх колёсами
 func _land() -> void:
 	var a := fposmod(_air_pitch + PI, TAU) - PI
-	flipped = _air_t > TUMBLE_DELAY and absf(a) > PI * 0.5
+	flipped = _air_t > CarTuning.v(&"tumble_delay") and absf(a) > deg_to_rad(CarTuning.v(&"flip_deg"))
 	if flipped:
 		var level := Basis.looking_at(_free_fwd, Vector3.UP)
 		entity.global_basis = level.rotated(level.x, PI)
@@ -1243,7 +1269,12 @@ func _surface_y(pos: Vector3) -> float:
 	var from := pos + Vector3.UP * FREE_PROBE_UP
 	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * FREE_PROBE_DOWN, Global.active_layers([&"ground", ROAD_LAYER, &"tracks"]))
 	var hit := entity.get_world_3d().direct_space_state.intersect_ray(q)
-	return NAN if hit.is_empty() else float(hit.position.y) + _ride
+	if hit.is_empty():
+		return NAN
+	# Колёса стоят на столе точно на его высоте; смещение высоты головки над основанием нужно только у дороги и рельсов
+	var col := hit.get("collider") as CollisionObject3D
+	var on_ground := col != null and (col.collision_layer & Global.active_layers([&"ground"])) != 0
+	return float(hit.position.y) + (0.0 if on_ground else _ride)
 
 
 ## D1: «ловит» провод следующего куска, если после разрыва (до GUIDE_GAP) под машиной дорога, ось полосы рядом (воронка CATCH_LATERAL)

@@ -51,6 +51,8 @@ func on_drag_moved(data: Dictionary) -> void:
 
 func on_drag_ended(_data: Dictionary) -> void:
 	_emit_snap(entity)
+	if not is_snapped_to_road:
+		entity.send_event("on_car_dropped", {"lift_levels": lift_levels})   # D7: брошена мимо дороги: колёса на стол, а не в воздухе (в драге она парит на 0.15)
 	entity.send_event("on_select_layer", {"enabled": false})
 	rotation_euler = entity.rotation
 

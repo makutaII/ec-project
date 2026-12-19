@@ -128,8 +128,8 @@ func _ready() -> void:
 	var want := -10.0 - (free_speed * 1.0 + free_speed * free_speed / (2.0 * drag))   # секунда тяги, затем редуктор
 	check("мотор отключён защитой: %s" % String(v.motor_cut), v.motor_cut == &"protection")
 	check("прошла по касательной: x около 0, z около %.1f (получилось %.1f)" % [want, z], absf(v.entity.global_position.x) < 0.3 and absf(z - want) < 4.0)
-	var drop := y_road - v.entity.global_position.y
-	check("на столе кузов ниже, чем на дороге, на высоту головки %.2f (получилось %.2f)" % [v._head_h, drop], absf(drop - v._head_h) < 0.12)
+	var y_table := v.entity.global_position.y
+	check("на столе колёса на его высоте: y = %.2f (стол на 0, на дороге было %.2f)" % [y_table, y_road], absf(y_table) < 0.03 and y_road > y_table)
 
 	print("== 3. Разрыв провода 1 ю")
 	await clear()
@@ -185,7 +185,7 @@ func _ready() -> void:
 	y_road = v.entity.global_position.y
 	await wait_until(func(): return v.mode == C_RoadVehicle.Mode.OFF_ROAD)
 	var y_end := v.entity.global_position.y
-	check("упала на стол и встала на его высоте (получилось %.2f, ждали %.2f)" % [y_end, y_road - v._head_h - 3.0], v.mode == C_RoadVehicle.Mode.OFF_ROAD and absf(y_end - (y_road - v._head_h - 3.0)) < 0.15)
+	check("упала на стол и встала на его высоте (получилось %.2f, ждали -3.00)" % y_end, v.mode == C_RoadVehicle.Mode.OFF_ROAD and absf(y_end + 3.0) < 0.05)
 
 	print("== 7. Съезд с подъёма")
 	await clear()
@@ -204,7 +204,10 @@ func _ready() -> void:
 			break
 		await get_tree().physics_frame
 	check("ушла с подъёма вверх (макс. высота %.2f)" % max_y, took_off and max_y > 1.0)
-	check("приземлилась на стол и встала на нём", v.mode == C_RoadVehicle.Mode.OFF_ROAD and absf(v.entity.global_position.y - (-1.0 + v._ride)) < 0.2)
+	check("приземлилась на стол и встала на нём", v.mode == C_RoadVehicle.Mode.OFF_ROAD and absf(v.entity.global_position.y + 1.0) < 0.05)
+
+	print("== 7б. Гравитация как у вагона")
+	check("падение подчиняется вертикальному масштабу вагона (%.0f ю/с²)" % CarTuning.v(&"fall_gravity"), absf(CarTuning.default_of(&"fall_gravity") - 9.8 * RailPhysics.VERTICAL_SCALE) < 0.01)
 
 	print("== 8. Кувырок при падении")
 	await clear()
@@ -302,6 +305,35 @@ func _ready() -> void:
 	var oz := other.global_position.z
 	check("стоящая вне дороги машина сдвинута (z = %.1f)" % oz, oz < -27.0)
 	check("толкающая не прошла сквозь (разница центров %.1f)" % (v.entity.global_position.z - oz), v.entity.global_position.z - oz > v._config().length * 0.8)
+
+	print("== 14. Толкание машины, повёрнутой поперёк: упор по корпусу")
+	await clear()
+	table(30.0, -120.0)
+	road = spawn(ROAD_PATH, Vector3.ZERO)
+	other = spawn(CAR_PATH, Vector3(0.0, 0.0, -25.0))
+	other.global_basis = Basis(Vector3.UP, PI * 0.5)   # стоит боком к ходу
+	await frames(5)
+	v = await start_car(road)
+	await wait_until(func(): return v.mode == C_RoadVehicle.Mode.FREE)
+	await frames(240)
+	oz = other.global_position.z
+	var cfm := v._config()
+	var gap := v.entity.global_position.z - oz   # расстояние между центрами
+	var want_gap := cfm.length * 0.5 + cfm.width * 0.5   # передок упирается в борт: полудлина толкающей плюс полуширина боком стоящей
+	check("боком стоящую толкает по борту: центры в %.2f ю, ждали около %.2f (по длинам было бы %.2f)" % [gap, want_gap, cfm.length], absf(gap - want_gap) < 0.45)
+
+	print("== 15. Толкаемая машина видит стену перед собой")
+	await clear()
+	table(30.0, -120.0)
+	wall(-34.0, 5.0)
+	road = spawn(ROAD_PATH, Vector3.ZERO)
+	other = spawn(CAR_PATH, Vector3(0.0, 0.0, -25.0))
+	await frames(5)
+	v = await start_car(road)
+	await wait_until(func(): return v.mode == C_RoadVehicle.Mode.FREE)
+	await frames(360)
+	check("толкаемая упёрлась в стену и дальше не прошла (z = %.1f)" % other.global_position.z, other.global_position.z > -34.0 + cfm.length * 0.5 - 0.5)
+	check("толкающая упёрлась в неё и буксует", v._stalled and v.wheel_speed() > 5.0)
 
 	CSM.apply_rules(saved)
 	print("== Итого: %s" % ("всё прошло" if _fails == 0 else "провалено проверок: %d" % _fails))

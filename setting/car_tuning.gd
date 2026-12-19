@@ -1,0 +1,76 @@
+class_name CarTuning extends RefCounted
+
+# XX claude-car CS6 D7 (новый файл)
+###########################
+## CarTuning. Ручки поведения машины вне провода и при столкновениях (D7), F3 вкладка «Машина»
+###########################
+## Числа общие для всех машин, живут в Settings [car_tuning] (переживают перезапуск). Правятся в F3 (DebugCarTab); значения по умолчанию подобраны
+## по ощущению и задают код, пока автор не подберёт свои. Единицы: ю (1 ю = 1 см модели), секунды. Время падения подчиняется тому же вертикальному
+## масштабу, что у вагона (RailPhysics.VERTICAL_SCALE): иначе машина на модели 1:87 падает слишком медленно.
+
+const SECTION := "car_tuning"
+
+const GROUPS: Array[Dictionary] = [
+	{"id": "fall", "title": "Падение и кувырок"},
+	{"id": "probe", "title": "Препятствия и толкание"},
+]
+
+## key, group, подпись, min, max, step, значение по умолчанию, подсказка
+const PARAMS: Array[Array] = [
+	[&"fall_gravity", "fall", "Гравитация, ю/с²", 10.0, 5000.0, 10.0, RailPhysics.G_SLIDE, "9.8 × вертикальный масштаб вагона (RailPhysics.VERTICAL_SCALE 80)"],
+	[&"tumble_delay", "fall", "Пауза до кувырка, с", 0.0, 0.5, 0.005, 0.03, "Сколько в воздухе, прежде чем кузов начнёт вращаться"],
+	[&"tumble_accel", "fall", "Ускорение вращения, рад/с²", 0.0, 1000.0, 1.0, 80.0, "Нос вниз вокруг оси X кузова"],
+	[&"tumble_max_w", "fall", "Предел вращения, рад/с", 0.0, 200.0, 1.0, 40.0, ""],
+	[&"flip_deg", "fall", "Порог переворота, °", 30.0, 180.0, 1.0, 90.0, "Накопленный угол кувырка больше порога: машина остаётся вверх колёсами"],
+	[&"free_snap", "fall", "Прилипание к опоре, ю", 0.0, 1.0, 0.01, 0.12, "Ближе этого над поверхностью машина идёт по ней, выше летит"],
+	[&"probe_lift", "probe", "Низ пробы над опорой, ю", 0.0, 3.0, 0.05, 0.6, "Ниже этого предмет это поверхность (дорога, стык), а не препятствие"],
+	[&"probe_lookahead", "probe", "Запас пробы, ю", 0.0, 2.0, 0.01, 0.15, "Дальше шага, на сколько смотрим вперёд"],
+	[&"push_mass", "probe", "Масса толкания предмета", 0.0, 50.0, 0.1, 1.0, "Импульс предмету не больше массы этого размера"],
+	[&"object_friction", "probe", "μ предмета без материала", 0.0, 5.0, 0.05, 0.5, "Трение толкаемого RigidBody без своего физического материала"],
+	[&"car_friction", "probe", "μ толкаемой машины", 0.0, 5.0, 0.05, 0.6, "Сопротивление толкаемой машины (колёса стоят, юзом)"],
+	[&"push_resist", "probe", "Влияние трения на скорость", 0.0, 20.0, 0.1, 2.0, "Скорость толкающей не выше максимума / (1 + μ × это)"],
+]
+
+static var _vals: Dictionary = {}
+
+
+static func _defs() -> Dictionary:
+	var d := {}
+	for p in PARAMS:
+		d[p[0]] = p
+	return d
+
+
+static func _load() -> void:
+	_vals = {}
+	for p in PARAMS:
+		_vals[p[0]] = float(Settings.get_value(SECTION, String(p[0]), p[6]))
+
+
+static func v(key: StringName) -> float:
+	if _vals.is_empty():
+		_load()
+	return float(_vals.get(key, 0.0))
+
+
+static func default_of(key: StringName) -> float:
+	for p in PARAMS:
+		if p[0] == key:
+			return float(p[6])
+	return 0.0
+
+
+static func set_v(key: StringName, value: float) -> void:
+	if _vals.is_empty():
+		_load()
+	_vals[key] = value
+	Settings.set_value(SECTION, String(key), value)
+
+
+static func reset(key: StringName) -> void:
+	set_v(key, default_of(key))
+
+
+static func reset_all() -> void:
+	for p in PARAMS:
+		set_v(p[0], float(p[6]))

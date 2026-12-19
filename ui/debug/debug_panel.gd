@@ -61,6 +61,7 @@ func _ready() -> void:
 	_add_tab(DebugTuningTab.new(WagonTuning.TAB_TUNING))
 	_add_tab(DebugTuningTab.new(WagonTuning.TAB_SUSPENSION))
 	_add_tab(DebugTuningTab.new(WagonTuning.TAB_LAYOUT))
+	_add_tab(DebugCarTab.new())   # D7: поведение машины вне провода
 	_add_tab(DebugGraphicsTab.new())
 	_add_tab(DebugLabTab.new())
 	_add_tab(DebugEntityTab.new())
