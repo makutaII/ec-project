@@ -162,7 +162,7 @@ API: `RoomBuilder.request_room(id, source)`, где `source` это `&"start"`, 
 
 ## 25.5. Room Studio
 
-Инструмент автора и админа: просмотрщик комнат плюс проверка и пульт управляемых объектов (`core/library/room_studio/room_studio.gd`, интерфейс собирается кодом, [ATTN_22](ATTN_22_library.md) L1c).
+Инструмент автора и админа: просмотрщик комнат плюс проверка и пульт управляемых объектов (`core/library/room_studio/room_studio.gd`, интерфейс собирается кодом, [ATTN_22](ATTN_22_library.md) §22.5.5).
 
 **Запуск.**
 1. Library → кнопка «Room Studio» (кнопки студий прячет `SHOW_AUTHOR_STUDIOS`).

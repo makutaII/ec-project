@@ -221,7 +221,7 @@
 | 4 | Flex | «Змейка» (S-образный flex): готовые формы прямая, дуга, змейка |
 | 5 | Путь вывода | `res://core/library/icon_studio/icons/` |
 | 6 | Расположение | `res://core/library/icon_studio/`, прототип режима Library |
-| 7 | Название Library | режим «Library», экран мастерской «Model Studio» ([ATTN_22](../ATTN_22_library.md) §22.0); `icon_studio` остаётся |
+| 7 | Название Library | режим «Library», экран мастерской «Model Studio» ([ATTN_22](../ATTN_22_library.md) §22.1); `icon_studio` остаётся |
 | 8 | Тень на прозрачном фоне | шейдер пола с `light()` и `ATTENUATION`; `shadow_to_opacity` оставлен вторым способом |
 | 9 | Форматы | выбираются флажками, можно несколько за съёмку; WebP lossless или lossy, JPEG на цвете фона |
 
