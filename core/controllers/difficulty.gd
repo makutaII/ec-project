@@ -115,6 +115,7 @@ func _power_system() -> Dictionary:
 		"changed": PGM.rules_changed,
 		"options": [
 			{"key": &"fidelity", "title": "Токи и лимиты", "ids": [0, 1, 2], "titles": ["Не считаются", "Считаются", "Строгий режим"]},
+			{"key": &"wiring_enabled", "title": "Проводка"},
 			{"key": &"wiring_required", "title": "Проводка обязательна"},
 			{"key": &"supply_required", "title": "Нужна питающая сеть"},
 			{"key": &"conflict_policy", "title": "Конфликт выводов", "ids": [0, 1], "titles": ["Ведёт первый", "Отключает оба"]},

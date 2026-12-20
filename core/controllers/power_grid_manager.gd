@@ -53,6 +53,8 @@ var is_power_layer_active: bool = false
 
 ## XX claude-wire W9e: показаны ли клеммы на объектах (опция «Клеммы» боковой панели, по умолчанию да, как раньше)
 var terminals_visible: bool = true
+## XX claude-wire W10s: проводка есть в игре (DCSRules.wiring_enabled). false: провода ничего не проводят, клемм и кнопки «Провод» нет
+var wiring_enabled: bool = true
 
 # флаг ожидания пересчета сети
 var _recalc_pending: bool = false
@@ -848,7 +850,8 @@ func reset_contour(_cid: int) -> void:
 ## Применить правила: проводка, конфликт, свет, лимиты решателя, изостыки сборщика, питающая сеть. Пересчитывает сеть
 func apply_rules(r: DCSRules) -> void:
 	rules = r if r != null else DCSPresets.make(DCSPresets.STANDARD)
-	wiring_required = rules.wiring_required
+	wiring_enabled = rules.wiring_enabled
+	wiring_required = rules.wiring_required and wiring_enabled   # W10s: без проводки физическая проводка не может быть обязательной
 	conflict_policy = rules.conflict_policy as ConflictPolicy
 	load_for_lights = rules.load_for_lights
 	PowerSolver.supply_required = rules.supply_required
@@ -1338,6 +1341,8 @@ func _solve_wiring() -> void:
 	_bus_ties.clear()
 	islands = WireIslands.new()   # W10a: новый объект, чтобы не менять острова, на которые кто-то уже смотрит
 	for w in get_tree().get_nodes_in_group(&"power_wire"):
+		if not wiring_enabled:
+			break   # XX claude-wire W10s: проводки нет, всё питается виртуально; провода лежат скрытыми и возвращаются с правилом
 		var cw := w as C_Wire
 		if cw != null and cw.is_valid_wire() and not cw.is_illegal():   # XX claude-wire W10r: недопустимый по правилам провод ничего не проводит
 			g.add_wire(cw.a, cw.b, cw.twist)

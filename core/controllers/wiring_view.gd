@@ -52,6 +52,7 @@ var _refresh_queued := false
 
 func _ready() -> void:
 	LYM.plate_visible_changed.connect(_on_plate_changed)
+	PGM.rules_changed.connect(_apply)   # XX claude-wire W10s: правила без проводки прячут провода
 	if entities_root != null:
 		entities_root.child_entered_tree.connect(_on_entity_entered)   # новый провод, машина: прячется по текущему виду
 
@@ -134,7 +135,7 @@ func _on_plate_changed(_on: bool) -> void:
 
 
 func _on_entity_entered(_node: Node) -> void:
-	if _refresh_queued or not (scheme or not is_all_shown()):
+	if _refresh_queued or not (scheme or not is_all_shown() or not PGM.wiring_enabled):
 		return
 	_refresh_queued = true
 	_deferred_refresh.call_deferred()
@@ -142,7 +143,7 @@ func _on_entity_entered(_node: Node) -> void:
 
 func _deferred_refresh() -> void:
 	_refresh_queued = false
-	if is_inside_tree() and (scheme or not is_all_shown()):
+	if is_inside_tree() and (scheme or not is_all_shown() or not PGM.wiring_enabled):
 		_apply()
 
 
@@ -208,6 +209,8 @@ func _enabled_mask() -> int:
 func _should_hide(e: Entity, hosts: Dictionary, enabled: int) -> bool:
 	if e.has_comp(C_TableSection):
 		return false   # плита: кнопка «Плита»
+	if not PGM.wiring_enabled and e.has_comp(C_Wire):
+		return true   # XX claude-wire W10s: проводки нет («Простая»): провода скрыты в любом виде
 	if scheme and not is_connectable(e, hosts):
 		return true
 	var mask := nets_mask(e, hosts)

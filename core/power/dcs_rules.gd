@@ -46,11 +46,14 @@ const AUTO_RESET_S := 3.0
 @export var connect_policy: ConnectPolicy = ConnectPolicy.STRICT
 ## XX claude-wire W10c: политика смешения сетей, действует при connect_policy FREE
 @export var mix_policy: MixPolicy = MixPolicy.ISOLATE
+## XX claude-wire W10s: проводка есть в игре. false («Простая»): кнопки «Провод» и клемм нет, готовые провода скрыты и ничего не проводят,
+## всё питается виртуально (по метке пульта, шина питает потребителей). Провода остаются в партии и возвращаются, когда проводку включили
+@export var wiring_enabled := true
 
 ## XX claude-diff L0: ключи опций (без `preset`): по ним сравнивают с пресетом
 const OPTION_KEYS: Array[StringName] = [
 	&"fidelity", &"wiring_required", &"supply_required", &"conflict_policy", &"short_protection", &"gaps_enabled", &"overheat",
-	&"common_rail", &"dcc_enabled", &"load_for_lights", &"connect_policy", &"mix_policy",
+	&"common_rail", &"dcc_enabled", &"load_for_lights", &"connect_policy", &"mix_policy", &"wiring_enabled",
 ]
 
 
@@ -60,7 +63,7 @@ func to_dict() -> Dictionary:
 		"supply_required": supply_required, "conflict_policy": conflict_policy,
 		"short_protection": int(short_protection), "gaps_enabled": gaps_enabled, "overheat": overheat,
 		"common_rail": common_rail, "dcc_enabled": dcc_enabled, "load_for_lights": load_for_lights,
-		"connect_policy": int(connect_policy), "mix_policy": int(mix_policy),
+		"connect_policy": int(connect_policy), "mix_policy": int(mix_policy), "wiring_enabled": wiring_enabled,
 	}
 
 
@@ -81,6 +84,8 @@ static func from_dict(d: Dictionary) -> DCSRules:
 	var default_connect := ConnectPolicy.FREE if r.preset == &"realistic" else ConnectPolicy.STRICT
 	r.connect_policy = clampi(int(d.get("connect_policy", int(default_connect))), 0, 1) as ConnectPolicy
 	r.mix_policy = clampi(int(d.get("mix_policy", 0)), 0, MixPolicy.size() - 1) as MixPolicy   # W10c, W10d: ISOLATE или PHYSICAL
+	# Сейв без поля (до W10s): проводка была везде, кроме новой «Простой»
+	r.wiring_enabled = bool(d.get("wiring_enabled", r.preset != &"simple"))
 	return r
 
 

@@ -110,6 +110,20 @@ func setup(term_a: PowerTerminal, term_b: PowerTerminal, mid_points: PackedVecto
 func on_added() -> void:
 	name = "C_Wire"
 	add_to_group(&"power_wire")
+	PGM.rules_changed.connect(sync_pick)
+
+
+## XX claude-wire W10s: правила без проводки («Простая»): провод скрыт (WiringView) и мышью не ловится, пока проводку не включили
+func sync_pick() -> void:
+	var layer := _pick_layer()
+	if is_instance_valid(_area):
+		_area.collision_layer = layer
+	for h in end_handles():
+		h.collision_layer = layer
+
+
+func _pick_layer() -> int:
+	return Global.active_layers(["power"]) if PGM.wiring_enabled else 0
 
 
 func _attach() -> void:
@@ -243,7 +257,7 @@ func _ensure_visual() -> void:
 	# область выбора мышью: одна на провод, по форме на отрезок
 	_area = Area3D.new()
 	_area.name = "Hit"
-	_area.collision_layer = Global.active_layers(["power"])
+	_area.collision_layer = _pick_layer()
 	_area.collision_mask = 0
 	_area.monitoring = false
 	_vis.add_child(_area)
@@ -397,7 +411,7 @@ func _add_end_handle(which: StringName, pos: Vector3) -> void:
 	h.name = "End_" + String(which)
 	h.wire = self
 	h.which = which
-	h.collision_layer = Global.active_layers(["power"])
+	h.collision_layer = _pick_layer()
 	h.collision_mask = 0
 	h.monitoring = false
 	h.position = pos

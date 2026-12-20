@@ -215,6 +215,7 @@ func _sync_rules() -> void:
 		"отключает оба" if r.conflict_policy == 1 else "ведёт первый", ["нет", "авто", "ручной сброс"][int(r.short_protection)],
 		"да" if r.gaps_enabled else "нет", "да" if r.load_for_lights else "нет"]
 	_rules_label.text += ", соединение клемм: %s" % ("любых сетей" if r.connect_policy == DCSRules.ConnectPolicy.FREE else "только одной сети")   # XX claude-wire W10r
+	_rules_label.text += ", проводка: %s" % ("есть" if r.wiring_enabled else "нет")   # XX claude-wire W10s
 	if r.connect_policy == DCSRules.ConnectPolicy.FREE:
 		_rules_label.text += ", смешение: %s" % ("предсказуемое поведение" if r.mix_policy == DCSRules.MixPolicy.PHYSICAL else "защита")   # XX claude-wire W10f
 

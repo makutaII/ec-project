@@ -355,9 +355,14 @@ func _sync_game() -> void:
 	for r in _rule_rows:
 		(r.row as SettingRow).set_value(Difficulty.value(r.system, r.key))
 		# XX claude-wire W10f: политика смешения нужна только там, где соединяются любые сети
-		if r.system == &"power" and r.key == &"mix_policy":
-			var free := int(Difficulty.value(&"power", &"connect_policy")) == int(DCSRules.ConnectPolicy.FREE)
-			(r.row as SettingRow).set_available(free, "Действует при соединении клемм «Любых сетей»")
+		# XX claude-wire W10s: без проводки не нужны ни обязательность, ни соединение клемм, ни смешение
+		if r.system == &"power":
+			var wired := bool(Difficulty.value(&"power", &"wiring_enabled"))
+			if r.key == &"wiring_required" or r.key == &"connect_policy":
+				(r.row as SettingRow).set_available(wired, "Действует, когда проводка включена")
+			elif r.key == &"mix_policy":
+				var free := int(Difficulty.value(&"power", &"connect_policy")) == int(DCSRules.ConnectPolicy.FREE)
+				(r.row as SettingRow).set_available(wired and free, "Действует при соединении клемм «Любых сетей» и включённой проводке")
 
 
 # ---------------- Интерфейс ----------------

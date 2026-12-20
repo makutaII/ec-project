@@ -67,6 +67,7 @@ static func create(parent: Node3D, owner_entity: Entity, term_kind: Kind, term_r
 
 func _ready() -> void:
 	PGM.terminals_visibility_changed.connect(_on_terminals_visibility_changed)
+	PGM.rules_changed.connect(refresh_shown)   # XX claude-wire W10s: правила без проводки прячут и клеммы приборов
 	refresh_shown()
 
 
@@ -74,6 +75,8 @@ func _ready() -> void:
 ## клипы на траках, дороги, дома, фонари и прочих потребителей. Клеммы приборов (пульты, контроллеры, контакторы, селекторы, клеммники)
 ## видны всегда: это обслуживание сети. Скрытую клемму нельзя взять мышью
 func is_shown() -> bool:
+	if not PGM.wiring_enabled:
+		return false   # XX claude-wire W10s: проводки нет («Простая»), клемм нет совсем
 	return PGM.terminals_visible or _is_device_terminal()
 
 

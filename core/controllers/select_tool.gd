@@ -553,6 +553,8 @@ func _try_handle_press() -> bool:
 ## XX claude-wire W9d: клик по клемме в Operate начинает провод без кнопки «Провод»: включается WireTool, провод идёт от этой клеммы.
 ## Клемма важнее объекта под ней (пульта или блока). Когда провод кончится или его отменят, WireTool вернёт SelectTool
 func _try_start_wire() -> bool:
+	if not PGM.wiring_enabled:
+		return false   # XX claude-wire W10s: проводки нет («Простая»)
 	var wt: WireTool = controller.wire_tool
 	var target := _wire_target()
 	if target.is_empty():

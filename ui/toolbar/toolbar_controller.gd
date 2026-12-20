@@ -103,6 +103,7 @@ func _ready() -> void:
 
 	# XX claude-wire W9d: «Провод» стоит над кнопками категорий (ToolButtons), виден в Operate
 	_wire_btn = _make_wire_button()
+	PGM.rules_changed.connect(_on_wiring_rule_changed)
 
 	# XX claude-wire W9c: вид Operate (ATTN_23 §23.9). Нажата = показано. «Схема» нажата = включена
 	_plate_btn = _make_wiring_toggle("Плита", "Показать или скрыть столешницу (клавиша P). Блоки и провода под ней видны, когда плиты нет")
@@ -167,6 +168,15 @@ func _on_wire_toggled(on: bool, setting: EntitySetting) -> void:
 	elif _tc.active_tool == _tc.wire_tool:
 		_tc.switch_tool(_tc.select_tool)
 	_wire_btn.set_pressed_no_signal(_tc.active_tool == _tc.wire_tool)   # инструмент мог не включиться (стройка закрыта в «Заезде»)
+
+
+## XX claude-wire W10s: правила без проводки убирают кнопку «Провод» и выключают WireTool; с проводкой кнопка возвращается
+func _on_wiring_rule_changed() -> void:
+	_wire_btn.visible = _mode == &"operate" and PGM.wiring_enabled
+	if not PGM.wiring_enabled and _tc != null and _tc.active_tool == _tc.wire_tool:
+		_tc.switch_tool(_tc.select_tool)
+	if _tc != null:
+		_wire_btn.set_pressed_no_signal(_tc.active_tool == _tc.wire_tool)
 
 
 ## Кнопка «Провод» следует за инструментом: WireTool включили кнопкой, кликом по клемме или выключили Esc
@@ -264,7 +274,7 @@ func show_mode_ui(mode: StringName) -> void:
 	_del_dc_btn.visible = mode == &"operate"
 	_refresh_wiring_buttons()   # XX claude-wire W4
 	_view.tool_buttons().visible = mode == &"operate"   # XX claude-wire W9d: пустой ряд не оставляет зазора над категориями
-	_wire_btn.visible = mode == &"operate"
+	_wire_btn.visible = mode == &"operate" and PGM.wiring_enabled   # XX claude-wire W10s: в «Простой» кнопки «Провод» нет
 	_wire_btn.set_pressed_no_signal(_tc != null and _tc.active_tool == _tc.wire_tool)
 	_view.mode_label().text = _mode_title(mode)
 	_rebuild_category_bar()
