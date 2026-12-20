@@ -28,6 +28,8 @@ signal ticked(dt: float)
 signal crashed(culprit: C_RoadVehicle, victim: C_RoadVehicle, reason: StringName)
 ## XX claude-car C4: машина врезалась в обломок уже идущей аварии (цепочка): новой аварии нет, машина вступает в группу
 signal crash_joined(vehicle: C_RoadVehicle, debris: C_RoadVehicle, group: int)
+## F1: машину ударил вагон поезда (или она врезалась в вагон); поезд не реагирует. train_name название вагона
+signal crashed_by_train(victim: C_RoadVehicle, train_name: String, rel_speed: float)
 
 ## Сколько аварий было с начала сессии
 var crash_count := 0
@@ -487,6 +489,62 @@ func _check_crashes() -> void:
 					if b.get_instance_id() <= a.get_instance_id():
 						continue   # каждую пару один раз
 					_check_pair(a, b)
+	_check_trains(list)   # F1: машины и вагоны
+
+
+## F1 (ATTN_28 P5): машина и вагон. Решения автора: поезд не реагирует, машина получает аварию везде, где её ударили (опция `crashes`, у «Простого» выключена).
+## Вагон это твёрдое тело на слое `trains` (коробка вагона по шасси), машина проверяется своей коробкой по курсу, чуть поменьше (BODY_SHRINK).
+## Проверка только у машин, ещё не в аварии. Разные уровни (эстакада над рельсами) отсекает сама коробка по высоте
+func _check_trains(list: Array[C_RoadVehicle]) -> void:
+	if list.is_empty():
+		return
+	var space := get_world_3d().direct_space_state
+	var mask := Global.active_layers([&"trains"])
+	var box := BoxShape3D.new()
+	for v in list:
+		if v.mode == C_RoadVehicle.Mode.CRASHED:
+			continue
+		var cf := v._config()
+		var f3 := v._heading()
+		var h := maxf(cf.height * 0.8, 0.5)
+		box.size = Vector3(v.body_width() * BODY_SHRINK, h, v.body_length() * BODY_SHRINK)
+		var params := PhysicsShapeQueryParameters3D.new()
+		params.shape = box
+		params.transform = Transform3D(Basis.looking_at(f3, Vector3.UP), v.entity.global_position + Vector3.UP * (h * 0.5 + 0.1))
+		params.collision_mask = mask
+		params.collide_with_bodies = true
+		params.collide_with_areas = false
+		for hit in space.intersect_shape(params, 4):
+			var wagon := _wagon_of(hit.get("collider") as Node)
+			if wagon != null:
+				_train_crash(v, wagon)
+				break
+
+
+## Вагон (сущность с шасси), которому принадлежит тело; null, если это не вагон
+static func _wagon_of(node: Node) -> Entity:
+	while node != null and not node is Entity:
+		node = node.get_parent()
+	var e := node as Entity
+	return e if e != null and e.has_comp(C_Chassis) else null
+
+
+func _train_crash(v: C_RoadVehicle, wagon: Entity) -> void:
+	var ch := wagon.get_comp(C_Chassis) as C_Chassis
+	var idc := wagon.get_comp(C_Identity) as C_Identity
+	var train_name := idc.get_name_e() if idc != null else ""
+	var rel := v.speed + (absf(ch.current_speed) if ch != null else 0.0)
+	var gid := _next_crash_group
+	_next_crash_group += 1
+	crash_groups[gid] = {"id": gid, "culprit": train_name, "victim": v.type_name(), "reason": &"train", "members": [v], "chain": 0}
+	v.set_crashed(&"train", &"victim", null, rel, gid)
+	crash_count += 1
+	crash_log.append({"time": Time.get_ticks_msec(), "reason": &"train", "rel": rel, "culprit": {"name": train_name}, "victim": v.snapshot(), "group": gid, "chained": false})
+	while crash_log.size() > CRASH_LOG_MAX:
+		crash_log.pop_front()
+	print("[CSM авария группа %d] train %.1f ю/с | вагон «%s» | пострадавшая %s" % [gid, rel, train_name, C_RoadVehicle.snapshot_line(v.snapshot())])
+	crashed_by_train.emit(v, train_name, rel)
+	Toasts.say(C_RoadVehicle.crash_message(&"train", train_name, v.type_name(), rel), Toasts.BAD, Toasts.DEFAULT_SECONDS, StringName("crash:g%d" % gid))
 
 
 func _check_pair(a: C_RoadVehicle, b: C_RoadVehicle) -> void:

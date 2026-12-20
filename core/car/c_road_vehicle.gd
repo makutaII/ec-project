@@ -1504,6 +1504,8 @@ func crash_text() -> String:
 			return "Авария: догнала машину впереди (%s)" % v if crash.role == &"culprit" else "Авария: в машину врезалась другая сзади (%s)" % v
 		&"head_on":
 			return "Авария: встречная машина на той же полосе (%s)" % v
+		&"train":
+			return "Авария: столкновение с поездом (%s)" % v
 	return "Авария: машины пересеклись (%s)" % v
 
 
@@ -1527,6 +1529,8 @@ static func crash_message(reason: StringName, culprit_name: String, victim_name:
 			return "Авария: машина «%s» догнала машину «%s» (%s)" % [culprit_name, victim_name, v]
 		&"head_on":
 			return "Авария: встречные машины «%s» и «%s» на одной полосе (%s)" % [culprit_name, victim_name, v]
+		&"train":
+			return "Авария: машина «%s» и вагон «%s» столкнулись (%s)" % [victim_name, culprit_name, v]
 	return "Авария: машины «%s» и «%s» пересеклись (%s)" % [culprit_name, victim_name, v]
 
 
