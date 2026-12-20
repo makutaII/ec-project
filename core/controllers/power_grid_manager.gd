@@ -1287,18 +1287,21 @@ func _apply_mix_protection() -> void:
 					var pr = pt.get_meta(&"bus_out", null)
 					if pr != null and is_instance_valid(pr[0]):
 						bus["%d:%d" % [(pr[0] as Object).get_instance_id(), int(pr[1])]] = pr
-	for cid in mix_nets.keys():
+	# Новые наборы принимаем до сброса: reset_output смотрит в mix_nets и иначе сразу отключил бы вывод снова (W10d)
+	var old_rails := mix_nets
+	var old_bus := _mix_bus
+	mix_nets = rails
+	_mix_bus = bus
+	for cid in old_rails.keys():
 		if not rails.has(cid):
 			var o := get_output(int(cid))
 			if o != null and o.tripped and o.trip_reason == "mix":
 				reset_output(int(cid))
-	for key in _mix_bus.keys():
+	for key in old_bus.keys():
 		if not bus.has(key):
-			var pr = _mix_bus[key]
+			var pr = old_bus[key]
 			if is_instance_valid(pr[0]):
 				(pr[0] as C_BusSource).clear_trip(int(pr[1]))
-	mix_nets = rails
-	_mix_bus = bus
 	_retrip_mix()
 
 
