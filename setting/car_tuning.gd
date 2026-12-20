@@ -9,6 +9,8 @@ class_name CarTuning extends RefCounted
 ## масштабу, что у вагона (RailPhysics.VERTICAL_SCALE): иначе машина на модели 1:87 падает слишком медленно.
 
 const SECTION := "car_tuning"
+## Общие значения по умолчанию для всех машин (в репозитории); «В умолчания» в F3 пишет сюда
+const PATH := "res://data/car_tuning.tres"
 
 const GROUPS: Array[Dictionary] = [
 	{"id": "fall", "title": "Падение и кувырок"},
@@ -32,19 +34,21 @@ const PARAMS: Array[Array] = [
 ]
 
 static var _vals: Dictionary = {}
-
-
-static func _defs() -> Dictionary:
-	var d := {}
-	for p in PARAMS:
-		d[p[0]] = p
-	return d
+static var _data: CarTuningData
+static var _data_loaded := false
 
 
 static func _load() -> void:
 	_vals = {}
 	for p in PARAMS:
-		_vals[p[0]] = float(Settings.get_value(SECTION, String(p[0]), p[6]))
+		_vals[p[0]] = float(Settings.get_value(SECTION, String(p[0]), default_of(p[0])))
+
+
+## Файл умолчаний: сменить (тесты) и перечитать; значения из настроек пользователя пересчитываются заново
+static func use_defaults_file(path: String) -> void:
+	_data = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as CarTuningData if ResourceLoader.exists(path) else null
+	_data_loaded = true
+	_vals = {}
 
 
 static func v(key: StringName) -> float:
@@ -53,11 +57,21 @@ static func v(key: StringName) -> float:
 	return float(_vals.get(key, 0.0))
 
 
-static func default_of(key: StringName) -> float:
+## Число в коде (то, что было бы без файла умолчаний)
+static func code_default(key: StringName) -> float:
 	for p in PARAMS:
 		if p[0] == key:
 			return float(p[6])
 	return 0.0
+
+
+## Значение по умолчанию: из data/car_tuning.tres, если ключ там записан, иначе из кода
+static func default_of(key: StringName) -> float:
+	if not _data_loaded:
+		use_defaults_file(PATH)
+	if _data != null and _data.values.has(String(key)):
+		return float(_data.values[String(key)])
+	return code_default(key)
 
 
 static func set_v(key: StringName, value: float) -> void:
@@ -74,3 +88,33 @@ static func reset(key: StringName) -> void:
 static func reset_all() -> void:
 	for p in PARAMS:
 		set_v(p[0], float(p[6]))
+
+
+## Отличия текущих значений от умолчаний: [{key, label, old, value}]
+static func diff() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for p in PARAMS:
+		var cur := v(p[0])
+		var def := default_of(p[0])
+		if not is_equal_approx(cur, def):
+			out.append({"key": p[0], "label": String(p[2]), "old": def, "value": cur})
+	return out
+
+
+static func diff_text() -> String:
+	var lines: PackedStringArray = []
+	for d in diff():
+		lines.append("%s = %s" % [String(d.key), String.num(d.value, 4)])
+	return "\n".join(lines)
+
+
+## «В умолчания»: записать все текущие значения в файл умолчаний (общие для всех машин, попадают в репозиторий). {ok, message}
+static func save_defaults(path: String = PATH) -> Dictionary:
+	var res := CarTuningData.new()
+	for p in PARAMS:
+		res.values[String(p[0])] = v(p[0])
+	var err := ResourceSaver.save(res, path)
+	if err != OK:
+		return {"ok": false, "message": "Не удалось записать %s (код %d). В собранной игре res:// только для чтения." % [path, err]}
+	use_defaults_file(path)
+	return {"ok": true, "message": "Записано в %s: %d параметров." % [path, PARAMS.size()]}

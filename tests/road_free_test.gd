@@ -207,7 +207,7 @@ func _ready() -> void:
 	check("приземлилась на стол и встала на нём", v.mode == C_RoadVehicle.Mode.OFF_ROAD and absf(v.entity.global_position.y + 1.0) < 0.05)
 
 	print("== 7б. Гравитация как у вагона")
-	check("падение подчиняется вертикальному масштабу вагона (%.0f ю/с²)" % CarTuning.v(&"fall_gravity"), absf(CarTuning.default_of(&"fall_gravity") - 9.8 * RailPhysics.VERTICAL_SCALE) < 0.01)
+	check("падение подчиняется вертикальному масштабу вагона (%.0f ю/с²)" % CarTuning.v(&"fall_gravity"), absf(CarTuning.code_default(&"fall_gravity") - 9.8 * RailPhysics.VERTICAL_SCALE) < 0.01)
 
 	print("== 8. Кувырок при падении")
 	await clear()

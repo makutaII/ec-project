@@ -75,7 +75,7 @@ func _ready() -> void:
 	check("с датчиком читает магниты", v.reads_magnets())
 	await wait_until(func(): return float(v.state.dist) > 12.0)
 	check("прошла S: предел 5 (%.1f)" % v.magnet_limit, absf(v.magnet_limit - 5.0) < 0.01 and absf(v.max_speed() - 5.0) < 0.01)
-	await frames(60)
+	await frames(120)   # торможение от 15 до 5 при тормозе 12 занимает около секунды
 	check("и едет не быстрее предела (%.1f)" % v.speed, v.speed < 5.3)
 	await wait_until(func(): return float(v.state.dist) > 24.0)
 	check("прошла SS в 22 ю: предел снят", v.magnet_limit == 0.0 and absf(v.max_speed() - vmax) < 0.01)

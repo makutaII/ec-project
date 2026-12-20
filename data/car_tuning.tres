@@ -1,0 +1,7 @@
+[gd_resource type="Resource" script_class="CarTuningData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://setting/car_tuning_data.gd" id="1_ctd"]
+
+[resource]
+script = ExtResource("1_ctd")
+values = {}
