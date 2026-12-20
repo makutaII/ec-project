@@ -105,8 +105,9 @@ func _chase() -> TrafficRun:
 	return run
 
 
-## Сценарий 5: очередь на стоп-секции и разъезд после выключения катушки. speed: ускорение времени, probe: печатать состояние передней машины по секундам
-func _queue(label: String, speed: float, probe: bool) -> void:
+## Сценарий 5: стоп-секция. hold: сколько секунд она держит машину (0: до выключения катушки, очередь; больше нуля: остановка с выдержкой, как у автобуса, по паспорту 1 с).
+## speed: ускорение времени
+func _queue(label: String, speed: float, hold: float) -> void:
 	_digital()
 	_power_on()   # в предыдущих сценариях шина могла отключиться защитой: питание заново
 	var a0 := piece(ROAD, Vector3(0, 0, 0))
@@ -115,6 +116,7 @@ func _queue(label: String, speed: float, probe: bool) -> void:
 	await _settle()
 	var host := a1.get_comp(C_RoadDevices) as C_RoadDevices
 	var coil := host.devices[0]
+	coil.hold_time = hold
 	coil.set_enabled(true)
 	var q: Array[C_RoadVehicle] = []
 	for i in 3:
@@ -123,35 +125,29 @@ func _queue(label: String, speed: float, probe: bool) -> void:
 	for i in 3:
 		q[i].snap_to(a0, 0, 1.0 + 6.0 * i, FWD)
 	var run5 := TrafficRun.new()
-	if probe:
-		for sec in 6:
-			await CSM.run_for(1.0, speed, run5)
-			var f := q[2]
-			print("    [зонд очереди] t=%d: мир z %.1f, кусок %s, режим %s, v %.1f, hold_s %.1f, до навеса %.1f, навес «%s»" % [sec + 1, f.entity.global_position.z,
-				(f.state.track.name if f.state.has("track") else "-"), C_RoadVehicle.Mode.keys()[f.mode], f.speed, f._hold_s, f._control_dist(f.state), String(f.hold_device.kind) if f.hold_device != null else "-"])
-		await CSM.run_for(14.0, speed, run5)
-	else:
+	if hold <= 0.0:
 		await CSM.run_for(20.0, speed, run5)
-	print("  ожидание (%s): %s" % [label, run5.summary()])
-	check("очередь собралась без аварии (%s)" % label, run5.crashes == 0)
-	var halted := 0
-	for v in q:
-		if v.speed < 0.1:
-			halted += 1
-	check("все три стоят в очереди (%s)" % label, halted == 3)
-	var held := _on_track(q[2], a1) and q[2].mode == C_RoadVehicle.Mode.HALTED and q[2].halt_reason == &"control"
-	check("передняя держится катушкой на стоп-секции (%s)" % label, held)
-	if not held:
-		_diag("очередь", q)
-		print("    [очередь] катушка: enabled %s, can_hold %s, bus_ok %s, holds_for(передней) %s, шина: включена %s, защита %s, сеть %s, виртуальный контроллер %s, датчики обязательны %s, группа «%s»" % [
-			coil.enabled, coil.can_hold(), coil.bus_ok(), coil.holds_for(q[2]), PGM.bus.enabled, PGM.bus.tripped, PGM.mains.on, CSM.rules.virtual_controller, CSM.rules.sensors_required, String(coil.group)])
-	coil.set_enabled(false)
+		print("  ожидание (%s): %s" % [label, run5.summary()])
+		check("очередь собралась без аварии (%s)" % label, run5.crashes == 0)
+		var halted := 0
+		for v in q:
+			if v.speed < 0.1:
+				halted += 1
+		check("все три стоят в очереди (%s)" % label, halted == 3)
+		var held := _on_track(q[2], a1) and q[2].mode == C_RoadVehicle.Mode.HALTED and q[2].halt_reason == &"control"
+		check("передняя держится катушкой на стоп-секции (%s)" % label, held)
+		if not held:
+			_diag("очередь", q)
+		coil.set_enabled(false)
 	var run5b := TrafficRun.new()
 	for v in q:
 		run5b.watch(v, func(c: C_RoadVehicle) -> bool: return _on_track(c, a2))
 	await CSM.run_for(40.0, speed, run5b, func() -> bool: return run5b.all_reached())
-	print("  разъезд (%s): %s" % [label, run5b.summary()])
-	check("катушку выключили: очередь разъехалась без аварии (%s)" % label, run5b.crashes == 0 and run5b.all_reached())
+	print("  %s (%s): %s" % ["разъезд" if hold <= 0.0 else "остановка с выдержкой", label, run5b.summary()])
+	if hold <= 0.0:
+		check("катушку выключили: очередь разъехалась без аварии (%s)" % label, run5b.crashes == 0 and run5b.all_reached())
+	else:
+		check("каждая постояла на стопе по выдержке и проехала дальше без аварии (%s)" % label, run5b.crashes == 0 and run5b.all_reached())
 	await _clear()
 
 
@@ -251,8 +247,9 @@ func _ready() -> void:
 	await _clear()
 
 	print("== 5. Очередь на стоп-секции")
-	await _queue("обычная скорость", 1.0, true)
-	await _queue("ускорение %d" % int(SPEEDUP), SPEEDUP, false)
+	await _queue("очередь, обычная скорость", 1.0, 0.0)
+	await _queue("очередь, ускорение %d" % int(SPEEDUP), SPEEDUP, 0.0)
+	await _queue("выдержка 1 с, ускорение %d" % int(SPEEDUP), SPEEDUP, 1.0)
 
 	print("== 6. «Реалистичный» с цифровым контроллером")
 	_analog()
