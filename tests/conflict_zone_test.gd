@@ -43,7 +43,7 @@ func _ready() -> void:
 	check("нулевое расстояние: 0", ConflictZone.travel_time(0.0, 3.0, 6.0, 10.0) == 0.0)
 	check("с места на 3 ю при разгоне 6: 1 с", absf(ConflictZone.travel_time(3.0, 0.0, 6.0, 10.0) - 1.0) < 0.001)
 	check("на предельной скорости: d / v", absf(ConflictZone.travel_time(10.0, 10.0, 6.0, 10.0) - 1.0) < 0.001)
-	check("разгон и затем ровно: 10 ю с места, a 5, vmax 5 это 2 с разгона на 2.5 ю и ещё 1.5 с", absf(ConflictZone.travel_time(10.0, 0.0, 5.0, 5.0) - 3.5) < 0.001)
+	check("разгон и затем ровно: 10 ю с места, a 5, vmax 5 это 1 с разгона на 2.5 ю и ещё 1.5 с, всего 2.5 с", absf(ConflictZone.travel_time(10.0, 0.0, 5.0, 5.0) - 2.5) < 0.001)
 	check("ехать нельзя (предел 0): бесконечность", ConflictZone.travel_time(5.0, 0.0, 6.0, 0.0) == INF)
 
 	var va := C_RoadVehicle.new()
