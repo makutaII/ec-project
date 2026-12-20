@@ -324,7 +324,7 @@ func on_lever_pressed(data: Dictionary) -> void:
 	data["consumed"] = true
 	var d := devices[idx]
 	match d.kind:
-		RoadDevice.KIND_STOP:
+		RoadDevice.KIND_STOP, RoadDevice.KIND_CHARGER:
 			d.toggle()
 		RoadDevice.KIND_PARKING:
 			d.release()

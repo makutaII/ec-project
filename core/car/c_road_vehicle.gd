@@ -91,6 +91,7 @@ var _air_t := 0.0           # D1: сколько в воздухе подряд,
 var _air_pitch := 0.0       # D1: накопленный угол кувырка, рад
 var _tumble_w := 0.0        # D1: угловая скорость кувырка, рад/с
 var _stalled := false       # D7: упёрлась в препятствие, мотор тянет (колёса буксуют)
+var _charge := -1.0         # D4: заряд аккумулятора, доля 0..1 (-1: ещё не задан, берётся из паспорта устройства при первом обращении)
 var _probe_shape: BoxShape3D
 var _blocked := false       # D7: проба пути упёрлась во что-то неподвижное
 var _push_mu := 0.0         # D7: сопротивление толкаемого (трение предмета или машины), ограничивает скорость толкающей
@@ -158,11 +159,13 @@ func is_held() -> bool:
 	return _held
 
 
-## Предел скорости: паспортная скорость, а если на машине стоит ограничитель (D2), то не выше его предела
+## Предел скорости: паспортная скорость, а если на машине стоит ограничитель (D2), то не выше его предела; садящийся аккумулятор (D4) снижает его
 func max_speed() -> float:
 	var m := _config().max_speed if _config() != null else DEFAULT_SPEED
 	var lim := device(CarDeviceConfig.KIND_SPEED_LIMITER) as CarSpeedLimiterConfig
-	return minf(m, lim.limit) if lim != null else m
+	if lim != null:
+		m = minf(m, lim.limit)
+	return m * battery_speed_factor()
 
 
 func accel() -> float:
@@ -258,6 +261,112 @@ func is_digital() -> bool:
 
 func has_custom_devices() -> bool:
 	return _devices_custom
+
+
+# ---------- Аккумулятор и зарядка (CS6 D4) ----------
+
+## Ниже этого заряда (доля) аккумулятор садится: предел скорости плавно падает до BATTERY_LOW_SPEED от паспортного, а при нуле мотор отключается (причина &"battery")
+const BATTERY_LOW := 0.15
+const BATTERY_LOW_SPEED := 0.3
+## Заряд, с которого отключённый разрядом мотор снова тянет (гистерезис)
+const BATTERY_RESUME := 0.02
+## Виртуальный аккумулятор для машин, когда устройства не обязательны (правило `devices_required` выключено): числа по умолчанию
+static var _virtual_battery: CarBatteryConfig
+static var _virtual_rx: CarChargerRxConfig
+
+
+## Аккумулятор этой машины: установленное устройство, а если устройства не обязательны, виртуальный. Иначе null (нечему садиться)
+func battery_config() -> CarBatteryConfig:
+	var d := device(CarDeviceConfig.KIND_BATTERY) as CarBatteryConfig
+	if d != null:
+		return d
+	if CSM.rules.devices_required:
+		return null
+	if _virtual_battery == null:
+		_virtual_battery = CarBatteryConfig.new()
+	return _virtual_battery
+
+
+## Приёмник зарядки: установленное устройство, а если устройства не обязательны, виртуальный
+func charger_rx_config() -> CarChargerRxConfig:
+	var d := device(CarDeviceConfig.KIND_CHARGER_RX) as CarChargerRxConfig
+	if d != null:
+		return d
+	if CSM.rules.devices_required:
+		return null
+	if _virtual_rx == null:
+		_virtual_rx = CarChargerRxConfig.new()
+	return _virtual_rx
+
+
+## Аккумулятор расходуется: правило `battery` (G3, «Реалистичный») включено и у машины есть аккумулятор. Иначе заряд бесконечный
+func battery_on() -> bool:
+	return CSM.rules.battery and battery_config() != null
+
+
+## Заряд, доля 0..1 (1 для машины без расхода). Первое обращение берёт начальный заряд из паспорта устройства
+func charge() -> float:
+	if _charge < 0.0:
+		var b := battery_config()
+		_charge = b.charge if b != null else 1.0
+	return _charge
+
+
+func set_charge(f: float) -> void:
+	_charge = clampf(f, 0.0, 1.0)
+
+
+## Множитель предела скорости от заряда: 1 до BATTERY_LOW, дальше падает до BATTERY_LOW_SPEED, при нуле 0 (машина встаёт)
+func battery_speed_factor() -> float:
+	if not battery_on():
+		return 1.0
+	var c := charge()
+	if c <= 0.0:
+		return 0.0
+	if c >= BATTERY_LOW:
+		return 1.0
+	return lerpf(BATTERY_LOW_SPEED, 1.0, c / BATTERY_LOW)
+
+
+## Зарядка от станции или парковки: power это множитель мощности станции. Нужен приёмник (устройство или виртуальный). true: заряд принят
+func receive_charge(dt: float, power: float) -> bool:
+	var rx := charger_rx_config()
+	var b := battery_config()
+	if rx == null or b == null or not CSM.rules.battery:
+		return false
+	var c := charge()
+	if c >= 1.0:
+		return false
+	_charge = minf(c + rx.rate * power * dt, 1.0)
+	return true
+
+
+## Расход за кадр: мотор тянет и едет (расход растёт со скоростью), буксует (упёршаяся, авария, вверх колёсами) на полном токе; стоит с отключённым
+## автоматикой мотором (HALTED) не тратит. Садится в ноль: мотор отключается (battery), заряжен снова: тянет
+func _update_battery(delta: float) -> void:
+	if not battery_on():
+		if motor_cut == &"battery":
+			motor_cut = &""
+		return
+	var b := battery_config()
+	var c := charge()
+	var factor := 0.0
+	if motor_on():
+		var vmax := maxf(_config().max_speed, 0.1) if _config() != null else DEFAULT_SPEED
+		match mode:
+			Mode.DRIVING:
+				factor = 0.3 + 0.7 * clampf(speed / vmax, 0.0, 1.0) if speed > 0.05 else 0.1
+			Mode.CRASHED:
+				factor = 1.0
+			Mode.FREE:
+				factor = 1.0 if (_stalled or flipped or not _free_grounded) else 0.3 + 0.7 * clampf(speed / vmax, 0.0, 1.0)
+	if factor > 0.0:
+		c = maxf(c - b.drain * factor * delta / maxf(b.capacity, 1.0), 0.0)
+		_charge = c
+	if c <= 0.0 and motor_cut == &"":
+		motor_cut = &"battery"
+	elif motor_cut == &"battery" and c > BATTERY_RESUME:
+		motor_cut = &""
 
 
 # ---------- ИК-датчик дистанции (CS6 D3) ----------
@@ -433,7 +542,8 @@ func _lose_road() -> void:
 	_air_t = 0.0
 	_air_pitch = 0.0
 	_tumble_w = 0.0
-	_reset_motor()
+	_stalled = false   # D7: отключение мотора (защита, разряд) остаётся: машина стоит с отключённым мотором, пока её не возьмут в руки или не посадят на провод
+	_prot_t = 0.0
 
 
 ## Кэш пути по новому состоянию ходьбы
@@ -461,6 +571,8 @@ func _road_valid() -> bool:
 # ==========================================
 
 func _physics_process(delta: float) -> void:
+	if mode != Mode.OFF_ROAD and not _held:
+		_update_battery(delta)   # D4: расход и разряд
 	if mode == Mode.FREE:
 		_free_step(delta)   # D1: едет от мотора без провода
 		return
@@ -1350,6 +1462,7 @@ func save_data() -> Dictionary:
 		'on_road': mode != Mode.OFF_ROAD and mode != Mode.FREE,   # D1: катящаяся без провода при загрузке стоит на месте вне дороги
 		'flags_custom': _flags_custom,
 		'flags': ",".join(_flags),
+		'charge': _charge,
 		'devices_custom': _devices_custom,
 		'devices': _devices.map(func(d: CarDeviceConfig) -> Dictionary: return d.to_dict()),
 	}
@@ -1359,6 +1472,7 @@ func load_data(data: Dictionary) -> void:
 	_saved_on_road = bool(data.get("on_road", false))
 	if bool(data.get("flags_custom", false)):
 		set_custom_flags(C_RoadVehicle.parse_flags(String(data.get("flags", ""))))
+	_charge = float(data.get("charge", -1.0))
 	if bool(data.get("devices_custom", false)):
 		_devices = []
 		for d in data.get("devices", []):

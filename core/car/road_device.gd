@@ -17,16 +17,20 @@ const KIND_STOP := &"stop"
 const KIND_PARKING := &"parking"
 const KIND_SENSOR := &"sensor"
 const KIND_DRIVE := &"switch_drive"
-const KINDS: Array[StringName] = [KIND_SENSOR, KIND_DRIVE, KIND_STOP, KIND_PARKING]
+## XX claude-car CS6 D4: индукционная станция зарядки (заряжает стоящую или едущую шагом над ней машину с приёмником)
+const KIND_CHARGER := &"charger"
+const KINDS: Array[StringName] = [KIND_SENSOR, KIND_DRIVE, KIND_STOP, KIND_PARKING, KIND_CHARGER]
 ## Названия для интерфейса (номера каталога Faller)
 const NAMES := {
 	KIND_SENSOR: "161673 Сенсор",
 	KIND_DRIVE: "161677 Перевод",
 	KIND_STOP: "161675 Стоп",
 	KIND_PARKING: "161674 Парковка",
+	KIND_CHARGER: "Станция зарядки",
 }
 const STOP_WATTS := 1.8      # 150 мА x 12 В, катушка стопа
 const SENSOR_WATTS := 0.1
+const CHARGER_WATTS := 6.0
 
 var host: C_RoadDevices
 var kind: StringName = KIND_STOP
@@ -49,6 +53,11 @@ var hold_time := 0.0
 var program_owner := 0
 var program_hold := -1.0      # время остановки стопа вместо hold_time
 var program_route := -1       # маршрут, на который привод ведёт все машины вместо выбора по флагам
+## D4: станция зарядки и парковка: мощность зарядки (множитель скорости зарядки приёмника машины; у парковки 0: не заряжает) и скорость, до которой
+## станция заряжает проезжающую (стоящая и едущая шагом), ю/с. charging: идёт зарядка сейчас (лампа, инфопанель)
+var power := 1.0
+var crawl := 2.0
+var charging := false
 ## Перевод: маршрут при срабатывании сенсора и маршрут по умолчанию
 var target_route := 1
 var idle_route := 0
@@ -96,11 +105,13 @@ func apply(d: Dictionary) -> void:
 	hold_time = float(d.get("hold_time", hold_time))
 	target_route = int(d.get("target_route", target_route))
 	idle_route = int(d.get("idle_route", idle_route))
+	power = float(d.get("power", power))
+	crawl = float(d.get("crawl", crawl))
 
 
 func to_dict() -> Dictionary:
 	return {"kind": String(kind), "s": s, "route": route, "group": String(group), "flag": String(flag), "zone": zone,
-		"enabled": enabled, "hold_time": hold_time, "target_route": target_route, "idle_route": idle_route}
+		"enabled": enabled, "hold_time": hold_time, "target_route": target_route, "idle_route": idle_route, "power": power, "crawl": crawl}
 
 
 func display_name() -> String:
@@ -174,6 +185,8 @@ func bus_watts() -> float:
 		return STOP_WATTS if enabled else 0.0
 	if kind == KIND_SENSOR:
 		return SENSOR_WATTS
+	if kind == KIND_CHARGER:
+		return CHARGER_WATTS if enabled else 0.0
 	return 0.0   # перевод и парковка питаются только импульсом
 
 
@@ -224,7 +237,10 @@ func tick(dt: float, vehicles: Array) -> void:
 			_tick_stop(dt, vehicles)
 			_prune(vehicles)
 		KIND_PARKING:
+			_tick_parking_charge(dt, vehicles)
 			_prune(vehicles)
+		KIND_CHARGER:
+			_tick_charger(dt, vehicles)
 		KIND_DRIVE:
 			_tick_drive()
 	_update_lamp()
@@ -253,6 +269,37 @@ func _tick_sensor(vehicles: Array) -> void:
 		CSM.sensor_changed.emit(self, occupied)
 		host.touch()
 	detected = found if occ else detected
+
+
+## D4: станция заряжает машины в зоне вокруг положения, если запитана, включена и машина движется не быстрее crawl. Приёмник машины решает, принять ли заряд
+func _tick_charger(dt: float, vehicles: Array) -> void:
+	var pc := host.entity.get_comp(C_Path) as C_Path
+	var active := pc.active_route if pc != null else 0
+	var any := false
+	if enabled and bus_ok() and applies(active):
+		var by_vehicle := pc != null and pc.per_vehicle_route()
+		for v in vehicles:
+			if absf(float(v.state.dist) - s) > zone or v.speed > crawl:
+				continue
+			if by_vehicle and route >= 0 and int(v.state.route) != route:
+				continue
+			if v.receive_charge(dt, power):
+				any = true
+	if any != charging:
+		charging = any
+		host.touch()
+
+
+## D4: парковка с зарядкой (power > 0): стоящие у неё машины заряжаются, как на станции
+func _tick_parking_charge(dt: float, vehicles: Array) -> void:
+	var any := false
+	if power > 0.0 and bus_ok():
+		for v in vehicles:
+			if v.hold_device == self and v.mode == C_RoadVehicle.Mode.HALTED and v.receive_charge(dt, power):
+				any = true
+	if any != charging:
+		charging = any
+		host.touch()
 
 
 func _tick_stop(dt: float, vehicles: Array) -> void:
@@ -375,6 +422,10 @@ func _compute_lamp_code() -> int:
 				if v.hold_device == self and v.mode == C_RoadVehicle.Mode.HALTED:
 					return 4
 			return 3
+		KIND_CHARGER:
+			if not bus_ok() or not enabled:
+				return 0
+			return 2 if charging else 3
 		KIND_SENSOR:
 			return 1 if occupied else 2
 		KIND_DRIVE:

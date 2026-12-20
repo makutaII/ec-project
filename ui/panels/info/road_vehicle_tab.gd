@@ -10,6 +10,7 @@ class_name InfoRoadVehicleTab extends InfoTab
 var _info: Label
 var _flags: LineEdit
 var _syncing := false
+var _charge_btn: Button   # XX claude-car CS6 D4: ручная зарядка
 ## XX claude-car CS6 D2: блок «Устройства» (карточки по списку C_RoadVehicle.devices, перестраиваются по devices_version)
 var _dev_list: VBoxContainer
 var _dev_add: OptionButton
@@ -40,6 +41,14 @@ func _setup() -> void:
 	reset.tooltip_text = "Возвращает флаги из паспорта машины (CarConfig.flags)"
 	reset.pressed.connect(_on_reset_pressed)
 	box.add_child(reset)
+	_charge_btn = Button.new()
+	_charge_btn.text = "Зарядить аккумулятор"
+	_charge_btn.tooltip_text = "Ручная зарядка: заряд до 100 %"
+	_charge_btn.pressed.connect(func() -> void:
+		var vv := _veh()
+		if vv != null:
+			vv.set_charge(1.0))
+	box.add_child(_charge_btn)
 	# XX claude-car CS6 D2: устройства машины
 	block_heading(box, "Устройства машины")
 	_dev_hint = Label.new()
@@ -108,6 +117,11 @@ func refresh() -> void:
 			text += "\nОграничивает: %s (%s)" % [by, String(v.why.get("kind", ""))]
 	if not v.crash.is_empty():
 		text += "\n" + v.crash_text()
+	if v.battery_on():
+		text += "\nЗаряд: %d %%%s" % [roundi(v.charge() * 100.0), " (разряжена, мотор отключён)" if v.motor_cut == &"battery" else ""]
+	else:
+		text += "\nАккумулятор: не расходуется"
+	_charge_btn.visible = v.battery_on()
 	match v.distance_mode():
 		&"help":
 			text += "\nДистанция: по помощи или цифровой системе"

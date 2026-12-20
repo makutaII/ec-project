@@ -12,7 +12,8 @@ const KIND_HINTS := {
 	RoadDevice.KIND_SENSOR: "Определяет тип авто по флагу-магниту. Группа связывает его с переводом и стопом.",
 	RoadDevice.KIND_DRIVE: "Привод стрелки сегмента: сенсор группы занят, значит маршрут срабатывания, иначе маршрут по умолчанию.",
 	RoadDevice.KIND_STOP: "Кратковременная остановка (автобусная): держит заданное время и отпускает. 0 с: держит, пока катушка включена.",
-	RoadDevice.KIND_PARKING: "Долгая стоянка: держит, пока не дадут импульс «Поехали» (клик по лампе или кнопка).",
+	RoadDevice.KIND_PARKING: "Долгая стоянка: держит, пока не дадут импульс «Поехали» (клик по лампе или кнопка). Может заряжать стоящие машины.",
+	RoadDevice.KIND_CHARGER: "Индукционная зарядка: заряжает машину с приёмником, стоящую или едущую шагом над станцией. Нужна шина аксессуаров.",
 }
 
 var _list: VBoxContainer
@@ -264,6 +265,16 @@ func _build_device(h: C_RoadDevices, dev: RoadDevice) -> Control:
 			go.text = "Поехали (импульс)"
 			go.pressed.connect(_on_release_pressed.bind(dev))
 			box.add_child(go)
+			box.add_child(_spin_row("Зарядка стоящих, × (0: нет)", dev.power, 0.0, 20.0, 0.1, _on_power_changed.bind(dev)))
+		RoadDevice.KIND_CHARGER:
+			var cen := CheckBox.new()
+			cen.text = "Станция включена"
+			cen.button_pressed = dev.enabled
+			cen.toggled.connect(_on_enabled_toggled.bind(dev))
+			box.add_child(cen)
+			box.add_child(_spin_row("Зона зарядки, ю", dev.zone, 0.5, 20.0, 0.5, _on_zone_changed.bind(dev)))
+			box.add_child(_spin_row("Мощность, ×", dev.power, 0.1, 20.0, 0.1, _on_power_changed.bind(dev)))
+			box.add_child(_spin_row("Заряжает не быстрее, ю/с", dev.crawl, 0.0, 20.0, 0.5, _on_crawl_changed.bind(dev)))
 
 	var st := Label.new()
 	st.theme_type_variation = &"LabelDim"
@@ -323,7 +334,9 @@ static func device_status(dev: RoadDevice) -> String:
 			for v in CSM.get_vehicles():
 				if v.hold_device == dev and v.mode == C_RoadVehicle.Mode.HALTED:
 					waiting += 1
-			return "стоит машин: %d; %s" % [waiting, power]
+			return "стоит машин: %d%s; %s" % [waiting, "; заряжает" if dev.charging else "", power]
+		RoadDevice.KIND_CHARGER:
+			return "%s; %s" % ["заряжает" if dev.charging else ("ждёт машину" if dev.enabled else "выключена"), power]
 	return ""
 
 
@@ -410,6 +423,20 @@ func _on_zone_changed(value: float, dev: RoadDevice) -> void:
 	var h := _get_host()
 	if h != null:
 		dev.zone = value
+		_changed(h)
+
+
+func _on_power_changed(value: float, dev: RoadDevice) -> void:
+	var h := _get_host()
+	if h != null:
+		dev.power = value
+		_changed(h)
+
+
+func _on_crawl_changed(value: float, dev: RoadDevice) -> void:
+	var h := _get_host()
+	if h != null:
+		dev.crawl = value
 		_changed(h)
 
 

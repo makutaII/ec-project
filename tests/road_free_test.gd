@@ -254,10 +254,11 @@ func _ready() -> void:
 	await wait_until(func(): return v._stalled)
 	var zc := v.entity.global_position.z
 	var half := v._config().length * 0.5
-	check("упёрлась в стену: передок у z = -30 (центр %.2f)" % zc, v.mode == C_RoadVehicle.Mode.FREE and zc > -30.0 + half - 0.4 and zc < -30.0 + half + 0.4)
+	var face := -30.0 + 0.5   # стена толщиной 1 на z = -30: ближняя грань на -29.5
+	check("упёрлась в стену: передок у грани z = %.1f (центр %.2f)" % [face, zc], v.mode == C_RoadVehicle.Mode.FREE and zc > face + half - 0.4 and zc < face + half + 0.4)
 	check("мотор тянет, скорость нуль, колёса буксуют (%.1f)" % v.wheel_speed(), v.motor_on() and v.speed == 0.0 and v.wheel_speed() > 5.0)
 	await wait_until(func(): return v.mode == C_RoadVehicle.Mode.OFF_ROAD)
-	check("защита отключила мотор, машина стоит у стены", v.motor_cut == &"protection" and v.entity.global_position.z > -30.0 + half - 0.4)
+	check("защита отключила мотор, машина стоит у стены", v.motor_cut == &"protection" and v.entity.global_position.z > face + half - 0.4)
 
 	print("== 11. Низкий предмет не замечает")
 	await clear()
