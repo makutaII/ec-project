@@ -122,6 +122,7 @@ func _power_system() -> Dictionary:
 			{"key": &"gaps_enabled", "title": "Изостыки"},
 			{"key": &"load_for_lights", "title": "Свет нагружает вывод"},
 			{"key": &"connect_policy", "title": "Соединение клемм", "ids": [0, 1], "titles": ["Только одной сети", "Любых сетей"]},
+			{"key": &"mix_policy", "title": "Смешение сетей", "ids": [0, 1], "titles": ["Защита", "Предсказуемое поведение"]},
 			{"key": &"overheat", "title": "Перегрев", "soon": true},
 			{"key": &"common_rail", "title": "Общий рельс", "soon": true},
 			{"key": &"dcc_enabled", "title": "DCC", "soon": true},

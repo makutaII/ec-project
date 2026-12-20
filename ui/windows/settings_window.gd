@@ -324,6 +324,7 @@ func _build_game() -> void:
 	_hand_row.value_changed.connect(func(v: Variant) -> void: CSM.set_left_hand(bool(v)))
 	_add_note(box, "Машины на двусторонних дорогах едут по левой полосе. Стоящие на них машины развернутся. Односторонние дороги не затрагиваются.")
 	Difficulty.level_changed.connect(func(_level: StringName) -> void: _sync_game())
+	_sync_game()   # XX claude-wire W10f: строка «Смешение сетей» доступна или нет по текущим правилам
 
 
 func _add_rule_row(box: Control, system_id: StringName, option: Dictionary) -> void:
@@ -353,6 +354,10 @@ func _sync_game() -> void:
 	_level_row.set_value(Difficulty.level())
 	for r in _rule_rows:
 		(r.row as SettingRow).set_value(Difficulty.value(r.system, r.key))
+		# XX claude-wire W10f: политика смешения нужна только там, где соединяются любые сети
+		if r.system == &"power" and r.key == &"mix_policy":
+			var free := int(Difficulty.value(&"power", &"connect_policy")) == int(DCSRules.ConnectPolicy.FREE)
+			(r.row as SettingRow).set_available(free, "Действует при соединении клемм «Любых сетей»")
 
 
 # ---------------- Интерфейс ----------------
