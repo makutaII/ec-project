@@ -33,12 +33,8 @@ const LOOK_MARGIN := 2.0
 const LOOK_MAX := 40.0
 ## Контроль дистанции (CS4g, CSM.keep_distance): зазор между кузовами, ю, и выдержка по времени, с
 const FOLLOW_GAP := 0.8
-## Уступка на слиянии (CS4h): остановка перед зоной за MERGE_STOP_BEFORE; главная занята, если на ней машина в окне [начало зоны минус запас, конец]; запас не меньше MERGE_BACK_MIN и скорость на MERGE_BACK_TIME секунд
+## Уступка на слиянии (CS4h, C3): линия ожидания перед зоной конфликта: остановка за MERGE_STOP_BEFORE до входа в зону
 const MERGE_STOP_BEFORE := 1.5
-const MERGE_BACK_MIN := 8.0
-const MERGE_BACK_TIME := 2.5
-## Машина ветки, которая ещё не въехала, но ближе MERGE_ENTER_MARGIN к зоне, для главной уже препятствие (CS4h2)
-const MERGE_ENTER_MARGIN := 2.0
 const FOLLOW_HEADWAY := 0.25
 ## Насколько дальше за край смотрит луч при переходе на следующий кусок, ю, минимум (коллизия куска короче его на collision_end_inset стиля
 ## с торца, по умолчанию 0.2, PathWalker.advance). Реально берётся максимум из этого и отступа стиля плюс запас CROSS_MARGIN
@@ -706,14 +702,7 @@ func _plan_cached(reach: float) -> PathAhead:
 	return _plan_cache
 
 
-## Безопасная скорость за препятствием, которое едет со скоростью lead_v на расстоянии gap и тормозит так же, как мы (S1, исправление A1 аудита):
-## успеваем остановиться, если v² / (2·b) <= gap + lead_v² / (2·b), то есть v <= sqrt(lead_v² + 2·b·gap). Прежняя сумма lead_v + sqrt(2·b·gap) была мягче и давала удар,
-## когда ведущая тормозит. gap <= 0: едем со скоростью ведущей, стоящая (lead_v 0) даёт sqrt(2·b·gap)
-static func _safe_behind(lead_v: float, gap: float, br: float) -> float:
-	return Constraint.safe_behind(lead_v, gap, br)
-
-
-## Ведущие на маршруте состояния st (CS4g): все машины впереди по ходу, едущие в ту же сторону, как прежний `_follow_limit` (минимум по всем, не только по ближайшей).
+## Ведущие на маршруте состояния st (CS4g): все машины впереди по ходу, едущие в ту же сторону, минимум по всем, не только по ближайшей.
 ## d0: сколько уже прошли по просмотру вперёд. За машиной впереди едем не быстрее неё плюс тормозной запас до зазора FOLLOW_GAP (между кузовами) и с выдержкой по времени
 ## FOLLOW_HEADWAY. Стоящая в аварии машина (обломок) даёт вид OBSTACLE. C2: перебор идёт по машинам этой полосы из индекса от границы поиска, а не по всем машинам мира
 func _add_leaders(cs: ConstraintSet, st: Dictionary, d0: float, br: float) -> void:
@@ -777,136 +766,6 @@ func _add_shared_leaders(cs: ConstraintSet, st: Dictionary, d0: float, br: float
 			var ahead := (off - at) * dir
 			if ahead > 0.0:
 				_add_leader(cs, e, d0, ahead, br)
-
-
-# ==========================================
-# Прежняя логика планирования скорости (до C6)
-# ==========================================
-# XX claude-car C2: прежние `_plan_speed`, `_merge_limit`, `_branch_limit`, `_main_busy`, `_follow_limit` оставлены копией для сверки: тест `tests/constraint_test.tscn`
-# сравнивает их результат с моделью ограничений, пока поведение не подтверждено сценариями харнесса (C5). Удаляются на шаге C6. В игре не вызываются.
-
-## Скорость, с которой можно ехать сейчас: ограничение в этой точке и допустимая скорость по ограничениям впереди,
-## чтобы успеть затормозить (sqrt(v_огр^2 + 2 * brake * d)); дорога кончилась: ограничение 0 у края
-func _plan_speed_legacy() -> float:
-	var br := maxf(brake(), 0.1)
-	var best := _limit_at(state)
-	# XX claude-car CS4g: контроль дистанции (панель Sidedock, по умолчанию выключен): не наезжаем на машину впереди
-	var others: Array = []   # тернарник с [] давал нетипизированный Array и падал при присваивании Array[C_RoadVehicle]
-	if CSM.keep_distance:
-		others = CSM.get_vehicles()
-		var fl := _legacy_follow_limit(others, state, 0.0, br)
-		best = minf(best, fl)
-	var ml := _legacy_merge_limit(br) if CSM.rules.merge_assist else INF   # CS6 A2, ворота G2: без помощи уступку на слиянии должны давать устройства
-	best = minf(best, ml)
-	# Элемент управления на текущем куске (стоп-секция, парковка): тормозим до точки остановки
-	_hold_s = -1.0
-	hold_device = null
-	var cd := _control_dist(state)
-	if cd >= 0.0:
-		hold_device = _cand
-		_hold_s = hold_device.s
-		return minf(best, sqrt(2.0 * br * cd))
-	var look := minf(speed * speed / (2.0 * br) + LOOK_MARGIN, LOOK_MAX)
-	var st := state
-	var d := 0.0
-	while d < look:
-		var step := PathWalker.dist_to_end(st)
-		if step > LOOK_STEP:
-			# внутри маршрута: просто сдвигаем состояние
-			st = st.duplicate()
-			st.dist = float(st.dist) + float(st.dir) * LOOK_STEP
-			d += LOOK_STEP
-		else:
-			var nxt := PathWalker.advance(st, step + 0.01, ROAD_LAYER, _cross, _picker)
-			d += step
-			if nxt.is_empty():
-				best = minf(best, sqrt(2.0 * br * maxf(d, 0.0)))   # конец дороги: остановиться у самого края
-				break
-			st = nxt
-			d += 0.01
-			if CSM.keep_distance:
-				var fl2 := _legacy_follow_limit(others, st, d, br)
-				best = minf(best, fl2)
-			# Элемент управления на следующем куске: остановка у его точки
-			var cd_next := _control_dist(st)
-			if cd_next >= 0.0:
-				return minf(best, sqrt(2.0 * br * (d + cd_next)))
-		best = minf(best, sqrt(_limit_at(st) * _limit_at(st) + 2.0 * br * d))
-	return best
-
-
-## Слияние (CS4h, CS4h2). Ветка перед зоной уступает главной: машина не въезжает, пока по главному маршруту рядом едет другая, встаёт за MERGE_STOP_BEFORE до зоны.
-## Главная в свою очередь тормозит перед машиной ветки, которая уже въехала в зону (или вот-вот въедет): без этого машина, которая «успевала», но не успела выехать,
-## получала удар сзади. Работает без общего контроля дистанции. Только для движения вперёд, учитываются машины этого же куска (соседний кусок нет)
-func _legacy_merge_limit(br: float) -> float:
-	if _pc == null or _pc.merges.is_empty() or float(state.dir) <= 0.0 or not state.has("track"):
-		return INF
-	var r := int(state.route)
-	var dist := float(state.dist)
-	var best := INF
-	for m in _pc.merges:
-		if int(m.route) == r:
-			if dist >= float(m.r_from) or not _legacy_main_busy(m):
-				continue
-			var stop_at := float(m.r_from) - MERGE_STOP_BEFORE - body_length() * 0.5
-			best = minf(best, sqrt(2.0 * br * maxf(stop_at - dist, 0.0)))
-		elif int(m.main) == r:
-			best = minf(best, _legacy_branch_limit(m, dist, br))
-	return best
-
-
-## Допустимая скорость главной перед машинами ветки, которые в зоне слияния: такая машина считается стоящей впереди на главной в точке, соответствующей
-## её положению в зоне (линейно по длине зоны), едущей со своей скоростью
-func _legacy_branch_limit(m: Dictionary, dist: float, br: float) -> float:
-	var best := INF
-	var span := maxf(float(m.r_to) - float(m.r_from), 0.001)
-	for w in CSM.get_vehicles():
-		if w == self or w.mode == Mode.OFF_ROAD or not w.state.has("track") or w.state.track != state.track:
-			continue
-		if int(w.state.route) != int(m.route) or float(w.state.dir) <= 0.0:
-			continue
-		var wd := float(w.state.dist)
-		if wd < float(m.r_from) - MERGE_ENTER_MARGIN:
-			continue   # ждёт перед зоной: это ей надо уступать, не нам
-		var at := float(m.m_from) + clampf((wd - float(m.r_from)) / span, 0.0, 1.0) * (float(m.m_to) - float(m.m_from))
-		var ahead := at - dist
-		if ahead <= 0.0:
-			continue   # уже проехали эту точку
-		var gap := ahead - (body_length() + w.body_length()) * 0.5 - FOLLOW_GAP
-		best = minf(best, _safe_behind(float(w.speed), gap, br))
-	return best
-
-
-## Есть ли на главной маршруте этого куска машина, которая попадёт в зону слияния или уже в ней
-func _legacy_main_busy(m: Dictionary) -> bool:
-	for w in CSM.get_vehicles():
-		if w == self or w.mode == Mode.OFF_ROAD or not w.state.has("track") or w.state.track != state.track:
-			continue
-		if int(w.state.route) != int(m.main) or float(w.state.dir) <= 0.0:
-			continue
-		var pos := float(w.state.dist)
-		var back := maxf(MERGE_BACK_MIN, w.speed * MERGE_BACK_TIME)
-		if pos >= float(m.m_from) - back and pos <= float(m.m_to):
-			return true
-	return false
-
-
-## Допустимая скорость, чтобы не наехать на ближайшую машину впереди на этом же куске и маршруте (CS4g). d0: сколько уже прошли по просмотру вперёд.
-## За машиной впереди едем не быстрее неё плюс тормозной запас до зазора FOLLOW_GAP (между кузовами) и с выдержкой по времени FOLLOW_HEADWAY
-func _legacy_follow_limit(others: Array, st: Dictionary, d0: float, br: float) -> float:
-	var best := INF
-	for w in others:
-		if w == self or w.mode == Mode.OFF_ROAD or not w.state.has("track"):
-			continue
-		if w.state.track != st.track or int(w.state.route) != int(st.route) or float(w.state.dir) != float(st.dir):
-			continue
-		var ahead := (float(w.state.dist) - float(st.dist)) * float(st.dir)
-		if ahead <= 0.0:
-			continue
-		var gap = d0 + ahead - (body_length() + w.body_length()) * 0.5 - FOLLOW_GAP - speed * FOLLOW_HEADWAY
-		var lead_v: float = w.speed if w.mode == Mode.DRIVING else 0.0
-		best = minf(best, _safe_behind(lead_v, gap, br))
-	return best
 
 
 ## Маршрут при въезде на кусок с развилкой, у которого выбор за машиной (C_Path.vehicle_routes): по флагам машины (C_RoadDevices.route_for)

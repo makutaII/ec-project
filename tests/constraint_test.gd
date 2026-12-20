@@ -1,13 +1,11 @@
 extends Node
 
-# XX claude-car C2 (новый файл)
+# XX claude-car C2 (новый файл), C6 (сверка с прежним расчётом удалена вместе с ним)
 ## Тест модели ограничений (ATTN_28 CS6, C2). Запуск: tests/constraint_test.tscn, F6, смотреть Output. FAIL быть не должно.
-## Сценарии: 1) формулы `Constraint` и набор `ConstraintSet`; 2) сверка модели с прежним расчётом `_plan_speed_legacy` на случайных расстановках:
-## цепочка кусков с навесом, контроль дистанции включён и выключен (зоны слияния с C3 считаются по времени и в сверку не входят, их проверяет road_merge_test); 3) вид ограничения: ведущий, обломок, конец дороги, ограничивающая метка в `why`;
-## 4) снимок индекса: решение в тике читает снимок, вызов вне тика строит индекс заново; 5) флаг `crashed` записи индекса.
+## Сценарии: 1) формулы `Constraint` и набор `ConstraintSet`; 2) вид ограничения: ведущий, обломок, конец дороги, ограничивающая метка в `why`;
+## 3) снимок индекса: решение в тике читает снимок, вызов вне тика строит индекс заново; 4) флаг `crashed` записи индекса.
 
 const ROAD_PATH := "res://data/roads/objects/road_s20.tres"
-const STOP_PATH := "res://data/roads/objects/road_stop_10.tres"
 const CAR_PATH := "res://data/cars/objects/car_red.tres"
 const BUS_PATH := "res://data/cars/objects/car_bus.tres"
 const FWD := Vector3(0, 0, -1)
@@ -37,34 +35,6 @@ func _spawn(path: String) -> C_RoadVehicle:
 	return e.get_comp(C_RoadVehicle) as C_RoadVehicle
 
 
-## Сверка: модель ограничений и прежний расчёт по одному снимку индекса. Возвращает число расхождений
-func _compare(vs: Array, label: String) -> int:
-	CSM.traffic.rebuild(CSM.get_vehicles())
-	var bad := 0
-	for v in vs:
-		var cv := v as C_RoadVehicle
-		if cv.mode != C_RoadVehicle.Mode.DRIVING:
-			continue
-		var a := cv._plan_speed(true)
-		var hold_a := cv._hold_s
-		var b := cv._plan_speed_legacy()
-		var hold_b := cv._hold_s
-		if absf(a - b) > 0.001 or absf(hold_a - hold_b) > 0.001:
-			bad += 1
-			if bad <= 5:
-				print("    расхождение (%s): модель %.4f, прежнее %.4f, точка остановки %.2f и %.2f, машина на %.2f скорость %.2f" % [label, a, b, hold_a, hold_b, float(cv.state.dist), cv.speed])
-	return bad
-
-
-func _free_all(nodes: Array) -> void:
-	for n in nodes:
-		var target: Node = (n as C_RoadVehicle).entity if n is C_RoadVehicle else n as Node   # у машины освобождаем сущность, не компонент
-		if is_instance_valid(target):
-			target.queue_free()
-	await get_tree().process_frame
-	await get_tree().process_frame
-
-
 func _ready() -> void:
 	var saved_keep := CSM.keep_distance
 
@@ -74,7 +44,7 @@ func _ready() -> void:
 	check("потолок впереди: sqrt(v² + 2·b·d)", is_equal_approx(Constraint.ceiling(6.0, 5.0, br, &"ahead").speed, sqrt(36.0 + 2.0 * br * 5.0)))
 	check("остановка: sqrt(2·b·d)", is_equal_approx(Constraint.stop(3.0, br, &"end").speed, sqrt(2.0 * br * 3.0)))
 	check("остановка в нуле или за спиной: 0", Constraint.stop(0.0, br, &"end").speed == 0.0 and Constraint.stop(-2.0, br, &"end").speed == 0.0)
-	check("ведущий совпадает с _safe_behind", is_equal_approx(Constraint.leader(4.0, 3.0, br, 5.0, &"follow").speed, C_RoadVehicle._safe_behind(4.0, 3.0, br)))
+	check("ведущий совпадает с safe_behind", is_equal_approx(Constraint.leader(4.0, 3.0, br, 5.0, &"follow").speed, Constraint.safe_behind(4.0, 3.0, br)))
 	check("виды: остановка STOP, зона ZONE, обломок OBSTACLE", Constraint.stop(1.0, br, &"end").kind == Constraint.Kind.STOP
 		and Constraint.stop(1.0, br, &"merge", null, Constraint.Kind.ZONE).kind == Constraint.Kind.ZONE
 		and Constraint.leader(0.0, 1.0, br, 1.0, &"follow", null, Constraint.Kind.OBSTACLE).kind_name() == "obstacle")
@@ -88,52 +58,7 @@ func _ready() -> void:
 	check("сработавшее ограничение это ведущий", cs.binding() == lead_c and cs.binding().tag == &"follow")
 	check("минимум по метке и по виду", is_equal_approx(cs.min_of_tag(&"curve"), 10.0) and is_equal_approx(cs.min_of_kinds([Constraint.Kind.LEADER]), lead_c.speed) and cs.min_of_tag(&"merge") == INF)
 
-	print("== 2. Сверка с прежним расчётом")
-	var road_a := piece(ROAD_PATH, Vector3.ZERO)
-	var stop_b := piece(STOP_PATH, Vector3(0, 0, -20))
-	var road_c := piece(ROAD_PATH, Vector3(0, 0, -30))
-	await get_tree().physics_frame
-	await get_tree().physics_frame
-	var chain: Array = [road_a, stop_b, road_c]
-	var lens: Array = [20.0, 10.0, 20.0]
-	var cars: Array = []
-	for i in 5:
-		cars.append(await _spawn(CAR_PATH if i != 3 else BUS_PATH))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	var bad := 0
-	var trials := 0
-	for keep in [true, false]:
-		CSM.keep_distance = keep
-		for t in 40:
-			for c in cars:
-				var cv := c as C_RoadVehicle
-				var k := rng.randi_range(0, 2)
-				var ok := cv.snap_to(chain[k], 0, rng.randf_range(0.2, float(lens[k]) - 0.2), FWD)
-				if not ok:
-					cv.mode = C_RoadVehicle.Mode.OFF_ROAD
-				cv.speed = rng.randf_range(0.0, 10.0)
-			bad += _compare(cars, "цепочка")
-			trials += 1
-	check("цепочка кусков с навесом: модель совпала с прежним расчётом на %d расстановках" % trials, bad == 0)
-	# ряд впритык: контроль дистанции даёт ограничения на соседних кусках
-	CSM.keep_distance = true
-	var tight := 0
-	for t in 20:
-		var base := rng.randf_range(0.5, 16.0)
-		for i in cars.size():
-			var cv := cars[i] as C_RoadVehicle
-			var p := base + 3.0 * i
-			if p < 19.5:
-				cv.snap_to(road_a, 0, p, FWD)
-			else:
-				cv.snap_to(stop_b, 0, maxf(p - 20.0, 0.3), FWD)
-			cv.speed = rng.randf_range(0.0, 10.0)
-		tight += _compare(cars, "впритык")
-	check("машины вплотную через границу кусков: модель совпала", tight == 0)
-	await _free_all(cars + chain)
-
-	print("== 3. Вид ограничения")
+	print("== 2. Вид ограничения")
 	CSM.keep_distance = true
 	var road := piece(ROAD_PATH, Vector3.ZERO)
 	var road_b := piece(ROAD_PATH, Vector3(0, 0, -20))
@@ -180,7 +105,7 @@ func _ready() -> void:
 	var line := C_RoadVehicle.snapshot_line(back.snapshot())
 	check("строка снимка называет ограничение", line.contains("ограничивает: end"))
 
-	print("== 4. Снимок индекса")
+	print("== 3. Снимок индекса")
 	CSM.keep_distance = true
 	lead.mode = C_RoadVehicle.Mode.DRIVING
 	lead.snap_to(road, 0, 14.0, FWD)
@@ -196,7 +121,7 @@ func _ready() -> void:
 	check("по снимку машина ведущего ещё на старом месте", is_equal_approx(near, stale))
 	check("вызов вне тика строит индекс заново и видит новое место", absf(fresh - stale) > 0.01)
 
-	print("== 5. Запись индекса")
+	print("== 4. Запись индекса")
 	lead.snap_to(road, 0, 14.0, FWD)
 	lead.mode = C_RoadVehicle.Mode.CRASHED
 	var idx := TrafficIndex.new()

@@ -39,12 +39,12 @@ func _ready() -> void:
 	var saved := CSM.keep_distance
 	print("== 1. Формула")
 	var br := 12.0
-	check("стоящая впереди (скорость 0): sqrt(2·b·gap)", is_equal_approx(C_RoadVehicle._safe_behind(0.0, 3.0, br), sqrt(2.0 * br * 3.0)))
-	check("нулевой зазор: скорость ведущей", is_equal_approx(C_RoadVehicle._safe_behind(4.0, 0.0, br), 4.0))
-	check("отрицательный зазор: как нулевой", is_equal_approx(C_RoadVehicle._safe_behind(4.0, -2.0, br), 4.0))
+	check("стоящая впереди (скорость 0): sqrt(2·b·gap)", is_equal_approx(Constraint.safe_behind(0.0, 3.0, br), sqrt(2.0 * br * 3.0)))
+	check("нулевой зазор: скорость ведущей", is_equal_approx(Constraint.safe_behind(4.0, 0.0, br), 4.0))
+	check("отрицательный зазор: как нулевой", is_equal_approx(Constraint.safe_behind(4.0, -2.0, br), 4.0))
 	var old := 4.0 + sqrt(2.0 * br * 3.0)
-	check("не мягче прежней суммы lead + sqrt(2·b·gap)", C_RoadVehicle._safe_behind(4.0, 3.0, br) < old)
-	check("тормозной путь за ведущей укладывается в зазор", pow(C_RoadVehicle._safe_behind(4.0, 3.0, br), 2.0) / (2.0 * br) <= 3.0 + 16.0 / (2.0 * br) + 0.0001)
+	check("не мягче прежней суммы lead + sqrt(2·b·gap)", Constraint.safe_behind(4.0, 3.0, br) < old)
+	check("тормозной путь за ведущей укладывается в зазор", pow(Constraint.safe_behind(4.0, 3.0, br), 2.0) / (2.0 * br) <= 3.0 + 16.0 / (2.0 * br) + 0.0001)
 
 	print("== 2. Машина за ведущей")
 	var road := piece(ROAD_PATH, Vector3.ZERO)
@@ -58,7 +58,7 @@ func _ready() -> void:
 	back.mode = C_RoadVehicle.Mode.DRIVING
 	back.speed = 2.0
 	var gap := 6.0 - (back.body_length() + lead.body_length()) * 0.5 - C_RoadVehicle.FOLLOW_GAP - back.speed * C_RoadVehicle.FOLLOW_HEADWAY
-	var expect := C_RoadVehicle._safe_behind(4.0, gap, maxf(back.brake(), 0.1))
+	var expect := Constraint.safe_behind(4.0, gap, maxf(back.brake(), 0.1))
 	var plan := back._plan_speed()
 	check("план равен безопасной скорости за ведущей (зазор %.2f)" % gap, absf(plan - minf(expect, back.max_speed())) < 0.05)
 
