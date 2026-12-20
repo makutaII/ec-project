@@ -19,7 +19,22 @@ const KIND_SENSOR := &"sensor"
 const KIND_DRIVE := &"switch_drive"
 ## XX claude-car CS6 D4: индукционная станция зарядки (заряжает стоящую или едущую шагом над ней машину с приёмником)
 const KIND_CHARGER := &"charger"
-const KINDS: Array[StringName] = [KIND_SENSOR, KIND_DRIVE, KIND_STOP, KIND_PARKING, KIND_CHARGER]
+## XX claude-car CS6 D5: магнит дороги (CarMotion): команда машине с датчиком Холла, когда она проезжает точку
+const KIND_MAGNET := &"magnet"
+const KINDS: Array[StringName] = [KIND_SENSOR, KIND_DRIVE, KIND_STOP, KIND_PARKING, KIND_CHARGER, KIND_MAGNET]
+## Команды магнита (поле command) и условные коды полярности последовательности магнитов CarMotion: стоп N, ограничение скорости S, снятие ограничения SS,
+## свет NS, «скоро смена полосы» SN
+const CMD_STOP := &"stop"
+const CMD_SPEED := &"speed"
+const CMD_LIGHT := &"light"
+const CMD_LANE := &"lane"
+const COMMANDS: Array[StringName] = [CMD_STOP, CMD_SPEED, CMD_LIGHT, CMD_LANE]
+const COMMAND_NAMES := {
+	CMD_STOP: "Стоп (N)",
+	CMD_SPEED: "Скорость (S, SS)",
+	CMD_LIGHT: "Свет (NS)",
+	CMD_LANE: "Смена полосы впереди (SN)",
+}
 ## Названия для интерфейса (номера каталога Faller)
 const NAMES := {
 	KIND_SENSOR: "161673 Сенсор",
@@ -27,6 +42,7 @@ const NAMES := {
 	KIND_STOP: "161675 Стоп",
 	KIND_PARKING: "161674 Парковка",
 	KIND_CHARGER: "Станция зарядки",
+	KIND_MAGNET: "Магнит",
 }
 const STOP_WATTS := 1.8      # 150 мА x 12 В, катушка стопа
 const SENSOR_WATTS := 0.1
@@ -58,6 +74,11 @@ var program_route := -1       # маршрут, на который привод
 var power := 1.0
 var crawl := 2.0
 var charging := false
+## D5: магнит. command: что делает с машиной, читающей магниты (датчик Холла): CMD_STOP останавливает на hold_time секунд, CMD_SPEED ставит предел скорости limit
+## (0: снимает предел), CMD_LIGHT включает или выключает свет (light_on), CMD_LANE сообщает «скоро смена полосы». Магнит постоянный: шина не нужна, читает его машина проездом
+var command: StringName = &"speed"
+var limit := 5.0
+var light_on := true
 ## Перевод: маршрут при срабатывании сенсора и маршрут по умолчанию
 var target_route := 1
 var idle_route := 0
@@ -107,15 +128,33 @@ func apply(d: Dictionary) -> void:
 	idle_route = int(d.get("idle_route", idle_route))
 	power = float(d.get("power", power))
 	crawl = float(d.get("crawl", crawl))
+	command = StringName(d.get("command", command))
+	limit = float(d.get("limit", limit))
+	light_on = bool(d.get("light_on", light_on))
 
 
 func to_dict() -> Dictionary:
 	return {"kind": String(kind), "s": s, "route": route, "group": String(group), "flag": String(flag), "zone": zone,
-		"enabled": enabled, "hold_time": hold_time, "target_route": target_route, "idle_route": idle_route, "power": power, "crawl": crawl}
+		"enabled": enabled, "hold_time": hold_time, "target_route": target_route, "idle_route": idle_route, "power": power, "crawl": crawl,
+		"command": String(command), "limit": limit, "light_on": light_on}
 
 
 func display_name() -> String:
 	return String(NAMES.get(kind, String(kind)))
+
+
+## Код полярности магнита: стоп N, ограничение скорости S, снятие ограничения SS, свет NS, смена полосы SN
+func polarity_code() -> String:
+	match command:
+		CMD_STOP:
+			return "N"
+		CMD_SPEED:
+			return "S" if limit > 0.0 else "SS"
+		CMD_LIGHT:
+			return "NS"
+		CMD_LANE:
+			return "SN"
+	return "?"
 
 
 ## Навес может держать машину (стоп, парковка)
@@ -375,7 +414,7 @@ func build_indicator(index: int) -> void:
 	_lamp.material_override = _mat
 	_lamp.position = Vector3(at.x + side, at.y + y, at.z)
 	host.entity.add_child(_lamp)
-	if kind != KIND_SENSOR:
+	if kind != KIND_SENSOR and kind != KIND_MAGNET:
 		_lever = Area3D.new()
 		_lever.name = "DeviceLever%d" % index
 		_lever.set_meta(&"road_lever", true)
@@ -426,6 +465,8 @@ func _compute_lamp_code() -> int:
 			if not bus_ok() or not enabled:
 				return 0
 			return 2 if charging else 3
+		KIND_MAGNET:
+			return 3
 		KIND_SENSOR:
 			return 1 if occupied else 2
 		KIND_DRIVE:

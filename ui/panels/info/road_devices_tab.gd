@@ -13,6 +13,7 @@ const KIND_HINTS := {
 	RoadDevice.KIND_DRIVE: "Привод стрелки сегмента: сенсор группы занят, значит маршрут срабатывания, иначе маршрут по умолчанию.",
 	RoadDevice.KIND_STOP: "Кратковременная остановка (автобусная): держит заданное время и отпускает. 0 с: держит, пока катушка включена.",
 	RoadDevice.KIND_PARKING: "Долгая стоянка: держит, пока не дадут импульс «Поехали» (клик по лампе или кнопка). Может заряжать стоящие машины.",
+	RoadDevice.KIND_MAGNET: "Постоянный магнит CarMotion: машина с датчиком Холла, проезжая его, выполняет команду. Шина не нужна. Условный код полярности: N стоп, S предел скорости, SS снять предел, NS свет, SN смена полосы.",
 	RoadDevice.KIND_CHARGER: "Индукционная зарядка: заряжает машину с приёмником, стоящую или едущую шагом над станцией. Нужна шина аксессуаров.",
 }
 
@@ -266,6 +267,29 @@ func _build_device(h: C_RoadDevices, dev: RoadDevice) -> Control:
 			go.pressed.connect(_on_release_pressed.bind(dev))
 			box.add_child(go)
 			box.add_child(_spin_row("Зарядка стоящих, × (0: нет)", dev.power, 0.0, 20.0, 0.1, _on_power_changed.bind(dev)))
+		RoadDevice.KIND_MAGNET:
+			var crow := HBoxContainer.new()
+			var cl := Label.new()
+			cl.text = "Команда"
+			crow.add_child(cl)
+			var cb := OptionButton.new()
+			for c in RoadDevice.COMMANDS:
+				cb.add_item(String(RoadDevice.COMMAND_NAMES[c]))
+			cb.selected = maxi(RoadDevice.COMMANDS.find(dev.command), 0)
+			cb.item_selected.connect(_on_command_selected.bind(dev))
+			crow.add_child(cb)
+			box.add_child(crow)
+			match dev.command:
+				RoadDevice.CMD_STOP:
+					box.add_child(_spin_row("Стоит, с", dev.hold_time, 0.5, 600.0, 0.5, _on_hold_changed.bind(dev)))
+				RoadDevice.CMD_SPEED:
+					box.add_child(_spin_row("Предел скорости, ю/с (0: снять)", dev.limit, 0.0, 60.0, 0.5, _on_limit_changed.bind(dev)))
+				RoadDevice.CMD_LIGHT:
+					var lt := CheckBox.new()
+					lt.text = "Включить свет (иначе выключить)"
+					lt.button_pressed = dev.light_on
+					lt.toggled.connect(_on_light_toggled.bind(dev))
+					box.add_child(lt)
 		RoadDevice.KIND_CHARGER:
 			var cen := CheckBox.new()
 			cen.text = "Станция включена"
@@ -335,6 +359,8 @@ static func device_status(dev: RoadDevice) -> String:
 				if v.hold_device == dev and v.mode == C_RoadVehicle.Mode.HALTED:
 					waiting += 1
 			return "стоит машин: %d%s; %s" % [waiting, "; заряжает" if dev.charging else "", power]
+		RoadDevice.KIND_MAGNET:
+			return "магнит %s: %s" % [dev.polarity_code(), String(RoadDevice.COMMAND_NAMES.get(dev.command, ""))]
 		RoadDevice.KIND_CHARGER:
 			return "%s; %s" % ["заряжает" if dev.charging else ("ждёт машину" if dev.enabled else "выключена"), power]
 	return ""
@@ -423,6 +449,28 @@ func _on_zone_changed(value: float, dev: RoadDevice) -> void:
 	var h := _get_host()
 	if h != null:
 		dev.zone = value
+		_changed(h)
+
+
+func _on_command_selected(index: int, dev: RoadDevice) -> void:
+	var h := _get_host()
+	if h != null and index >= 0 and index < RoadDevice.COMMANDS.size():
+		dev.command = RoadDevice.COMMANDS[index]
+		_changed(h)
+		_version = -1   # карточка перестраивается: у команд разные числа
+
+
+func _on_limit_changed(value: float, dev: RoadDevice) -> void:
+	var h := _get_host()
+	if h != null:
+		dev.limit = value
+		_changed(h)
+
+
+func _on_light_toggled(on: bool, dev: RoadDevice) -> void:
+	var h := _get_host()
+	if h != null:
+		dev.light_on = on
 		_changed(h)
 
 

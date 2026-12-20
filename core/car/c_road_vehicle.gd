@@ -159,12 +159,17 @@ func is_held() -> bool:
 	return _held
 
 
-## Предел скорости: паспортная скорость, а если на машине стоит ограничитель (D2), то не выше его предела; садящийся аккумулятор (D4) снижает его
+## Предел скорости: паспортная скорость, а если на машине стоит ограничитель (D2), то не выше его предела; предел магнита (D5); садящийся аккумулятор (D4) снижает его.
+## Отключённый мотор (разряд, остановка по магниту, защита): 0, на проводе машина тормозит и стоит
 func max_speed() -> float:
+	if not motor_on():
+		return 0.0
 	var m := _config().max_speed if _config() != null else DEFAULT_SPEED
 	var lim := device(CarDeviceConfig.KIND_SPEED_LIMITER) as CarSpeedLimiterConfig
 	if lim != null:
 		m = minf(m, lim.limit)
+	if magnet_limit > 0.0:
+		m = minf(m, magnet_limit)
 	return m * battery_speed_factor()
 
 
@@ -261,6 +266,88 @@ func is_digital() -> bool:
 
 func has_custom_devices() -> bool:
 	return _devices_custom
+
+
+# ---------- Датчик Холла и магниты дороги (CS6 D5) ----------
+
+## Сколько секунд держится «скоро смена полосы» после магнита SN (для поворотников, D6)
+const MAGNET_LANE_NOTICE := 3.0
+## Предел скорости от магнита S, ю/с; 0: нет. Держится, пока магнит SS не снимет
+var magnet_limit := 0.0
+## Остаток остановки по магниту N, с (мотор отключён с причиной &"stop")
+var magnet_hold_t := 0.0
+## Свет включён магнитом NS (читает D6)
+var lights_on := false
+## Остаток «скоро смена полосы», с
+var lane_notice_t := 0.0
+var _mag_track: Entity
+var _mag_prev := 0.0
+static var _virtual_hall: CarHallConfig
+
+
+## Датчик Холла: установленное устройство, а если устройства не обязательны, виртуальный. Иначе null (магниты не читаются)
+func hall_config() -> CarHallConfig:
+	var d := device(CarDeviceConfig.KIND_HALL) as CarHallConfig
+	if d != null:
+		return d
+	if CSM.rules.devices_required:
+		return null
+	if _virtual_hall == null:
+		_virtual_hall = CarHallConfig.new()
+	return _virtual_hall
+
+
+func reads_magnets() -> bool:
+	var h := hall_config()
+	return h != null and h.reads_magnets
+
+
+## Магниты на пройденном за кадр участке куска: срабатывают, если машина их читает (датчик Холла). Положение предыдущего кадра помнится по куску
+func _scan_magnets(to := -1.0) -> void:
+	if _track == null or not reads_magnets():
+		_mag_track = null
+		return
+	var cur := _dist if to < 0.0 else to   # to: край куска, когда машина уходит на следующий
+	if _track != _mag_track:
+		_mag_track = _track
+		_mag_prev = 0.0 if _dir > 0.0 else _len   # вошли на кусок с его начала или конца
+	var lo := minf(_mag_prev, cur)
+	var hi := maxf(_mag_prev, cur)
+	_mag_prev = cur
+	if hi - lo < 0.0001:
+		return
+	var host := _track.get_comp(C_RoadDevices) as C_RoadDevices
+	if host == null or host.is_inactive():
+		return
+	for d in host.devices:
+		if d.kind == RoadDevice.KIND_MAGNET and d.s >= lo and d.s <= hi and (d.route < 0 or d.route == int(state.get("route", 0))):
+			_on_magnet(d)
+
+
+func _on_magnet(d: RoadDevice) -> void:
+	match d.command:
+		RoadDevice.CMD_STOP:
+			if motor_on():
+				motor_cut = &"stop"
+				magnet_hold_t = maxf(d.hold_time, 0.5)
+		RoadDevice.CMD_SPEED:
+			magnet_limit = maxf(d.limit, 0.0)
+		RoadDevice.CMD_LIGHT:
+			lights_on = d.light_on
+		RoadDevice.CMD_LANE:
+			lane_notice_t = MAGNET_LANE_NOTICE
+
+
+## Таймеры магнитов: остановка по N кончается, мотор снова тянет
+func _tick_magnets(delta: float) -> void:
+	if magnet_hold_t > 0.0:
+		magnet_hold_t -= delta
+		if magnet_hold_t <= 0.0:
+			magnet_hold_t = 0.0
+			if motor_cut == &"stop":
+				motor_cut = &""
+	if lane_notice_t > 0.0:
+		lane_notice_t = maxf(lane_notice_t - delta, 0.0)
 
 
 # ---------- Аккумулятор и зарядка (CS6 D4) ----------
@@ -504,6 +591,7 @@ func snap_to(track: Entity, route: int, dist: float, world_dir: Vector3) -> bool
 			st.dir = float(ld)
 	_clear_crash()
 	_reset_motor()
+	_mag_track = null   # D5: посадили заново, магниты считаем с этого места
 	_set_state(st)
 	hold_device = null
 	halt_reason = &""
@@ -573,6 +661,7 @@ func _road_valid() -> bool:
 func _physics_process(delta: float) -> void:
 	if mode != Mode.OFF_ROAD and not _held:
 		_update_battery(delta)   # D4: расход и разряд
+		_tick_magnets(delta)     # D5: остановка по магниту N, «смена полосы»
 	if mode == Mode.FREE:
 		_free_step(delta)   # D1: едет от мотора без провода
 		return
@@ -593,10 +682,12 @@ func _physics_process(delta: float) -> void:
 		_dist = target
 		state.dist = target
 		_apply_pose_fast()
+		_scan_magnets()   # D5: магниты, пройденные за кадр
 		if _hold_s >= 0.0 and ((_dir > 0.0 and _dist >= _hold_s) or (_dir < 0.0 and _dist <= _hold_s)):
 			_hold_stop()   # дошли до точки остановки элемента управления
 	else:
 		_hold_s = -1.0
+		_scan_magnets(_len if _dir > 0.0 else 0.0)   # D5: магниты до края куска
 		var nxt := PathWalker.advance(state, speed * delta, ROAD_LAYER, _cross, _picker)
 		if nxt.is_empty():
 			if CSM.rules.end_of_road == CarRules.EndOfRoad.COAST:
@@ -1446,6 +1537,7 @@ func _clear_crash() -> void:
 
 ## D7: мотор снова тянет (посадили на провод, взяли в руки, съехали с провода)
 func _reset_motor() -> void:
+	magnet_hold_t = 0.0
 	motor_cut = &""
 	_prot_t = 0.0
 	_stalled = false
@@ -1463,6 +1555,8 @@ func save_data() -> Dictionary:
 		'flags_custom': _flags_custom,
 		'flags': ",".join(_flags),
 		'charge': _charge,
+		'magnet_limit': magnet_limit,
+		'lights_on': lights_on,
 		'devices_custom': _devices_custom,
 		'devices': _devices.map(func(d: CarDeviceConfig) -> Dictionary: return d.to_dict()),
 	}
@@ -1473,6 +1567,8 @@ func load_data(data: Dictionary) -> void:
 	if bool(data.get("flags_custom", false)):
 		set_custom_flags(C_RoadVehicle.parse_flags(String(data.get("flags", ""))))
 	_charge = float(data.get("charge", -1.0))
+	magnet_limit = float(data.get("magnet_limit", 0.0))
+	lights_on = bool(data.get("lights_on", false))
 	if bool(data.get("devices_custom", false)):
 		_devices = []
 		for d in data.get("devices", []):

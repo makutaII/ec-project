@@ -40,4 +40,6 @@ static func for_kind(k: StringName) -> RoadDeviceConfig:
 			return RoadParkingConfig.new()
 		RoadDevice.KIND_CHARGER:
 			return RoadChargerConfig.new()
+		RoadDevice.KIND_MAGNET:
+			return RoadMagnetConfig.new()
 	return null

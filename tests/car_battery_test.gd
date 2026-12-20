@@ -66,8 +66,8 @@ func _ready() -> void:
 	CSM.set_option(&"devices_required", true)
 
 	print("== 2. Езда, разряд, возобновление")
-	v.set_device_param(&"battery", &"capacity", 6.0)
-	v.set_device_param(&"battery", &"drain", 1.0)
+	v.set_device_param(&"battery", &"capacity", 10.0)   # предел паспорта снизу 10 с
+	v.set_device_param(&"battery", &"drain", 3.0)
 	v.set_charge(1.0)
 	v.snap_to(road, 0, 1.0, Vector3.FORWARD)
 	await frames(180)   # 3 с

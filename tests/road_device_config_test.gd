@@ -44,8 +44,8 @@ func _ready() -> void:
 
 	print("== 2. Паспорта сегментов")
 	var stop := await _devs("road_stop_10.tres")
-	check("стоп-секция: один стоп в 5 ю на любом маршруте, держит без времени", stop.size() == 1 and stop[0].kind == RoadDevice.KIND_STOP \
-			and is_equal_approx(stop[0].s, 5.0) and stop[0].route == -1 and stop[0].enabled and stop[0].hold_time == 0.0)
+	check("стоп-секция: один стоп в 5 ю на любом маршруте, держит 1 с (паспорт сегмента)", stop.size() == 1 and stop[0].kind == RoadDevice.KIND_STOP \
+			and is_equal_approx(stop[0].s, 5.0) and stop[0].route == -1 and stop[0].enabled and is_equal_approx(stop[0].hold_time, 1.0))
 	var park := await _devs("road_parking_10.tres")
 	check("парковка: одна, в 5 ю", park.size() == 1 and park[0].kind == RoadDevice.KIND_PARKING and is_equal_approx(park[0].s, 5.0))
 	var sen := await _devs("road_sensor_10.tres")
@@ -54,7 +54,7 @@ func _ready() -> void:
 	check("остановка 161930: сенсор, перевод, стоп", bus.size() == 3 and bus[0].kind == RoadDevice.KIND_SENSOR and bus[1].kind == RoadDevice.KIND_DRIVE and bus[2].kind == RoadDevice.KIND_STOP)
 	check("сенсор остановки: s 1, флаг bus, группа bus, зона 2", is_equal_approx(bus[0].s, 1.0) and bus[0].flag == &"bus" and bus[0].group == &"bus" and is_equal_approx(bus[0].zone, 2.0))
 	check("перевод: s 0.5, группа bus, цель 1, по умолчанию 0", is_equal_approx(bus[1].s, 0.5) and bus[1].group == &"bus" and bus[1].target_route == 1 and bus[1].idle_route == 0)
-	check("стоп остановки: s 29.8 на маршруте 1, держит 5 с", is_equal_approx(bus[2].s, 29.8) and bus[2].route == 1 and is_equal_approx(bus[2].hold_time, 5.0) and bus[2].enabled)
+	check("стоп остановки: s 29.8 на маршруте 1, держит 1 с (паспорт сегмента)", is_equal_approx(bus[2].s, 29.8) and bus[2].route == 1 and is_equal_approx(bus[2].hold_time, 1.0) and bus[2].enabled)
 	var busr := await _devs("road_busstop_r.tres")
 	check("остановка 161930 вправо: сенсор, перевод, стоп; стоп на маршруте 1 держит 1 с", busr.size() == 3 and busr[2].kind == RoadDevice.KIND_STOP and busr[2].route == 1 \
 			and is_equal_approx(busr[2].s, 29.8) and is_equal_approx(busr[2].hold_time, 1.0) and busr[0].flag == &"bus")

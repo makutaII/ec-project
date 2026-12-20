@@ -117,6 +117,12 @@ func refresh() -> void:
 			text += "\nОграничивает: %s (%s)" % [by, String(v.why.get("kind", ""))]
 	if not v.crash.is_empty():
 		text += "\n" + v.crash_text()
+	if v.magnet_limit > 0.0:
+		text += "\nПредел скорости по магниту: %.1f ю/с" % v.magnet_limit
+	if v.motor_cut == &"stop":
+		text += "\nСтоит по магниту, ещё %.0f с" % ceilf(v.magnet_hold_t)
+	if v.reads_magnets():
+		text += "\nМагниты читает (датчик Холла)"
 	if v.battery_on():
 		text += "\nЗаряд: %d %%%s" % [roundi(v.charge() * 100.0), " (разряжена, мотор отключён)" if v.motor_cut == &"battery" else ""]
 	else:
