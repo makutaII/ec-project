@@ -99,7 +99,7 @@ func set_surfaces(list: Array[FieldSurface]) -> void:
 		if s == null or s.weight <= 0.0:
 			continue
 		surfaces.append(s)
-		var slot := pal.slot_of(s) if pal != null else FieldMaterials.SLOT_BASE
+		var slot := pal.slot_of(s, true) if pal != null else FieldMaterials.SLOT_BASE
 		var kind := ov_kind if ov_kind >= 0 else s.kind
 		_bits.append(((kind & TerrainField.TYPE_MASK) << TerrainField.TYPE_SHIFT) | ((slot & TerrainField.MAT_MASK) << TerrainField.MAT_SHIFT))
 		total += s.weight

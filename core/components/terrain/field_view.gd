@@ -67,12 +67,27 @@ func _ready() -> void:
 	add_child(_mi)
 
 
+var _materials: FieldMaterials
+
+
 ## Сменить набор материалов поверхности. null: шейдер рисует каналы цветами по умолчанию, без текстур
 func set_materials(m: FieldMaterials) -> void:
 	if m == null:
 		push_warning("FieldView: нет набора материалов %s, поверхность без текстур" % MATERIALS_PATH)
 		return
 	m.apply(_mat)
+	_materials = m
+	if not m.palette_reset.is_connected(_on_palette_reset):
+		m.palette_reset.connect(_on_palette_reset)
+		m.slot_changed.connect(_on_slot_changed)
+
+
+func _on_palette_reset() -> void:
+	_materials.apply(_mat)
+
+
+func _on_slot_changed(i: int) -> void:
+	_materials.update_slot(_mat, i)
 
 
 ## Подключить данные. Вызывает TGM один раз

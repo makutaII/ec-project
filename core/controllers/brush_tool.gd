@@ -110,9 +110,7 @@ func get_info_sections() -> Array[InfoSection]:
 	var mat_titles: Array = ["Как в карточке"]
 	var pal := FieldMaterials.shared()
 	if pal != null:
-		for i in pal.slots().size():
-			mat_ids.append(i)
-			mat_titles.append(pal.slot_title(i))
+		pal.add_options(mat_ids, mat_titles)
 	var form := InfoSection.make("Форма кисти", [
 		InfoSection.slider("Радиус, ю", _fb.radius_min, _fb.radius_max, RADIUS_STEP, Callable(self, "_get_radius"), Callable(self, "_set_radius")),
 		InfoSection.slider("Угол склона, °", 5.0, 90.0, ANGLE_STEP, Callable(self, "_get_angle"), Callable(self, "_set_angle")),
@@ -128,6 +126,8 @@ func get_info_sections() -> Array[InfoSection]:
 	])
 	var surface := InfoSection.make("Поверхность", [
 		InfoSection.list("Материал", mat_ids, mat_titles, Callable(self, "_get_material"), Callable(self, "_set_material")),
+		InfoSection.color("Оттенок", Callable(self, "_get_tint"), Callable(self, "_set_tint")),
+		InfoSection.slider("Повтор текстуры, ю", 0.5, 12.0, 0.5, Callable(self, "_get_tile"), Callable(self, "_set_tile")),
 		InfoSection.toggle("Только краска", Callable(self, "_get_paint_only"), Callable(self, "_set_paint_only")),
 		InfoSection.slider("Непрозрачность", 0.0, 1.0, 0.05, Callable(self, "_get_opacity"), Callable(self, "_set_opacity")),
 		InfoSection.slider("Перо, ю", 0.0, 3.0, 0.1, Callable(self, "_get_feather"), Callable(self, "_set_feather")),
@@ -235,9 +235,45 @@ func _get_material() -> Variant:
 
 
 func _set_material(v: Variant) -> void:
-	_mat_choice = int(v)
+	var pal := FieldMaterials.shared()
+	_mat_choice = pal.choose(v) if pal != null else -1
 	_apply_material()
+	_settings_ver += 1   # в списке могли появиться новые названия
 	_touch()
+
+
+## TM3. Поверхность, чьи оттенок и повтор показаны в панели
+func _shown_surface() -> FieldSurface:
+	var pal := FieldMaterials.shared()
+	if _mat_choice >= 0 and pal != null and _mat_choice < pal.slots().size():
+		return pal.slots()[_mat_choice]
+	return _card_surfaces[0] if not _card_surfaces.is_empty() else (pal.base if pal != null else null)
+
+
+func _get_tint() -> Color:
+	var s := _shown_surface()
+	return s.tint if s != null else Color.WHITE
+
+
+func _set_tint(c: Color) -> void:
+	_set_variant(c, _get_tile())
+
+
+func _get_tile() -> float:
+	var s := _shown_surface()
+	return s.tile if s != null else 3.0
+
+
+func _set_tile(v: float) -> void:
+	_set_variant(_get_tint(), v)
+
+
+func _set_variant(c: Color, tile: float) -> void:
+	var pal := FieldMaterials.shared()
+	var s := _shown_surface()
+	if pal == null or s == null or (c == s.tint and is_equal_approx(tile, s.tile)):
+		return
+	_set_material(pal.variant_of(pal.slot_of(s, true), c, tile))
 
 
 func _get_paint_only() -> bool:

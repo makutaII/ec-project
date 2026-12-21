@@ -697,6 +697,17 @@ func _test_materials() -> void:
 	var full := _palette(many)
 	check("палитра: слотов не больше предела", full.slots().size() == FieldMaterials.MAX_SLOTS, str(full.slots().size()))
 	check("палитра: поверхность без места красит базовым слотом", full.slot_of(many[19]) == FieldMaterials.SLOT_BASE)
+	# ATTN_31 TM3: сохранение палитры, отдача ненужного слота, выбор из библиотеки
+	full.used_fn = func() -> int: return 0xFFFF & ~(1 << 5)
+	check("палитра: ненужный слот отдаётся новому материалу", full.slot_of(many[19], true) == 5)
+	var copy := _palette([])
+	copy.load_palette(full.palette_data())
+	check("палитра: после сейва номера слотов и материалы те же", copy.slots().size() == full.slots().size() and copy.slot_of(many[19]) == 5 and copy.slots()[7].material_key() == full.slots()[7].material_key(), str(copy.slots().size()))
+	var lib := MaterialLibrary.entries()
+	check("библиотека: текстуры игры найдены, у гравия есть нормали", not lib.is_empty() and not MaterialLibrary.normal_path("res://data/textures/track/Gravel024_1K-WebP/Gravel024_1K-WebP_Color.webp").is_empty())
+	var one := _palette([])
+	var at := one.choose(lib[0].path)
+	check("палитра: текстура библиотеки занимает слот по пути", at >= FieldMaterials.SLOT_FIRST or at == FieldMaterials.SLOT_BASE, str(at))
 	# параметры шейдера
 	var mat := ShaderMaterial.new()
 	var sh := load("res://core/components/terrain/field_surface.gdshader") as Shader
@@ -706,7 +717,7 @@ func _test_materials() -> void:
 	var arr = mat.get_shader_parameter("texs")
 	var tints = mat.get_shader_parameter("tints")
 	var tiles = mat.get_shader_parameter("tiles")
-	check("материалы: массив текстур по слотам палитры", arr is Texture2DArray and (arr as Texture2DArray).get_layers() == m.slots().size(), str(arr))
+	check("материалы: массив текстур на все слоты", arr is Texture2DArray and (arr as Texture2DArray).get_layers() == FieldMaterials.MAX_SLOTS, str(arr))
 	check("материалы: оттенки и повторы на все 16 слотов", tints is PackedColorArray and (tints as PackedColorArray).size() == FieldMaterials.MAX_SLOTS and tiles is PackedFloat32Array and (tiles as PackedFloat32Array).size() == FieldMaterials.MAX_SLOTS)
 	check("материалы: повтор склонов из палитры", tiles is PackedFloat32Array and is_equal_approx((tiles as PackedFloat32Array)[FieldMaterials.SLOT_CLIFF], m.cliff.tile))
 	check("материалы: слот склонов передан шейдеру", mat.get_shader_parameter("slot_cliff") == FieldMaterials.SLOT_CLIFF)

@@ -189,6 +189,19 @@ func is_under_void(i: int, j: int, y: float) -> bool:
 	return void_at(i, j) and y < floor_at(i, j) - 0.001
 
 
+## TM3. Маска слотов материалов, которые стоят в словах узлов со слоем, включая историю отмены
+func used_slots() -> int:
+	var mask := 0
+	var chunks: Array = _data.values()
+	for rec: Dictionary in _history:
+		chunks.append_array(rec.values())
+	for words: PackedInt32Array in chunks:
+		for w in words:
+			if (w & TH_MASK) != 0:
+				mask |= (1 << ((w >> MAT_SHIFT) & MAT_MASK)) | (1 << ((w >> UNDER_SHIFT) & NIB_MASK))
+	return mask
+
+
 ## Высота поверхности узла: пол + слой
 func surface_at(i: int, j: int) -> float:
 	return floor_at(i, j) + thickness(i, j)

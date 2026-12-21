@@ -50,6 +50,9 @@ func _ready() -> void:
 	field_view = FieldView.new()
 	add_child(field_view)
 	field_view.bind(field)
+	var pal := FieldMaterials.shared()
+	if pal != null:
+		pal.used_fn = Callable(self, "_field_used_slots")
 	field_collision = FieldCollision.new()
 	add_child(field_collision)
 	field_collision.bind(field)
@@ -363,6 +366,26 @@ func field_surface_y(x: float, z: float) -> float:
 	if not field.covered(x, z):
 		return NO_FIELD
 	return field.sample(x, z)
+
+
+## TM3. Слоты палитры, которые нельзя отдавать другому материалу
+func _field_used_slots() -> int:
+	var mask := field.used_slots() | (1 << clampi(FieldTool.mat_choice, 0, FieldMaterials.MAX_SLOTS - 1))
+	for d: Dictionary in BrushTool.saved.values():
+		var m := int(d.get("mat", -1))
+		if m >= 0:
+			mask |= 1 << m
+	return mask
+
+
+## TM3. Палитра макета (сейв или новый макет). Выбор материала в инструментах относился к прежней палитре и сбрасывается
+func field_palette_load(data: Array) -> void:
+	FieldTool.mat_choice = FieldMaterials.SLOT_BASE
+	for d: Dictionary in BrushTool.saved.values():
+		d["mat"] = -1
+	var pal := FieldMaterials.shared()
+	if pal != null:
+		pal.load_palette(data)
 
 
 ## Список листов для пола (раз на пакет вычислений)

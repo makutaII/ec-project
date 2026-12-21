@@ -95,6 +95,7 @@ func _test_lay_bits() -> void:
 	# соседние пустые узлы берут новый материал
 	f.lay_polygon(rect(4, 0, 8, 4), 0.05, other)
 	check("слой с материалом: пустые соседние узлы берут свой материал", f.mat_at(12, 2) == 7 and f.mat_at(2, 2) == 4, "%d %d" % [f.mat_at(12, 2), f.mat_at(2, 2)])
+	check("слоты: занятые полем видны в маске", f.used_slots() & (1 << 4) != 0 and f.used_slots() & (1 << 7) != 0 and f.used_slots() & (1 << 9) == 0, str(f.used_slots()))
 	var g := TerrainField.new()
 	g.lay_polygon(rect(0, 0, 2, 2), 0.05)
 	check("слой без битов: гладкая и базовый материал (как раньше)", g.type_at(1, 1) == TerrainField.SMOOTH and g.mat_at(1, 1) == 0)

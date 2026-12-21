@@ -25,6 +25,10 @@ uniform vec3 noise_amp = vec3(0.0, 0.12, 0.35);
 uniform sampler2DArray texs : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 tints[16] : source_color;
 uniform float tiles[16];
+// ATTN_31 TM3: карты нормалей (OpenGL) и средняя шероховатость по слотам
+uniform sampler2DArray nrms : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float roughs[16];
+uniform float normal_strength = 1.0;
 // Слот материала крутых склонов
 uniform int slot_cliff = 1;
 // Ширина перехода, которой соответствует значение 15 в узле, ю (FieldSurface.BLEND_MAX)
@@ -233,6 +237,22 @@ vec3 mat_color(int c, vec3 p, float wy, float wx, float wz, vec3 dpx, vec3 dpy) 
 	return mix(side, top, wy);
 }
 
+// TM3: добавка к мировой нормали от карты слота c. Те же проекции, что у цвета: u и v текстуры это оси мира,
+// зелёный канал смотрит против v
+vec3 mat_bump(int c, vec3 p, float wy, float wx, float wz, vec3 dpx, vec3 dpy) {
+	float tl = max(tiles[c], 0.1);
+	float layer = float(c);
+	vec2 t = textureGrad(nrms, vec3(p.xz / tl, layer), dpx.xz / tl, dpy.xz / tl).rg * 2.0 - 1.0;
+	vec3 top = vec3(t.x, 0.0, -t.y);
+	if (wy >= 0.9999) {
+		return top;
+	}
+	vec2 a = textureGrad(nrms, vec3(p.zy / tl, layer), dpx.zy / tl, dpy.zy / tl).rg * 2.0 - 1.0;
+	vec2 b = textureGrad(nrms, vec3(p.xy / tl, layer), dpx.xy / tl, dpy.xy / tl).rg * 2.0 - 1.0;
+	vec3 side = (vec3(0.0, -a.y, a.x) * wx + vec3(b.x, -b.y, 0.0) * wz) / max(wx + wz, 0.0001);
+	return mix(side, top, wy);
+}
+
 void fragment() {
 	// Производные для textureGrad считаются до отсечения и ветвлений по данным: в ветвях неявные производные не определены
 	vec3 dpx = dFdx(v_pos);
@@ -276,21 +296,31 @@ void fragment() {
 	float wz = abs(n.z);
 	vec3 col = vec3(0.0);
 	float ws = 0.0;
+	vec3 bump = vec3(0.0);
+	float rough = 0.0;
 	for (int c = 0; c < 4; c++) {
 		// материалы с ничтожным весом не выбираются (вклад меньше 0,2 %)
 		if (w[c] > 0.002) {
 			col += w[c] * mat_color(m[c], v_pos, wy, wx, wz, dpx, dpy);
+			bump += w[c] * mat_bump(m[c], v_pos, wy, wx, wz, dpx, dpy);
+			rough += w[c] * roughs[m[c]];
 			ws += w[c];
 		}
 	}
 	col /= max(ws, 0.0001);
+	bump /= max(ws, 0.0001);
+	rough = ws > 0.0001 ? rough / ws : 0.95;
 	// крутой склон уходит в материал склонов
 	if (v_slope > 0.002) {
 		col = mix(col, mat_color(slot_cliff, v_pos, wy, wx, wz, dpx, dpy), v_slope);
+		bump = mix(bump, mat_bump(slot_cliff, v_pos, wy, wx, wz, dpx, dpy), v_slope);
+		rough = mix(rough, roughs[slot_cliff], v_slope);
 	}
 	// крупная вариация яркости прячет повтор текстуры
 	col *= 0.92 + 0.08 * vnoise(v_pos.xz * 0.12);
 	ALBEDO = col;
 	//ALBEDO = vec3(w.x);
-	ROUGHNESS = 0.95;
+	ROUGHNESS = rough;
+	vec3 nw = normalize(n + bump * normal_strength);
+	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz) * (FRONT_FACING ? 1.0 : -1.0);
 }

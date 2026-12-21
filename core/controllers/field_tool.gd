@@ -227,6 +227,13 @@ func lay_bits() -> int:
 
 ## --- Настройки в InfoPanel (H1c, контракт ToolSettings) ---
 
+var _settings_ver := 0   # TM3: растёт, когда меняется список материалов
+
+
+func settings_version() -> int:
+	return _settings_ver
+
+
 func settings_title() -> String:
 	return "Шпатлёвка · %s" % SHAPE_NAMES.get(shape, "прямоугольник")
 
@@ -236,13 +243,14 @@ func get_info_sections() -> Array[InfoSection]:
 	var titles: Array = []
 	var pal := FieldMaterials.shared()
 	if pal != null:
-		for i in pal.slots().size():
-			ids.append(i)
-			titles.append(pal.slot_title(i))
+		pal.add_options(ids, titles)
+		if not ids.is_empty():
+			titles[0] = "Базовый (без материала)"
 	return [
 		InfoSection.make("Слой", [
 			InfoSection.slider("Толщина, слоёв", MIN_LAYERS, MAX_LAYERS, 0.01, Callable(self, "_get_thickness"), Callable(self, "_set_thickness")),
 			InfoSection.list("Материал", ids, titles, Callable(self, "_get_material"), Callable(self, "_set_material")),
+			InfoSection.color("Оттенок", Callable(self, "_get_tint"), Callable(self, "_set_tint")),
 		]),
 		InfoSection.make("Подсказка", [
 			InfoSection.note("Тонкий слой (0,05) с материалом красит стол целиком, кистью поверх рисуют рельеф и краску"),
@@ -265,8 +273,25 @@ func _get_material() -> Variant:
 
 
 func _set_material(v: Variant) -> void:
-	mat_choice = int(v)
+	var pal := FieldMaterials.shared()
+	mat_choice = pal.choose(v) if pal != null else FieldMaterials.SLOT_BASE
+	_settings_ver += 1
 	_dirty = true
+
+
+func _get_tint() -> Color:
+	var pal := FieldMaterials.shared()
+	if pal == null or mat_choice < 0 or mat_choice >= pal.slots().size():
+		return Color.WHITE
+	return pal.slots()[mat_choice].tint
+
+
+## TM3. Оттенок выбранного материала; у «базового» шпатлёвка материал не пишет, оттенок не меняется
+func _set_tint(c: Color) -> void:
+	var pal := FieldMaterials.shared()
+	if pal == null or mat_choice <= FieldMaterials.SLOT_BASE or mat_choice >= pal.slots().size() or c == _get_tint():
+		return
+	_set_material(pal.variant_of(mat_choice, c, pal.slots()[mat_choice].tile))
 
 
 func _finish(n: int) -> void:

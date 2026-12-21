@@ -60,6 +60,13 @@ static func make_row(row: Dictionary, live: Array[Dictionary]) -> Control:
 				s.set_value_no_signal(v)
 				(row.setter as Callable).call(v))
 			extra = sp
+		&"color":
+			var c := ColorPickerButton.new()
+			c.focus_mode = Control.FOCUS_NONE
+			c.edit_alpha = false
+			c.custom_minimum_size = Vector2(80, 24)
+			c.popup_closed.connect(func() -> void: (row.setter as Callable).call(c.color))
+			ctl = c
 		&"list":
 			var o := OptionButton.new()
 			o.focus_mode = Control.FOCUS_NONE
@@ -102,10 +109,14 @@ static func refresh_row(v: Dictionary) -> void:
 			var spin: SpinBox = v.get("spin")
 			if spin != null and is_instance_valid(spin) and not spin.get_line_edit().has_focus():
 				spin.set_value_no_signal(val)   # пока игрок печатает число, живое значение его не перебивает
+		&"color":
+			var c := ctl as ColorPickerButton
+			if not c.get_popup().visible:
+				c.color = (row.getter as Callable).call()
 		&"list":
 			var o := ctl as OptionButton
 			var cur: Variant = (row.getter as Callable).call()
 			for i in o.item_count:
-				if o.get_item_metadata(i) == cur:
+				if typeof(o.get_item_metadata(i)) == typeof(cur) and o.get_item_metadata(i) == cur:
 					o.select(i)
 					break
