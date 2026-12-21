@@ -50,11 +50,14 @@ const BED_NONE := -1.0e9
 var layer_height := 1.0
 ## Пол в точке (x, z): Callable(x: float, z: float) -> float. Пустой Callable = пол везде 0
 var floor_fn := Callable()
+## TM2. Callable(x, z) -> bool: под полом в точке есть пустота (свод тоннеля). Спрашивается только там, где пол выше стола
+var void_fn := Callable()
 ## Вызывается один раз перед пакетом вычислений пола (TGM собирает список листов)
 var floor_prepare := Callable()
 
 var _data := {}              # Vector2i -> PackedInt32Array (CHUNK_NODES слов)
 var _floor := {}             # Vector2i -> PackedFloat32Array (CHUNK_NODES, пол узла)
+var _void := {}              # Vector2i -> PackedByteArray (CHUNK_NODES, 1: под полом пустота), ключи те же, что у _floor
 var _depth := 0
 var _no_history := false   # правка не пишется в историю (обрезка по столу)
 var _pending := {}           # Vector2i -> PackedInt32Array до правки (пустой массив: чанка не было)
@@ -166,6 +169,26 @@ func floor_at(i: int, j: int) -> float:
 	return f[index_in_chunk(i, j)]
 
 
+## TM2. Пустоты под полом чанка (CHUNK_NODES). Пусто, если пол чанка не считался
+func chunk_void(key: Vector2i) -> PackedByteArray:
+	return _void.get(key, PackedByteArray())
+
+
+## TM2. Под полом узла пустота
+func void_at(i: int, j: int) -> bool:
+	var key := key_of(i, j)
+	if not _floor.has(key):
+		if not floor_fn.is_valid():
+			return false
+		_make_floor(key)
+	return _void.has(key) and (_void[key] as PackedByteArray)[index_in_chunk(i, j)] == 1
+
+
+## TM2. Узел на крыше с пустотой под ней, а высота y ниже этой крыши
+func is_under_void(i: int, j: int, y: float) -> bool:
+	return void_at(i, j) and y < floor_at(i, j) - 0.001
+
+
 ## Высота поверхности узла: пол + слой
 func surface_at(i: int, j: int) -> float:
 	return floor_at(i, j) + thickness(i, j)
@@ -235,6 +258,7 @@ func end_edit() -> void:
 		if _data.has(key) and _is_zero(_data[key]):
 			_data.erase(key)
 			_floor.erase(key)
+			_void.erase(key)
 	var keys := _pending.keys()
 	if not _no_history:
 		_history.append(_pending)
@@ -416,6 +440,7 @@ func undo() -> bool:
 		if before.is_empty():
 			_data.erase(key)
 			_floor.erase(key)
+			_void.erase(key)
 		else:
 			_data[key] = before
 			_make_floor(key)
@@ -435,6 +460,7 @@ func clear() -> void:
 	var keys := _data.keys()
 	_data = {}
 	_floor = {}
+	_void = {}
 	_pending = {}
 	_pending_hooks = []
 	_history = []
@@ -464,16 +490,20 @@ func refresh_floor(area: Rect2) -> void:
 			if not _floor.has(key):
 				continue   # пол без данных кэшируется read_region, пересчитываем и его
 			var f: PackedFloat32Array = _floor[key]
+			var vd: PackedByteArray = _void[key]
 			var any := false
 			for jj in range(maxi(j0, cz * CHUNK), mini(j1, cz * CHUNK + CHUNK - 1) + 1):
 				for ii in range(maxi(i0, cx * CHUNK), mini(i1, cx * CHUNK + CHUNK - 1) + 1):
 					var n := (jj - cz * CHUNK) * CHUNK + (ii - cx * CHUNK)
 					var v := float(floor_fn.call(float(ii) * STEP, float(jj) * STEP))
-					if not is_equal_approx(f[n], v):
+					var u := _void_flag(v, float(ii) * STEP, float(jj) * STEP)
+					if not is_equal_approx(f[n], v) or vd[n] != u:
 						f[n] = v
+						vd[n] = u
 						any = true
 			if any:
 				_floor[key] = f
+				_void[key] = vd
 				if _data.has(key):
 					keys.append(key)
 	if not keys.is_empty():
@@ -488,11 +518,22 @@ func _prepare_floor() -> void:
 func _make_floor(key: Vector2i) -> void:
 	var f := PackedFloat32Array()
 	f.resize(CHUNK_NODES)
+	var vd := PackedByteArray()
+	vd.resize(CHUNK_NODES)
 	if floor_fn.is_valid():
 		for rz in range(CHUNK):
 			for rx in range(CHUNK):
-				f[rz * CHUNK + rx] = float(floor_fn.call(float(key.x * CHUNK + rx) * STEP, float(key.y * CHUNK + rz) * STEP))
+				var x := float(key.x * CHUNK + rx) * STEP
+				var z := float(key.y * CHUNK + rz) * STEP
+				var v := float(floor_fn.call(x, z))
+				f[rz * CHUNK + rx] = v
+				vd[rz * CHUNK + rx] = _void_flag(v, x, z)
 	_floor[key] = f
+	_void[key] = vd
+
+
+func _void_flag(floor_y: float, x: float, z: float) -> int:
+	return 1 if floor_y > 0.001 and void_fn.is_valid() and bool(void_fn.call(x, z)) else 0
 
 
 ## --- Область узлов (кисти, H2) ---

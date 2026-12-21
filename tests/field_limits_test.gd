@@ -70,6 +70,8 @@ func _ready() -> void:
 	_test_level_ceiling()
 	_test_hooks()
 	_test_support_points()
+	_test_sheet_floor()
+	_test_under_roof()
 	print("ИТОГ: ", "ВСЕ ПРОШЛИ" if _fails == 0 else "ПРОВАЛЕНО %d" % _fails)
 
 
@@ -252,3 +254,42 @@ func _test_support_points() -> void:
 	check("опорные точки: центр в конце", p[8].is_equal_approx(Vector2(2, 1)))
 	var polys := FieldObjects.polys_of([{"poly": hull}, {"poly": rect(5, 5, 6, 6)}])
 	check("следы: polys_of собирает полигоны", polys.size() == 2 and (polys[1] as PackedVector2Array).size() == 4)
+
+
+## ATTN_31 TM2: опора листов, пол по крыше, пустота под полом
+func _test_sheet_floor() -> void:
+	# П: два боковых листа на столе (0, 1), перекладина на них (2), висящий в воздухе лист (3)
+	var bases := PackedFloat32Array([0.0, 0.0, 5.0, 8.0])
+	var rests := func(i: int, j: int) -> bool: return i == 2 and (j == 0 or j == 1)
+	var s := SheetFloor.supported(bases, rests)
+	check("опора: стол и перекладина опёрты, висящий нет", s == PackedByteArray([1, 1, 1, 0]), str(s))
+	var roof: Array[Vector2] = [Vector2(5, 6)]
+	var air: Array[Vector2] = [Vector2(8, 9)]
+	var none: Array[Vector2] = []
+	var lim := SheetFloor.limits(roof, air)
+	check("тоннель: пол на крыше, висящий лист потолок", near(lim.x, 6.0) and near(lim.y, 8.0), str(lim))
+	check("тоннель: под полом пустота", SheetFloor.is_void(roof, lim.x))
+	var stack: Array[Vector2] = [Vector2(2, 3), Vector2(0, 2)]
+	check("стопка: пол 3, пустоты нет", near(SheetFloor.limits(stack, none).x, 3.0) and not SheetFloor.is_void(stack, 3.0))
+	check("неопёртый лист пол не поднимает", near(SheetFloor.limits(none, air).x, 0.0))
+
+
+## ATTN_31 TM2: слой на крыше, вода и ложе под крышей
+func _test_under_roof() -> void:
+	var f := TerrainField.new()
+	f.floor_fn = func(x: float, _z: float) -> float: return 6.0 if x >= 10.0 - 0.001 else 0.0
+	f.void_fn = func(_x: float, _z: float) -> bool: return true
+	f.lay_rect(Rect2(0, 0, 20, 4), 1.0)
+	check("крыша: void_at только над полом", f.void_at(node(12), 2) and not f.void_at(node(2), 2))
+	check("крыша: ниже неё под пустотой, на ней нет", f.is_under_void(node(12), 2, 1.0) and not f.is_under_void(node(12), 2, 6.0))
+	var w := WaterFill.field_blocker(f, 1.0)
+	check("вода в тоннеле: слой на крыше не мешает, слой на столе мешает", not w.call(Vector2(12.0, 1.0)) and w.call(Vector2(2.0, 1.0)))
+	var samples: Array = []
+	for x in [8.0, 12.0, 16.0]:
+		samples.append({"l": Vector2(x, 1.0), "r": Vector2(x, 3.0), "y": 0.5})
+	var bed := FieldBed.build_track(samples, Callable(f, "surface_at"), Callable(f, "has_layer"), FieldBed.params(1.0, 1.5, 3.0, 6.0), Callable(f, "is_under_void"))
+	var cut_roof := false
+	for k: Vector2i in bed:
+		if k.x >= node(10):
+			cut_roof = true
+	check("ложе под крышей слой на крыше не трогает", not bed.is_empty() and not cut_roof)

@@ -112,7 +112,7 @@ func active_layers(data:Array) -> int:
 			'ghost'  : i = i | 1 << 10
 			# XX claude-terra 13.4: поверхность воды (C_Water). Не в PROBE_LAYERS: вагон воду не замечает; ищут только инструмент и плавающие
 			'water'  : i = i | 1 << 11
-			# Слой plaster: коллизия поля высот (FieldCollision), имя осталось от гипсового бинта (ATTN_31 TM1). Не в PROBE_LAYERS
+			# Слой plaster остался от гипсового бинта (ATTN_31 TM1), тел на нём нет: коллизия поля высот (FieldCollision) на слое ground
 			'plaster': i = i | 1 << 12
 			# D4 (ATTN_10): корпуса пультов, клеммы и провода. Слой 13 занят гипсом, поэтому 14. Вагон его не проверяет (нет в PROBE_LAYERS)
 			'power'  : i = i | 1 << 13

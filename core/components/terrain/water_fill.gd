@@ -53,7 +53,13 @@ static func field_blocker(field: TerrainField, level_y: float) -> Callable:
 	if field == null or (field.is_empty() and not field.has_bed()):
 		return Callable()
 	var plane := level_y - SURFACE_DROP
-	return func(p: Vector2) -> bool: return field.ground_top(p.x, p.y) >= plane - EPS
+	return func(p: Vector2) -> bool:
+		if field.ground_top(p.x, p.y) < plane - EPS:
+			return false
+		# TM2: слой лежит на крыше тоннеля, а вода ниже крыши: в тоннеле занятость решают только листы
+		var i := roundi(p.x / TerrainField.STEP)
+		var j := roundi(p.y / TerrainField.STEP)
+		return not (field.void_at(i, j) and field.floor_at(i, j) >= plane - EPS)
 
 
 ## H6. Кромка у склона: ячейка сама занята (центр выше плоскости воды), но часть её ниже плоскости, поэтому вода подходит к склону

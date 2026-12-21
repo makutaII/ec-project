@@ -37,7 +37,7 @@ static func params(shoulder: float, run: float, fill_max: float, max_dh: float) 
 
 ## Ложе одного трака. s: образцы C_Path.ballast_samples ({"l": Vector2, "r": Vector2, "y": float}), raw: Callable(i, j) -> float
 ## (высота земли в узле без ложа), has_layer: Callable(i, j) -> bool (есть ли слой поля в узле)
-static func build_track(s: Array, raw: Callable, has_layer: Callable, p: Dictionary) -> Dictionary:
+static func build_track(s: Array, raw: Callable, has_layer: Callable, p: Dictionary, under: Callable = Callable()) -> Dictionary:
 	var out := {}
 	var n := s.size()
 	if n < 2:
@@ -84,6 +84,8 @@ static func build_track(s: Array, raw: Callable, has_layer: Callable, p: Diction
 					continue
 				var hwt := lerpf(hw[k], hw[k + 1], t)
 				var by := lerpf(ys[k], ys[k + 1], t)
+				if under.is_valid() and bool(under.call(i, j, by)):
+					continue   # TM2: трак идёт под крышей тоннеля, слой на крыше не режется
 				var g := float(raw.call(i, j))
 				var flat := dist <= hwt
 				var run_s := 0.0 if flat else (dist - hwt) / run

@@ -13,6 +13,8 @@ const SHADER_PATH := "res://core/components/terrain/field_surface.gdshader"
 ## Набор материалов поверхности (текстуры и оттенки каналов, H4)
 ## Слой тоньше этого не рисуется, ю (тот же порог, что thin_eps в шейдере)
 const THIN_EPS := 0.01
+## TM2. Бит tmap.r: под полом узла пустота (как в field_surface.gdshader)
+const VOID_BIT := 32
 ## H2e: наибольший радиус окна выборки узлов в шейдере (KR), узлов. Ширина перехода материала не больше KR_MAX - 1 ячеек
 const KR_MAX := 3
 const MATERIALS_PATH := "res://data/terrain/field_materials.tres"
@@ -215,6 +217,7 @@ func _copy_chunk(key: Vector2i) -> void:
 		return
 	var words := field.chunk_words(key)
 	var fl := field.chunk_floor(key)
+	var vd := field.chunk_void(key)
 	var bed := field.chunk_bed(key)
 	var bh := PackedFloat32Array()
 	var bt := PackedByteArray()
@@ -255,6 +258,8 @@ func _copy_chunk(key: Vector2i) -> void:
 					un = FieldMaterials.SLOT_BED
 					tr = 0
 					bl = 0
+			if (have and not vd.is_empty() and vd[k] == 1) or (not have and not bh.is_empty() and bh[k] > TerrainField.BED_NONE * 0.5 and field.void_at(key.x * CHUNK + rx, key.y * CHUNK + rz)):
+				ty |= VOID_BIT   # TM2: шейдер убирает занавес слоя перед входом в тоннель
 			if bl > 0 and th >= THIN_EPS:
 				srcs.append(ci0 + rx)
 				srcs.append(cj0 + rz)
@@ -308,7 +313,7 @@ func _refresh_k(keys: Array) -> void:
 			for rx in range(CHUNK):
 				var kb := kl[rz * CHUNK + rx]
 				var o := (row + rx) * 4
-				_buf_t[o] = (_buf_t[o] & 7) | (kb << 3)
+				_buf_t[o] = (_buf_t[o] & (7 | VOID_BIT)) | (kb << 3)
 				if kb > 0:
 					wide = true
 		if wide:

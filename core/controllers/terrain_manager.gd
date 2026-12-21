@@ -28,6 +28,10 @@ var field_collision: FieldCollision
 ## Кэш листов для пола поля (собирается перед каждым пакетом вычислений пола)
 var _fl_layers: Array[C_TerrainLayer] = []
 var _fl_rects: Array[Rect2] = []
+## TM2: какие листы из _fl_layers опёрты (SheetFloor.supported)
+var _fl_supported := PackedByteArray()
+## TM2: instance_id листа -> [опёрт, Rect2] на момент прошлого изменения: лист, потерявший опору, меняет пол и вне изменённой области
+var _fl_seen := {}
 ## Отпечаток контуров стола: поле обрезается по столу, когда он изменился
 var _table_sig := 0
 
@@ -42,6 +46,7 @@ func _ready() -> void:
 	field.layer_height = float(Global.settings.layer_height)
 	field.floor_prepare = Callable(self, "_field_floor_prepare")
 	field.floor_fn = Callable(self, "_field_floor_at")
+	field.void_fn = Callable(self, "_field_void_at")
 	field_view = FieldView.new()
 	add_child(field_view)
 	field_view.bind(field)
@@ -271,10 +276,25 @@ func _on_layout_changed_field() -> void:
 	field.clip_to_polygons(polys)
 
 
-## Лист изменился: пересчитать пол под ним
+## Лист изменился: пересчитать пол под ним и под листами, у которых из-за этого появилась или пропала опора (TM2)
 func _on_terrain_changed_field(aabb: AABB) -> void:
 	_field_floor_prepare()   # кэш листов нужен и пересчёту пола, и floor_at без чанка
-	field.refresh_floor(Rect2(aabb.position.x, aabb.position.z, aabb.size.x, aabb.size.z).grow(TerrainField.STEP))
+	var area := Rect2(aabb.position.x, aabb.position.z, aabb.size.x, aabb.size.z)
+	var seen := {}
+	for k in _fl_layers.size():
+		seen[_fl_layers[k].get_instance_id()] = [_fl_supported[k], _fl_rects[k]]
+	var ids := seen.duplicate()
+	ids.merge(_fl_seen)
+	for id: int in ids:
+		var was: Array = _fl_seen.get(id, [0, Rect2()])
+		var now: Array = seen.get(id, [0, Rect2()])
+		if was[0] == now[0]:
+			continue
+		for rec: Array in [was, now]:
+			if (rec[1] as Rect2).has_area():
+				area = area.merge(rec[1])
+	_fl_seen = seen
+	field.refresh_floor(area.grow(TerrainField.STEP))
 	_bed_request()
 
 
@@ -349,42 +369,48 @@ func field_surface_y(x: float, z: float) -> float:
 func _field_floor_prepare() -> void:
 	_fl_layers.clear()
 	_fl_rects.clear()
+	var bases := PackedFloat32Array()
 	for e in get_layers():
 		var l := e.get_comp(C_TerrainLayer) as C_TerrainLayer
 		if l == null:
 			continue
 		_fl_layers.append(l)
 		_fl_rects.append(C_Contour.bounds_of(l.world_polygon()).grow(0.01))
+		bases.append(l.base_y())
+	_fl_supported = SheetFloor.supported(bases, _field_rests.bind(bases))
 
 
-## Пол в точке: верх сплошной стопки, поднимающейся от стола. Висящие листы (мосты) пол не поднимают
+## TM2. Лист i из _fl_layers лежит на листе j: под низом i у j есть твёрдое тело с перекрытием по площади
+func _field_rests(i: int, j: int, bases: PackedFloat32Array) -> bool:
+	return _fl_rects[i].intersects(_fl_rects[j]) and _fl_layers[j].overlaps(_fl_layers[i].world_polygon(), bases[i] - 0.01, bases[i])
+
+
+## Интервалы листов над точкой: supported = true опёртые, false остальные
+func _field_intervals(pt: Vector2, supported: bool) -> Array[Vector2]:
+	var res: Array[Vector2] = []
+	for k in _fl_layers.size():
+		if (_fl_supported[k] == 1) != supported or not _fl_rects[k].has_point(pt):
+			continue
+		res.append_array(_fl_layers[k].solid_intervals_at(pt))
+	return res
+
+
+## Пол в точке: наибольший верх опёртых листов (TM2), иначе стол
 func _field_floor_at(x: float, z: float) -> float:
 	return _field_limits_at(x, z).x
 
 
-## Пол и потолок в точке: Vector2(пол, потолок). Потолок это низ ближайшего листа над полом (мост, навес), INF если над точкой листов нет.
-## Лист, который стоит на полу или входит в стопку от стола, потолком не бывает: он сам поднимает пол
+## TM2. Под полом в точке есть пустота: свод тоннеля, перекладина П-образной сборки
+func _field_void_at(x: float, z: float) -> bool:
+	var solid := _field_intervals(Vector2(x, z), true)
+	var none: Array[Vector2] = []
+	return SheetFloor.is_void(solid, SheetFloor.limits(solid, none).x)
+
+
+## Пол и потолок в точке: Vector2(пол, потолок). Потолок это низ ближайшего неопёртого листа над полом, INF если его нет
 func _field_limits_at(x: float, z: float) -> Vector2:
 	var pt := Vector2(x, z)
-	var ivs: Array[Vector2] = []
-	for k in _fl_layers.size():
-		if not _fl_rects[k].has_point(pt):
-			continue
-		for iv: Vector2 in _fl_layers[k].solid_intervals_at(pt):
-			ivs.append(iv)
-	var y := 0.0
-	var moved := not ivs.is_empty()
-	while moved:
-		moved = false
-		for iv in ivs:
-			if iv.x <= y + EPS and iv.y > y + EPS:
-				y = iv.y
-				moved = true
-	var ceil_y := INF
-	for iv in ivs:
-		if iv.x > y + EPS:
-			ceil_y = minf(ceil_y, iv.x)
-	return Vector2(y, ceil_y)
+	return SheetFloor.limits(_field_intervals(pt, true), _field_intervals(pt, false))
 
 
 ## H3. Потолок по узлам прямоугольника r (та же раскладка, что у TerrainField.read_region): мировая Y низа листа над узлом, INF без листа.
@@ -476,6 +502,7 @@ func bed_refresh() -> void:
 	var p := _bed_params()
 	var raw := Callable(field, "surface_at")
 	var has := Callable(field, "has_layer")
+	var under := Callable(field, "is_under_void")
 	var alive := {}
 	var results: Array = []
 	for e in get_tracks():
@@ -498,7 +525,7 @@ func bed_refresh() -> void:
 				hi = hi.max(d["l"]).max(d["r"])
 			var pt := FieldBed.params(Global.settings.embankment_shoulder, run, float(p["fill_max"]), float(p["max_dh"]))
 			var reach: float = Global.settings.embankment_shoulder + float(pt["run"]) * float(pt["max_dh"]) + 4.0
-			var bed := FieldBed.build_track(s, raw, has, pt)
+			var bed := FieldBed.build_track(s, raw, has, pt, under)
 			c = {"s": s, "run": run, "n": bed, "rect": Rect2(lo, hi - lo).grow(reach)}
 			_bed_cache[e] = c
 		results.append(c["n"])

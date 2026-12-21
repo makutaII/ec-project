@@ -39,11 +39,15 @@ uniform float rock0 = 40.0;
 uniform float rock1 = 55.0;
 // Слой тоньше этого не рисуется, ю
 uniform float thin_eps = 0.01;
+// ATTN_31 TM2: перепад между крышей тоннеля и соседним узлом, с которого поверхность между ними не рисуется (занавес перед входом), ю
+uniform float curtain_drop = 0.75;
 
 varying vec3 v_pos;
 varying vec3 v_nrm;
 varying float v_slope;
 varying float v_th;
+// ATTN_31 TM2: больше нуля в клетках, где есть узел крыши с пустотой под полом (тоннель)
+varying float v_void;
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -99,6 +103,17 @@ float height_at(ivec2 g) {
 	return fl.x + max(th + amp * node_noise(q + origin) * k, 0.0);
 }
 
+// tmap.r, бит 32: под полом узла пустота
+bool void_node(ivec2 g) {
+	return (type_raw(g) & 32) != 0;
+}
+
+// Высота соседа для нормали: через обрыв занавеса нормаль не считается, край крыши не выглядит скалой
+float near_height(ivec2 q, float h, bool v) {
+	float hq = height_at(q);
+	return (void_node(q) != v && abs(hq - h) > curtain_drop) ? h : hq;
+}
+
 void vertex() {
 	ivec2 gw = ivec2(floor(vec2(VERTEX.x, VERTEX.z) / step_len + vec2(0.5)));
 	ivec2 g = clamp(gw - origin, ivec2(0), dims - ivec2(1));
@@ -107,12 +122,14 @@ void vertex() {
 	int zu = max(g.y - 1, 0);
 	int zd = min(g.y + 1, dims.y - 1);
 	float h = height_at(g);
-	float dhx = (height_at(ivec2(xr, g.y)) - height_at(ivec2(xl, g.y))) / (float(xr - xl) * step_len);
-	float dhz = (height_at(ivec2(g.x, zd)) - height_at(ivec2(g.x, zu))) / (float(zd - zu) * step_len);
+	bool vd = void_node(g);
+	float dhx = (near_height(ivec2(xr, g.y), h, vd) - near_height(ivec2(xl, g.y), h, vd)) / (float(xr - xl) * step_len);
+	float dhz = (near_height(ivec2(g.x, zd), h, vd) - near_height(ivec2(g.x, zu), h, vd)) / (float(zd - zu) * step_len);
 	vec3 n = normalize(vec3(-dhx, 1.0, -dhz));
 	VERTEX.y = h;
 	NORMAL = n;
 	v_th = texelFetch(fmap, g, 0).g;
+	v_void = vd ? 1.0 : 0.0;
 	v_pos = vec3(VERTEX.x, h, VERTEX.z);
 	v_nrm = n;
 	float ang = degrees(acos(clamp(n.y, -1.0, 1.0)));
@@ -223,6 +240,27 @@ void fragment() {
 	// Точки без слоя отсекаются первыми: голый стол почти бесплатен, цена растёт с площадью покрашенного
 	if (v_th < thin_eps) {
 		discard;
+	}
+	if (v_void > 0.0) {
+		ivec2 c0 = ivec2(floor(v_pos.xz / step_len)) - origin;
+		bool with_void = false;
+		bool without = false;
+		float lo = 1e6;
+		float hi = -1e6;
+		for (int k = 0; k < 4; k++) {
+			ivec2 q = clamp(c0 + ivec2(k & 1, k >> 1), ivec2(0), dims - ivec2(1));
+			vec2 fl = texelFetch(fmap, q, 0).rg;
+			if (void_node(q)) {
+				with_void = true;
+			} else {
+				without = true;
+			}
+			lo = min(lo, fl.x + fl.y);
+			hi = max(hi, fl.x + fl.y);
+		}
+		if (with_void && without && hi - lo > curtain_drop) {
+			discard;
+		}
 	}
 	vec3 n = normalize(v_nrm);
 	ivec4 m;
