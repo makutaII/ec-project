@@ -91,9 +91,10 @@ var last_action := ""
 
 var _released := {}          # машина -> отпущена (стоп после hold_time, парковка после команды)
 var _waited := {}            # машина -> секунд ожидания у стопа
-var _lamp: MeshInstance3D
+## Вид индикатора на столе (F2, из паспорта RoadDeviceConfig.visual; пусто: по виду навеса). В сейв не пишется, паспорт задаёт его заново
+var visual: RoadIndicatorVisual
+var _ind: RoadIndicatorFactory.Built
 var _lever: Area3D
-var _mat: StandardMaterial3D
 var _lamp_code := -1
 
 
@@ -131,6 +132,8 @@ func apply(d: Dictionary) -> void:
 	command = StringName(d.get("command", command))
 	limit = float(d.get("limit", limit))
 	light_on = bool(d.get("light_on", light_on))
+	if d.get("visual") is RoadIndicatorVisual:
+		visual = d.get("visual") as RoadIndicatorVisual
 
 
 func to_dict() -> Dictionary:
@@ -394,7 +397,9 @@ func _in_entity(node: Node3D, p: Vector3) -> Vector3:
 	return xf * p
 
 
-## Лампа и область клика на сущности хозяина в точке навеса (боком от полотна). Зовёт хозяин
+## Индикатор и область клика на сущности хозяина в точке навеса (боком от полотна, за краем основания), зовёт хозяин. F2: вместо кубика опора, табличка и лампы из примитивов
+## (`RoadIndicatorFactory`) или модель из паспорта; лицом к полотну (корень повёрнут к оси полотна, у двусторонней дороги полотно общее). Лампа и область клика те же по именам
+## (`DeviceLamp<i>` теперь корень индикатора, `DeviceLever<i>` область клика на слое handles), состояние по коду лампы
 func build_indicator(index: int) -> void:
 	var path := host.entity.get_comp(C_Path) as C_Path
 	var curve := host.route_curve(route)
@@ -402,18 +407,12 @@ func build_indicator(index: int) -> void:
 	if curve != null and curve.get_baked_length() > 0.0 and path != null and path.path_node != null:
 		at = _in_entity(path.path_node, curve.sample_baked(clampf(s, 0.0, curve.get_baked_length())))
 	var side := (path.bed_half_width() if path != null else 2.5) + C_RoadDevices.LAMP_OUT + float(index) * C_RoadDevices.LAMP_SIZE * 1.3
-	var y := (path.head_height() if path != null else 0.3) + C_RoadDevices.LAMP_SIZE * 0.5
-	_mat = StandardMaterial3D.new()
-	_mat.emission_enabled = true
-	_mat.roughness = 0.4
-	var bm := BoxMesh.new()
-	bm.size = Vector3.ONE * C_RoadDevices.LAMP_SIZE
-	_lamp = MeshInstance3D.new()
-	_lamp.name = "DeviceLamp%d" % index
-	_lamp.mesh = bm
-	_lamp.material_override = _mat
-	_lamp.position = Vector3(at.x + side, at.y + y, at.z)
-	host.entity.add_child(_lamp)
+	var y := path.head_height() if path != null else 0.3
+	_ind = RoadIndicatorFactory.build(RoadIndicatorFactory.style_for(kind, route, visual), visual)
+	_ind.root.name = "DeviceLamp%d" % index
+	_ind.root.position = Vector3(at.x + side, at.y + y, at.z)
+	_ind.root.rotation.y = -PI * 0.5   # лицом (+Z индикатора) к полотну (-X сущности)
+	host.entity.add_child(_ind.root)
 	if kind != KIND_SENSOR and kind != KIND_MAGNET:
 		_lever = Area3D.new()
 		_lever.name = "DeviceLever%d" % index
@@ -427,19 +426,20 @@ func build_indicator(index: int) -> void:
 		box.size = Vector3.ONE * C_RoadDevices.LEVER_SIZE
 		shape.shape = box
 		_lever.add_child(shape)
-		_lever.position = _lamp.position
+		_lever.position = _ind.root.transform * _ind.click
 		host.entity.add_child(_lever)
 	_lamp_code = -1
 	_update_lamp()
 
 
 func free_indicator() -> void:
-	for n in [_lamp, _lever]:
+	for n in [_ind.root if _ind != null else null, _lever]:
 		if n != null and is_instance_valid(n):
+			if n.get_parent() != null:
+				n.get_parent().remove_child(n)   # имя освобождается сразу: новый DeviceLamp<i> не переименуется, пока старый ждёт конца кадра
 			n.queue_free()
-	_lamp = null
+	_ind = null
 	_lever = null
-	_mat = null
 
 
 func set_lever_active(on: bool) -> void:
@@ -478,33 +478,10 @@ func _compute_lamp_code() -> int:
 
 
 func _update_lamp() -> void:
-	if _mat == null:
+	if _ind == null:
 		return
 	var code := _compute_lamp_code()
 	if code == _lamp_code:
 		return
 	_lamp_code = code
-	var c := Color(0.3, 0.3, 0.32)
-	var energy := 0.0
-	match code:
-		1:
-			c = Color(1.0, 0.15, 0.1)
-			energy = 1.6
-		2:
-			c = Color(0.1, 0.9, 0.25)
-			energy = 1.6
-		3:
-			c = Color(1.0, 0.55, 0.1)
-			energy = 0.5
-		4:
-			c = Color(1.0, 0.55, 0.1)
-			energy = 1.8
-		5:
-			c = Color(0.2, 0.4, 1.0)
-			energy = 0.8
-		6:
-			c = Color(0.3, 0.9, 1.0)
-			energy = 1.8
-	_mat.albedo_color = c
-	_mat.emission = c
-	_mat.emission_energy_multiplier = energy
+	RoadIndicatorFactory.apply_code(_ind, code)

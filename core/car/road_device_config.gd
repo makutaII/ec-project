@@ -15,6 +15,8 @@ class_name RoadDeviceConfig extends Resource
 @export var route := -1
 ## Метка группы: связывает сенсор с переводом и стопом. Пусто: навес сам по себе
 @export var group: StringName = &""
+## Вид индикатора на столе (F2): знак, светофор, табличка; пусто: по виду навеса из примитивов. См. RoadIndicatorVisual
+@export var visual: RoadIndicatorVisual
 
 
 ## Вид навеса (ключ RoadDevice.KIND_*)
@@ -24,7 +26,7 @@ func kind() -> StringName:
 
 ## Значения в виде словаря для RoadDevice.apply
 func to_dict() -> Dictionary:
-	return {"kind": String(kind()), "s": s, "route": route, "group": String(group)}
+	return {"kind": String(kind()), "s": s, "route": route, "group": String(group), "visual": visual}
 
 
 ## Паспорт по умолчанию для вида навеса (null: такого вида нет)
