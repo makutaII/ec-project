@@ -697,6 +697,15 @@ func _test_materials() -> void:
 	var full := _palette(many)
 	check("палитра: слотов не больше предела", full.slots().size() == FieldMaterials.MAX_SLOTS, str(full.slots().size()))
 	check("палитра: поверхность без места красит базовым слотом", full.slot_of(many[19]) == FieldMaterials.SLOT_BASE)
+	# ATTN_31 TM3, TM4: вариант повтора переписывает свой слот; материал заливки листа
+	var dr := _palette([])
+	dr.painted_fn = func() -> int: return 0
+	var d1 := dr.variant_of(FieldMaterials.SLOT_BASE, Color.WHITE, 5.0)
+	var d2 := dr.variant_of(d1, Color.WHITE, 6.0)
+	check("палитра: ползунок повтора не плодит слоты", d1 == d2 and dr.slots().size() == FieldMaterials.SLOT_FIRST + 1 and is_equal_approx(dr.slots()[d2].tile, 6.0), "%d %d %d" % [d1, d2, dr.slots().size()])
+	var plain := SheetMaterials.material(["", "ff0000", 3.0])
+	check("лист: чистый цвет без текстуры", plain != null and plain.albedo_color == Color.RED and plain.albedo_texture == null)
+	check("лист: нет файла, материала нет", SheetMaterials.material(["user://textures/no_such.png", "ffffff", 3.0]) == null)
 	# ATTN_31 TM3: сохранение палитры, отдача ненужного слота, выбор из библиотеки
 	full.used_fn = func() -> int: return 0xFFFF & ~(1 << 5)
 	check("палитра: ненужный слот отдаётся новому материалу", full.slot_of(many[19], true) == 5)

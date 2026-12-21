@@ -42,6 +42,9 @@ signal slot_changed(i: int)
 
 ## TM3. Callable() -> int: маска слотов, которые нельзя отдавать (поле, история отмены, выбранное в инструментах). Пусто: слоты не отдаются
 var used_fn := Callable()
+## TM3. Callable() -> int: маска слотов, которыми уже покрашено поле (без выбранного в инструментах)
+var painted_fn := Callable()
+var _drafts := {}   # слот -> true: вариант оттенка или повтора, его можно переписать, пока им не красили
 
 var _slots: Array[FieldSurface] = []
 var _building := false
@@ -70,6 +73,7 @@ func set_brush_surfaces(list: Array[FieldSurface]) -> void:
 func _build(list: Array[FieldSurface]) -> void:
 	_building = true
 	_slots.clear()
+	_drafts.clear()
 	_slots.append(base if base != null else FieldSurface.new())
 	_slots.append(cliff if cliff != null else FieldSurface.new())
 	_slots.append(bed if bed != null else FieldSurface.new())
@@ -182,8 +186,19 @@ func variant_of(from: int, tint: Color, tile: float) -> int:
 	s.tint = tint
 	s.tile = tile
 	s.label = ""
+	for i in _slots.size():
+		if _slots[i].material_key() == s.material_key():
+			return i
+	# ползунок меняет значение много раз подряд: пока вариантом не красили, переписываем тот же слот
+	if _drafts.has(from) and painted_fn.is_valid() and int(painted_fn.call()) & (1 << from) == 0:
+		_slots[from] = s
+		slot_changed.emit(from)
+		return from
 	var at := slot_of(s, true)
-	return at if at != SLOT_BASE else from
+	if at == SLOT_BASE:
+		return from
+	_drafts[at] = true
+	return at
 
 
 ## Подпись слота для списка в панели: подпись поверхности (label) или имя файла текстуры без суффикса _Color, или «Материал N»

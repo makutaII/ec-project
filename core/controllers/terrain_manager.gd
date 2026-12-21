@@ -53,6 +53,7 @@ func _ready() -> void:
 	var pal := FieldMaterials.shared()
 	if pal != null:
 		pal.used_fn = Callable(self, "_field_used_slots")
+		pal.painted_fn = Callable(field, "used_slots")
 	field_collision = FieldCollision.new()
 	add_child(field_collision)
 	field_collision.bind(field)

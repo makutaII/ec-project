@@ -37,6 +37,8 @@ var cuts: Array[FoamCut] = []
 ## Текущая стадия материала и стиль (null = встроенный). Менять через set_stage
 var stage: int = FoamStage.RAW
 var style: TerrainStyle
+## ATTN_31 TM4. Заливка поверх стадии: "top" и "side" -> запись SheetMaterials [путь, оттенок, повтор]. Менять через set_look
+var look := {}
 
 var mesh_node: MeshInstance3D
 var body: StaticBody3D
@@ -779,12 +781,90 @@ func _apply_stage(mesh: ArrayMesh) -> void:
 	if mesh == null:
 		return
 	var st := style if style != null else TerrainStyle.new()
+	var top: Material = SheetMaterials.material(look.get("top", []))
+	var side: Material = SheetMaterials.material(look.get("side", []))
 	if _surf_side >= 0 and _surf_side < mesh.get_surface_count():
-		mesh.surface_set_material(_surf_side, st.get_side(stage))
+		mesh.surface_set_material(_surf_side, side if side != null else st.get_side(stage))
 	if _surf_top >= 0 and _surf_top < mesh.get_surface_count():
-		mesh.surface_set_material(_surf_top, st.get_top(stage))
+		mesh.surface_set_material(_surf_top, top if top != null else st.get_top(stage))
 	if _surf_cut >= 0 and _surf_cut < mesh.get_surface_count():   # 13.3 S4
-		mesh.surface_set_material(_surf_cut, st.get_cut(stage))
+		mesh.surface_set_material(_surf_cut, side if side != null else st.get_cut(stage))
+
+
+## ATTN_31 TM4. Залить часть листа ("top" или "side"). Пустая запись возвращает материал стадии
+func set_look(part: String, rec: Array) -> void:
+	if rec.is_empty():
+		look.erase(part)
+	else:
+		look[part] = rec.duplicate()
+	if mesh_node:
+		_apply_stage(mesh_node.mesh as ArrayMesh)
+
+
+## --- Панель «Вид»: материал листа (TM4) ---
+
+const LOOK_STAGE := "-"   # выбор «по стадии»: заливки нет
+const LOOK_TILE := 3.0
+
+
+func get_info_sections() -> Array[InfoSection]:
+	var res: Array[InfoSection] = []
+	if entity == null or entity.has_comp(C_Ghost):
+		return res
+	var ids: Array = [LOOK_STAGE, ""]
+	var titles: Array = ["По стадии отделки", "Чистый цвет"]
+	for e in MaterialLibrary.entries():
+		ids.append(e.path)
+		titles.append(e.title)
+	res.append(InfoSection.make("Материал листа", [
+		InfoSection.list("Верх", ids, titles, _look_path.bind("top"), _set_look_path.bind("top")),
+		InfoSection.color("Цвет верха", _look_tint.bind("top"), _set_look_tint.bind("top")),
+		InfoSection.list("Бока", ids, titles, _look_path.bind("side"), _set_look_path.bind("side")),
+		InfoSection.color("Цвет боков", _look_tint.bind("side"), _set_look_tint.bind("side")),
+		InfoSection.slider("Повтор текстуры, ю", 0.5, 12.0, 0.5, _look_tile, _set_look_tile),
+		InfoSection.button("Бока как верх", _copy_top_to_side),
+	]))
+	return res
+
+
+func _look_path(part: String) -> String:
+	return String(look[part][0]) if look.has(part) else LOOK_STAGE
+
+
+func _look_tint(part: String) -> Color:
+	return Color.html(String(look[part][1])) if look.has(part) else Color.WHITE
+
+
+func _set_look_path(v: Variant, part: String) -> void:
+	if String(v) == LOOK_STAGE:
+		set_look(part, [])
+	else:
+		set_look(part, [String(v), _look_tint(part).to_html(false), _look_tile()])
+
+
+## Цвет при «по стадии» включает чистый цвет
+func _set_look_tint(c: Color, part: String) -> void:
+	var path := String(look[part][0]) if look.has(part) else ""
+	if not look.has(part) and c == Color.WHITE:
+		return
+	set_look(part, [path, c.to_html(false), _look_tile()])
+
+
+func _look_tile() -> float:
+	for part: String in ["top", "side"]:
+		if look.has(part):
+			return float(look[part][2])
+	return LOOK_TILE
+
+
+func _set_look_tile(v: float) -> void:
+	for part: String in look.keys():
+		if not is_equal_approx(float(look[part][2]), v):
+			set_look(part, [look[part][0], look[part][1], v])
+
+
+func _copy_top_to_side() -> void:
+	set_look("side", look.get("top", []))
 
 
 ## Сменить стадию материала (InfoPanel). Геометрия и физика не трогаются
@@ -958,12 +1038,16 @@ func save_data() -> Dictionary:
 	var arr: Array = []
 	for c in cuts:
 		arr.append(c.to_dict())
-	return {"levels": levels, "cuts": arr, "stage": stage}
+	var res := {"levels": levels, "cuts": arr, "stage": stage}
+	if not look.is_empty():
+		res["look"] = look.duplicate(true)
+	return res
 
 
 func load_data(data: Dictionary) -> void:
 	levels = maxi(1, int(data.get("levels", levels)))
 	stage = clampi(int(data.get("stage", stage)), 0, FoamStage.size() - 1)
+	look = (data.get("look", {}) as Dictionary).duplicate(true)
 	cuts.clear()
 	for d in data.get("cuts", []):
 		cuts.append(FoamCut.from_dict(d))

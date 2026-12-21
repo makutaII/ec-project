@@ -128,6 +128,7 @@ func get_info_sections() -> Array[InfoSection]:
 		InfoSection.list("Материал", mat_ids, mat_titles, Callable(self, "_get_material"), Callable(self, "_set_material")),
 		InfoSection.color("Оттенок", Callable(self, "_get_tint"), Callable(self, "_set_tint")),
 		InfoSection.slider("Повтор текстуры, ю", 0.5, 12.0, 0.5, Callable(self, "_get_tile"), Callable(self, "_set_tile")),
+		InfoSection.slider("Сила рельефа текстуры (все)", -2.0, 2.0, 0.25, Callable(self, "_get_bump"), Callable(self, "_set_bump")),
 		InfoSection.toggle("Только краска", Callable(self, "_get_paint_only"), Callable(self, "_set_paint_only")),
 		InfoSection.slider("Непрозрачность", 0.0, 1.0, 0.05, Callable(self, "_get_opacity"), Callable(self, "_set_opacity")),
 		InfoSection.slider("Перо, ю", 0.0, 3.0, 0.1, Callable(self, "_get_feather"), Callable(self, "_set_feather")),
@@ -250,6 +251,14 @@ func _shown_surface() -> FieldSurface:
 	return _card_surfaces[0] if not _card_surfaces.is_empty() else (pal.base if pal != null else null)
 
 
+func _get_bump() -> float:
+	return FieldView.normal_strength
+
+
+func _set_bump(v: float) -> void:
+	TGM.field_view.set_normal_strength(v)
+
+
 func _get_tint() -> Color:
 	var s := _shown_surface()
 	return s.tint if s != null else Color.WHITE
@@ -273,7 +282,10 @@ func _set_variant(c: Color, tile: float) -> void:
 	var s := _shown_surface()
 	if pal == null or s == null or (c == s.tint and is_equal_approx(tile, s.tile)):
 		return
-	_set_material(pal.variant_of(pal.slot_of(s, true), c, tile))
+	# панель не пересобирается: пересборка оборвала бы перетаскивание ползунка
+	_mat_choice = pal.variant_of(pal.slot_of(s, true), c, tile)
+	_apply_material()
+	_touch()
 
 
 func _get_paint_only() -> bool:

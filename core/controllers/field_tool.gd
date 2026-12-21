@@ -251,6 +251,8 @@ func get_info_sections() -> Array[InfoSection]:
 			InfoSection.slider("Толщина, слоёв", MIN_LAYERS, MAX_LAYERS, 0.01, Callable(self, "_get_thickness"), Callable(self, "_set_thickness")),
 			InfoSection.list("Материал", ids, titles, Callable(self, "_get_material"), Callable(self, "_set_material")),
 			InfoSection.color("Оттенок", Callable(self, "_get_tint"), Callable(self, "_set_tint")),
+			InfoSection.slider("Повтор текстуры, ю", 0.5, 12.0, 0.5, Callable(self, "_get_tile"), Callable(self, "_set_tile")),
+			InfoSection.slider("Сила рельефа текстуры (все)", -2.0, 2.0, 0.25, Callable(self, "_get_bump"), Callable(self, "_set_bump")),
 		]),
 		InfoSection.make("Подсказка", [
 			InfoSection.note("Тонкий слой (0,05) с материалом красит стол целиком, кистью поверх рисуют рельеф и краску"),
@@ -291,7 +293,31 @@ func _set_tint(c: Color) -> void:
 	var pal := FieldMaterials.shared()
 	if pal == null or mat_choice <= FieldMaterials.SLOT_BASE or mat_choice >= pal.slots().size() or c == _get_tint():
 		return
-	_set_material(pal.variant_of(mat_choice, c, pal.slots()[mat_choice].tile))
+	mat_choice = pal.variant_of(mat_choice, c, pal.slots()[mat_choice].tile)
+	_dirty = true
+
+
+func _get_tile() -> float:
+	var pal := FieldMaterials.shared()
+	if pal == null or mat_choice < 0 or mat_choice >= pal.slots().size():
+		return 3.0
+	return pal.slots()[mat_choice].tile
+
+
+func _set_tile(v: float) -> void:
+	var pal := FieldMaterials.shared()
+	if pal == null or mat_choice <= FieldMaterials.SLOT_BASE or mat_choice >= pal.slots().size() or is_equal_approx(v, _get_tile()):
+		return
+	mat_choice = pal.variant_of(mat_choice, _get_tint(), v)
+	_dirty = true
+
+
+func _get_bump() -> float:
+	return FieldView.normal_strength
+
+
+func _set_bump(v: float) -> void:
+	TGM.field_view.set_normal_strength(v)
 
 
 func _finish(n: int) -> void:

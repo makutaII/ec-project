@@ -68,6 +68,14 @@ func _ready() -> void:
 
 
 var _materials: FieldMaterials
+## TM3. Сила карт нормалей на поле и листах; меньше нуля переворачивает их (проверка направления света). На сессию
+static var normal_strength := 1.0
+
+
+func set_normal_strength(v: float) -> void:
+	normal_strength = clampf(v, -2.0, 2.0)
+	_mat.set_shader_parameter("normal_strength", normal_strength)
+	SheetMaterials.set_normal_strength(normal_strength)
 
 
 ## Сменить набор материалов поверхности. null: шейдер рисует каналы цветами по умолчанию, без текстур

@@ -12,10 +12,18 @@ const GAME_DIRS: PackedStringArray = ["res://data/textures/track/", "res://data/
 const USER_DIR := "user://textures/"
 const EXTS: PackedStringArray = ["webp", "png", "jpg", "jpeg"]
 const ROUGH_DEFAULT := 0.95
+## Список папок читается не чаще раза в это время: панель спрашивает его при каждом показе
+const LIST_TTL_MSEC := 2000
+
+static var _listed: Array[Dictionary] = []
+static var _listed_at := -LIST_TTL_MSEC
 
 
 ## Все материалы: [{path, title, user}], папки игры, затем игрока; внутри по названию
 static func entries() -> Array[Dictionary]:
+	if Time.get_ticks_msec() - _listed_at < LIST_TTL_MSEC and not _listed.is_empty():
+		return _listed
+	_listed_at = Time.get_ticks_msec()
 	var res: Array[Dictionary] = []
 	for dir in GAME_DIRS:
 		_scan(dir, false, res, true)
@@ -25,6 +33,7 @@ static func entries() -> Array[Dictionary]:
 	res.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return String(a.title) < String(b.title))
 	own.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return String(a.title) < String(b.title))
 	res.append_array(own)
+	_listed = res
 	return res
 
 
