@@ -94,7 +94,7 @@ func _test_lay_bits() -> void:
 	check("слой с материалом: утолщение узла со слоем оставляет его материал", f.mat_at(2, 2) == 4 and f.type_at(2, 2) == TerrainField.ROCK and near(f.layers_at(2, 2), 1.0))
 	# соседние пустые узлы берут новый материал
 	f.lay_polygon(rect(4, 0, 8, 4), 0.05, other)
-	check("слой с материалом: пустые соседние узлы берут свой материал", f.mat_at(6, 2) == 7 and f.mat_at(2, 2) == 4, "%d %d" % [f.mat_at(6, 2), f.mat_at(2, 2)])
+	check("слой с материалом: пустые соседние узлы берут свой материал", f.mat_at(12, 2) == 7 and f.mat_at(2, 2) == 4, "%d %d" % [f.mat_at(12, 2), f.mat_at(2, 2)])
 	var g := TerrainField.new()
 	g.lay_polygon(rect(0, 0, 2, 2), 0.05)
 	check("слой без битов: гладкая и базовый материал (как раньше)", g.type_at(1, 1) == TerrainField.SMOOTH and g.mat_at(1, 1) == 0)

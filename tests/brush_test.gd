@@ -522,6 +522,7 @@ func _test_tool_settings() -> void:
 	var live2: Array[Dictionary] = []
 	var ctl2 := InfoSectionView.make_row(InfoSection.slider("y", 0.03, 8.0, 0.01, Callable(self, "_g03"), Callable(self, "_cap")), live2)
 	InfoSectionView.refresh_row(live2[0])
+	add_child(ctl2)   # Range шлёт value_changed только внутри дерева сцены
 	var spin := live2[0]["spin"] as SpinBox
 	check("InfoSectionView: рядом со слайдером поле числа с тем же значением", spin != null and is_equal_approx(spin.value, 0.3) and is_equal_approx(spin.min_value, 0.03) and is_equal_approx(spin.step, 0.01))
 	spin.value = 0.05
