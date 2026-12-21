@@ -498,7 +498,7 @@ func _check_crashes() -> void:
 func _check_trains(list: Array[C_RoadVehicle]) -> void:
 	if list.is_empty():
 		return
-	var space := get_world_3d().direct_space_state
+	var space :=  get_viewport().get_world_3d().direct_space_state
 	var mask := Global.active_layers([&"trains"])
 	var box := BoxShape3D.new()
 	for v in list:
