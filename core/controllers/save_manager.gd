@@ -159,7 +159,6 @@ func save_game(slot_name: String ='savegame') -> bool:
 	_saved_game.dc_panel = _dc_host.save_state() if _dc_host else {"setting_path": "", "open": true}
 
 	# Краска кистей (ATTN_13 §13.13)
-	_saved_game.paint = TGM.paint.save_data()
 	_saved_game.field = TGM.field.save_data()   # XX claude-terra 13.14 H1
 
 	# 2️⃣ Собираем все сущности на столе
@@ -205,7 +204,6 @@ func clear_scene() -> void:
 	# XX claude-table T1: очищен и стол: новый макет со стартовой секцией (убрать все секции игрок может и сам, T4b)
 	LYM.reset()
 	LYM.ensure_start_section(root_node)
-	TGM.paint.clear()   # XX claude-terra 13.13 K1
 	TGM.field.clear()   # XX claude-terra 13.14 H1
 	set_layout_name("")   # U10: новый макет
 		
@@ -344,8 +342,6 @@ func load_game(slot_name: String  ='savegame', dir: String = SAVE_DIR, style_ove
 		_dc_host_load.load_state(_saved_game.dc_panel)
 
 	# Краска кистей: после листов, чтобы оболочка уже была запрошена; пустой словарь очищает старую краску
-	TGM.paint.load_data(_saved_game.paint)
-	TGM.plaster_dirty()   # K3: крашеные ячейки на плоском верху входят в оболочку
 	# XX claude-terra 13.14 H1: поле высот после листов и стола (пол по листам, обрезка по столу)
 	TGM.field.load_data(_saved_game.field)
 	TGM.field_dirty()

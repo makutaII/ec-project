@@ -31,12 +31,6 @@ const MAX_LEVELS := 16
 ## Толщина в слоях (GlobalSetting.layer_height). Целое, минимум 1
 var levels := 1
 
-## XX claude-terra 13.5. Гипсовый бинт: ширина пандуса на слой в ю (0 = нет оболочки). Оболочку строит TGM.skin (PlasterSkin)
-const PLASTER_MAX_RUN := 4
-## XX claude-terra 13.13 K3d. Причина отказа, когда деформируют лист с бинтом (краска и оболочка привязаны к миру и к его форме)
-const PLASTER_LOCK := "Лист с гипсовым бинтом не изменить: снимите бинт"
-var smooth := 0
-
 ## Вырезы (локальные полигоны + диапазон слоев). Менять через add_cut / remove_last_cut / clear_cuts
 var cuts: Array[FoamCut] = []
 
@@ -170,8 +164,6 @@ func try_set_levels(n: int) -> String:
 	n = clampi(n, 1, MAX_LEVELS)
 	if n == levels:
 		return ""
-	if smooth > 0:
-		return PLASTER_LOCK   # XX claude-terra 13.13 K3d: лист с бинтом не деформируется
 	if n > levels and entity and entity.is_inside_tree() and not has_comp(C_Ghost):
 		var T: float = Global.settings.layer_height
 		var new_top := base_y() + float(n) * T
@@ -788,42 +780,19 @@ func _apply_stage(mesh: ArrayMesh) -> void:
 		return
 	var st := style if style != null else TerrainStyle.new()
 	if _surf_side >= 0 and _surf_side < mesh.get_surface_count():
-		var wall: Material = st.get_side(stage)
-		# XX claude-terra 13.13 K3c: стенка листа с бинтом красится от края верха (плоскость и пандус краски не меняет)
-		if smooth > 0 and TGM.splat != null and bool(Global.settings.plaster_paint_walls):
-			wall = TGM.splat.wall_material(st, stage)
-		mesh.surface_set_material(_surf_side, wall)
+		mesh.surface_set_material(_surf_side, st.get_side(stage))
 	if _surf_top >= 0 and _surf_top < mesh.get_surface_count():
-		var top: Material = st.get_top(stage)
-		# K3d: верх листа с бинтом тем же шейдером, что оболочка: краска доходит до кромки, где оболочка у обрыва проседает ниже верха
-		if smooth > 0 and TGM.splat != null:
-			top = TGM.splat.surface_material(st, stage)
-		mesh.surface_set_material(_surf_top, top)
+		mesh.surface_set_material(_surf_top, st.get_top(stage))
 	if _surf_cut >= 0 and _surf_cut < mesh.get_surface_count():   # 13.3 S4
 		mesh.surface_set_material(_surf_cut, st.get_cut(stage))
 
 
 ## Сменить стадию материала (InfoPanel). Геометрия и физика не трогаются
-## Включить или выключить оболочку (run 0..PLASTER_MAX_RUN). Сама оболочка считается в PlasterSkin
-func set_smooth(run: int) -> void:
-	run = clampi(run, 0, PLASTER_MAX_RUN)
-	if run == smooth:
-		return
-	smooth = run
-	if mesh_node:
-		_apply_stage(mesh_node.mesh as ArrayMesh)   # K3c: материал стенки и верха зависит от бинта
-	if entity:
-		entity.send_event("on_plaster_changed", {})   # K3d: ручки контура прячутся под бинтом
-	TGM.plaster_dirty()
-
-
 func set_stage(new_stage: int) -> void:
 	new_stage = clampi(new_stage, 0, FoamStage.size() - 1)
 	if new_stage == stage:
 		return
 	stage = new_stage
-	if smooth > 0:
-		TGM.plaster_dirty()   # 13.5: материал оболочки по стадии
 	if mesh_node:
 		_apply_stage(mesh_node.mesh as ArrayMesh)
 	entity.send_event("on_terrain_stage_changed", {"stage": stage})
@@ -896,15 +865,6 @@ func solid_intervals_at(pt: Vector2) -> Array[Vector2]:
 		else:
 			res.append(Vector2(lo, hi))
 	return res
-
-
-# XX claude-terra 13.13 K0b-2
-## Ключ формы листа для кэша высот PlasterSkin: всё, от чего зависит solid_intervals_at (положение листа, база, блоки с вырезами).
-## Меняется при сдвиге, смене уровня, вырезе, правке контура. 0, если листа нет в сцене
-func shape_hash() -> int:
-	if entity == null or not entity.is_inside_tree():
-		return 0
-	return hash([entity.global_transform, base_y(), _blocks])
 
 
 ## Занимает ли лист (с вырезами) ту же область, что polygon (мировой) в диапазоне высот (y_from, y_to)
@@ -998,7 +958,7 @@ func save_data() -> Dictionary:
 	var arr: Array = []
 	for c in cuts:
 		arr.append(c.to_dict())
-	return {"levels": levels, "cuts": arr, "stage": stage, "smooth": smooth}
+	return {"levels": levels, "cuts": arr, "stage": stage}
 
 
 func load_data(data: Dictionary) -> void:
@@ -1007,10 +967,7 @@ func load_data(data: Dictionary) -> void:
 	cuts.clear()
 	for d in data.get("cuts", []):
 		cuts.append(FoamCut.from_dict(d))
-	smooth = clampi(int(data.get("smooth", 0)), 0, PLASTER_MAX_RUN)
 	_rebuild()
-	if smooth > 0:
-		TGM.plaster_dirty()
 
 
 ## Строки подсказки при наведении и вкладки «Подсказки» (контракт HoverLines, U5a.5)

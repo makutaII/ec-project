@@ -23,8 +23,6 @@ class_name ToolController extends Node3D
 # XX claude-terra 13.3 S2: терморезак. Узел создаётся кодом в _ready (game_root.tscn не правим)
 var cut_tool: ThermoCutTool
 var water_tool: WaterPourTool   # XX claude-terra 13.4 W3
-var plaster_tool: PlasterTool   # XX claude-terra 13.5 G3
-var paint_tool: PaintTool   # XX claude-terra 13.13 K2
 var field_tool: FieldTool   # XX claude-terra 13.14 H1b
 var brush_tool: BrushTool   # XX claude-terra 13.14 H2
 var wire_tool: WireTool   # D4 (ATTN_10): провода между клеммами
@@ -79,12 +77,6 @@ func _ready() -> void:
 	water_tool = WaterPourTool.new()
 	water_tool.name = &"WaterPourTool"
 	%Tools.add_child(water_tool)
-	plaster_tool = PlasterTool.new()
-	plaster_tool.name = &"PlasterTool"
-	%Tools.add_child(plaster_tool)
-	paint_tool = PaintTool.new()
-	paint_tool.name = &"PaintTool"
-	%Tools.add_child(paint_tool)
 	field_tool = FieldTool.new()
 	field_tool.name = &"FieldTool"
 	%Tools.add_child(field_tool)
@@ -305,17 +297,6 @@ func select_build_object(setting: EntitySetting, variant: Dictionary = {}) -> vo
 	if setting.build_behavior == EntitySetting.BuildBehavior.WATER_TOOL:
 		switch_tool(water_tool)
 		return
-	# XX claude-terra 13.5 G3: кнопка «Гипсовый бинт» включает PlasterTool
-	if setting.build_behavior == EntitySetting.BuildBehavior.PLASTER_TOOL:
-		switch_tool(plaster_tool)
-		return
-
-	# XX claude-terra 13.13 K2: кнопка кисти включает PaintTool, класс из facet "brush"
-	if setting.build_behavior == EntitySetting.BuildBehavior.PAINT_TOOL:
-		paint_tool.brush = PaintTool.brush_from_facet(setting.get_facet(&"brush"))
-		switch_tool(paint_tool)
-		return
-
 	# XX claude-terra 13.14 H1b: кнопка шпатлёвки включает FieldTool, форма из facet "shape"
 	if setting.build_behavior == EntitySetting.BuildBehavior.FIELD_TOOL:
 		var fshape := StringName(setting.get_facet(&"shape")) if setting.get_facet(&"shape") != "" else FieldTool.SHAPE_RECT

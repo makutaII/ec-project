@@ -43,8 +43,6 @@ class_name SavedGame extends Resource
 ## Пусто = сейв до U15: панель mini, как раньше
 @export var dc_panel: Dictionary = {}
 
-## Краска кистей (TGM.paint.save_data, ATTN_13 §13.13). Пусто = краски нет (в том числе сейвы до кистей)
-@export var paint: Dictionary = {}
 
 ## Поле высот шпатлёвки (TGM.field.save_data, ATTN_13 §13.14 H1): чанки 16x16 узлов, слово узла 16 бит, сжатие.
 ## Пусто = слоя нет (в том числе сейвы до поля)

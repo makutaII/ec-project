@@ -121,7 +121,7 @@ func _ready() -> void:
 	check("схема: поезд, здание без клеммы, декор, рельеф скрыты", not train.visible and not house.visible and not decor.visible and not terrain.visible)
 	check("схема: рельсы, дорога, блоки и дом с клеммой шины остаются", track.visible and road.visible and block.visible and bus_house.visible and bus_pult.visible and road_ctrl.visible)
 	check("схема: чужая невидимость осталась", not other_hidden.visible)
-	check("схема: узлы рельефа TGM скрыты", not TGM.field_view.visible and not TGM.skin.visible)
+	check("схема: узлы рельефа TGM скрыты", not TGM.field_view.visible)
 	wv.set_net_shown(WiringView.Net.BUS, false)
 	check("схема и шина выключена: дом с клеммой шины скрыт", not bus_house.visible and not house.visible)
 	wv.set_net_shown(WiringView.Net.BUS, true)
@@ -131,7 +131,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	check("новая сущность при схеме спрятана", not late.visible)
 	wv.set_scheme(false)
-	check("схема выключена: всё видно, рельеф возвращён", everyone.all(func(e: Entity) -> bool: return e.visible) and late.visible and TGM.field_view.visible and TGM.skin.visible)
+	check("схема выключена: всё видно, рельеф возвращён", everyone.all(func(e: Entity) -> bool: return e.visible) and late.visible and TGM.field_view.visible)
 	check("чужая невидимость осталась", not other_hidden.visible)
 	check("метки убраны", not train.has_meta(WiringView.META_PREV))
 

@@ -37,9 +37,8 @@ class_name EntitySetting extends Resource
 # XX claude-terra 13.2: DRAW_POLYGON - лист пенопласта произвольной формы: вершины контура ставятся кликами (C_PolygonDraw)
 # 13.2 B5: DRAW_STRIP - лист-полоса: клики ставят точки оси, ширина [ и ], контур = ось, смещённая на полширины
 # 13.3 S2: CUT_TOOL - не объект, а инструмент: кнопка включает ThermoCutTool (терморезак), форма выреза в facet "shape" (rect, polygon)
-# 13.5 G3: PLASTER_TOOL - инструмент «Гипсовый бинт» (PlasterTool), тоже не объект
+# PLASTER_TOOL и PAINT_TOOL не используются (инструменты удалены, ATTN_31 TM1). Значения не убирать: числа build_behavior записаны в .tres
 # 13.4 W3: WATER_TOOL - инструмент «Налить воду» (WaterPourTool), тоже не объект
-# 13.13 K2: PAINT_TOOL - инструмент «Кисть» (PaintTool), класс кисти в facet "brush" (grass, rock, gravel), тоже не объект
 # D4 (ATTN_10): WIRE_TOOL - инструмент «Провод» (WireTool), тоже не объект
 # 13.14 H1b: FIELD_TOOL - инструмент «Шпатлёвка» (FieldTool), форма в facet "shape" (rect, polygon, table), тоже не объект
 # 13.14 H2: BRUSH_TOOL - кисть рельефа (BrushTool), описание кисти это компонент TerrainBrush в components карточки, тоже не объект
@@ -78,7 +77,7 @@ func _base_pick_layers() -> Array:
 		return [&'ground']   # трак ставится на уровень над землей, а не на другие траки
 	if category == &'terrain':
 		return [&'ground']   # лист пенопласта ставится на стол или на верх другого листа
-	return [&'ground', &'tracks', &'trains', &'plaster']   # 13.5: здания и декор встают на оболочку гипсового бинта
+	return [&'ground', &'tracks', &'trains', &'plaster']   # здания и декор встают на поле высот (слой plaster)
 
 
 ## Ключ объекта. Пустой `key` заменяется ключом из категории, тега и имени файла

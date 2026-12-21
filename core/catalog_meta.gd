@@ -58,7 +58,7 @@ const TAGS := {
 	&"road": [&"straight", &"curve", &"flex", &"junction", &"special", &"ramp", &"control"],   # XX claude-car CS1, ramp: CS1c, control: CS4a
 	&"car": [&"passenger", &"bus"],   # XX claude-car CS2, bus: CS4c
 	&"building": [&"house", &"mybuildings"],
-	&"terrain": [&"foam", &"cut", &"field", &"relief", &"water", &"plaster", &"brush"],   # XX claude-terra 13.14: field (H1b), relief (H2)
+	&"terrain": [&"foam", &"cut", &"field", &"relief", &"water"],   # XX claude-terra 13.14: field (H1b), relief (H2)
 	&"decor": [&"portal", &"lamp"],   # XX claude-terra 13.14 H7b; lamp: XX claude-wire W9a
 	&"table": [&"section"],
 	&"coaster_car": [&"car"],   # XX claude-coaster C3
@@ -126,7 +126,7 @@ const FACET_SPECS := {
 }
 
 ## Признаки, допустимые у объекта, но не показываемые фильтрами (нужны для выбора рамкой и сводки на кнопке)
-const EXTRA_FACETS := [&"shape", &"brush"]
+const EXTRA_FACETS := [&"shape"]
 
 
 ## Данные категории для кнопки: {"id", "name", "icon"}. Неизвестная категория получает имя по id

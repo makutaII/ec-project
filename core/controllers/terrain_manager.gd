@@ -21,11 +21,6 @@ const GROUP := &'terrain_layer'
 const WATER_GROUP := &'water_body'
 ## water_level_at: воды над точкой нет
 const NO_WATER := -INF
-## 13.5. Оболочка гипсового бинта (PlasterSkin), один узел на макет
-var skin: PlasterSkin
-## 13.13 K1. Краска кистей (мировая сетка, общая на макет) и сплэт-текстура для материала оболочки (K3)
-var paint := PaintMap.new()
-var splat: PaintSplat
 ## 13.14 H1. Поле высот шпатлёвки: данные, показ (текстуры и шейдер) и коллизия HeightMap по чанкам
 var field := TerrainField.new()
 var field_view: FieldView
@@ -43,14 +38,6 @@ const MIN_OVERLAP_AREA := 0.01
 
 
 func _ready() -> void:
-	splat = PaintSplat.new()
-	splat.map = paint
-	add_child(splat)
-	skin = PlasterSkin.new()
-	skin.paint = paint
-	skin.splat = splat
-	add_child(skin)
-	terrain_changed.connect(_on_terrain_changed_plaster)
 	# XX claude-terra 13.14 H1: поле высот
 	field.layer_height = float(Global.settings.layer_height)
 	field.floor_prepare = Callable(self, "_field_floor_prepare")
@@ -64,20 +51,6 @@ func _ready() -> void:
 	terrain_changed.connect(_on_terrain_changed_field)
 	field.changed.connect(_on_field_changed_bed)
 	_connect_layout.call_deferred()   # LYM стоит в autoload ниже TGM
-
-
-## XX claude-terra 13.5. Оболочку пересчитываем, если изменилась область под ней (или её ещё нет)
-func _on_terrain_changed_plaster(aabb: AABB) -> void:
-	if not skin.has_content:
-		skin.request()   # дешёво: без листов с smooth > 0 rebuild выходит сразу
-		return
-	if skin.region.grow(2.0).intersects(Rect2(aabb.position.x, aabb.position.z, aabb.size.x, aabb.size.z), true):
-		skin.request()
-
-
-## Сила или стадия листа с гипсовым бинтом поменялась, или бинт снят
-func plaster_dirty() -> void:
-	skin.request()
 
 
 ## Живые листы: без призраков, без листов в драге (они на слое ghost и землей не являются)

@@ -66,8 +66,6 @@ const HINTS := {
 	"field_table": [["Ctrl+ЛКМ", "снять слой со всей столешницы"], ["@tool_undo", "отменить правку"]],
 	"relief_brush": [["Ctrl+колесо", "подъём или яма (Shift: до целого слоя)"], ["Alt+колесо", "радиус кисти (или , и .)"], ["@width_down и @width_up", "угол склона (Shift ×5)"], ["@brush_objects", "объекты в зоне: игнорировать, обходить, поднимать"], ["@tool_undo", "отменить правку"]],
 	"water_pour": [["Shift+ЛКМ", "осушить"], ["@level_up/@level_down", "глубина воды (Shift ×5)"], ["@level_up_x5/@level_down_x5", "глубина ±5"], ["@tool_undo", "отменить налив"]],
-	"plaster": [["Shift+ЛКМ", "только этот лист"], ["Ctrl+ЛКМ", "снять (Shift: только лист)"], ["@width_down и @width_up", "ступень пандуса, ю на слой"], ["@tool_undo", "отменить"]],
-	"paint": [["Ctrl+ЛКМ", "стереть"], ["@width_down и @width_up", "радиус кисти, ю (Shift ×5)"], ["@tool_undo", "отменить мазок"]],
 	"drag": [["@rotate_left/@rotate_right", "поворот {rot}° (Shift: 5°)"], ["@gesture_rotate", "вращать (Shift: точнее)"], ["@gesture_height", "высота"], ["@level_up/@level_down", "уровень"], ["Shift+@level_up/@level_down, @level_up_x5/@level_down_x5", "уровень ×5"], ["@reset_transform", "сброс"]],
 	"wire": [["@wire_cancel", "отмена, повторно выход"], ["Shift+ЛКМ по поверхности", "начать со свободного конца"], ["ЛКМ по свободному концу", "взять конец и продолжить"]],
 	"wire_started": [["@wire_cancel", "отмена провода"], ["@wire_finish или ПКМ", "закончить здесь свободным концом"]],
@@ -194,10 +192,6 @@ func _context_key() -> String:
 			return "drag"
 		&"WireTool":   # D4: провода между клеммами (контекст ставит сам инструмент)
 			return "wire_started" if _ctx.get(&"wire_started", false) else "wire"
-		&"PlasterTool":   # XX claude-terra 13.5 G3: гипсовый бинт
-			return "plaster"
-		&"PaintTool":   # XX claude-terra 13.13 K2: кисть
-			return "paint"
 		&"BrushTool":   # XX claude-terra 13.14 H2: кисть рельефа
 			return "relief_brush"
 		&"FieldTool":   # XX claude-terra 13.14 H1b: шпатлёвка (контекст ставит сам инструмент)
