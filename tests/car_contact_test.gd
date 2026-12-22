@@ -26,4 +26,7 @@ func _ready() -> void:
 	var diag := Vector2(1.0, -1.0).normalized()
 	var want_diag := 10.0 - 2.5 - (2.5 + 1.3) * sqrt(0.5)   # ближний угол повёрнутого кузова
 	check("повёрнута на 45°: касание ближним углом (%.3f)" % want_diag, absf(CarContact.travel(a, fwd, 2.5, 1.3, Vector2(0, -10), diag, 2.5, 1.3, fwd) - want_diag) < 0.01)
+	print("== Выход из перекрытия")
+	check("перекрылись на 2 ю: чтобы выйти вперёд-назад по ходу надо пройти 2 ю (B сзади, идём от него)", absf(CarContact.exit_distance(a, fwd, 2.5, 1.3, Vector2(0, -3), fwd, 2.5, 1.3, Vector2(0, 1)) - 2.0) < 0.001)
+	check("не перекрываются: 0", CarContact.exit_distance(a, fwd, 2.5, 1.3, Vector2(0, -10), fwd, 2.5, 1.3, Vector2(0, 1)) == 0.0)
 	print("== Итого: %s" % ("всё прошло" if _fails == 0 else "провалено проверок: %d" % _fails))

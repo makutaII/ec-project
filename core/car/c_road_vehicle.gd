@@ -93,6 +93,11 @@ var _tumble_w := 0.0        # D1: угловая скорость кувырка
 var _stalled := false       # D7: упёрлась в препятствие, мотор тянет (колёса буксуют)
 var _charge := -1.0         # D4: заряд аккумулятора, доля 0..1 (-1: ещё не задан, берётся из паспорта устройства при первом обращении)
 var _probe_shape: BoxShape3D
+## F1: машина сбита поездом: она не едет по проводу, а скользит со скоростью удара (_slide, горизонтальный вектор, ю/с), гасится CarTuning slide_friction;
+## train_hit: удар этого эпизода уже записан как авария (до посадки на провод или драга); _train_t: недавно толкал вагон (проба не видит вагонов)
+var _slide := Vector3.ZERO
+var _train_t := 0.0
+var train_hit := false
 var _blocked := false       # D7: проба пути упёрлась во что-то неподвижное
 var _push_mu := 0.0         # D7: сопротивление толкаемого (трение предмета или машины), ограничивает скорость толкающей
 ## XX claude-car CS6 D7: причина отключения мотора. Пусто: мотор тянет. &"protection" цифровая защита (emergency_timeout), позже &"battery" (D4)
@@ -144,6 +149,7 @@ func on_component_added(t: Script) -> void:
 		_held = true
 		flipped = false
 		_reset_motor()
+		_reset_train()
 
 
 func on_component_removed(t: Script) -> void:
@@ -592,6 +598,7 @@ func snap_to(track: Entity, route: int, dist: float, world_dir: Vector3) -> bool
 	_clear_crash()
 	_reset_motor()
 	_mag_track = null   # D5: посадили заново, магниты считаем с этого места
+	_reset_train()
 	_set_state(st)
 	hold_device = null
 	halt_reason = &""
@@ -1095,13 +1102,21 @@ func _free_step(delta: float) -> void:
 		else:
 			speed = move_toward(speed, 0.0, cf.motor_drag * delta)   # отключён: редуктор гасит ход, не качение
 	_protect(delta)
-	var step := _probe_free(fwd, speed * delta)   # D7: упёрлась: едем только до препятствия, мотор тянет
+	# F1: сбитая поездом машина скользит (_slide) вместе с тягой мотора вдоль курса
+	var vel := fwd * speed + _slide
+	var vlen := vel.length()
+	var mdir := vel / vlen if vlen > 0.0001 else fwd
+	_train_t = maxf(_train_t - delta, 0.0)
+	var step := _probe_free(mdir, vlen * delta)   # D7: упёрлась: едем только до препятствия, мотор тянет
 	if _stalled:
 		speed = 0.0
+		_slide = Vector3.ZERO
 	elif _push_mu > 0.0:
 		# толкает: трение толкаемого ограничивает скорость
 		speed = minf(speed, max_speed() / (1.0 + _push_mu * CarTuning.v(&"push_resist")))
-	var pos := entity.global_position + fwd * step
+	if _free_grounded and _slide != Vector3.ZERO:
+		_slide = _slide.move_toward(Vector3.ZERO, CarTuning.v(&"slide_friction") * delta)
+	var pos := entity.global_position + mdir * step
 	_free_dist += step
 	var sy := _surface_y(pos)
 	if not is_nan(sy) and flipped:
@@ -1139,9 +1154,9 @@ func _free_step(delta: float) -> void:
 		if not flipped:
 			entity.global_basis = entity.global_basis.orthonormalized().slerp(Basis.looking_at(fwd, Vector3.UP), clampf(8.0 * delta, 0.0, 1.0))
 	entity.global_position = pos
-	if _free_dist <= GUIDE_GAP + CATCH_EXTRA and _try_catch(fwd):
+	if not train_hit and _free_dist <= GUIDE_GAP + CATCH_EXTRA and _try_catch(fwd):
 		return
-	if _free_grounded and speed <= 0.0 and not motor_on():
+	if _free_grounded and speed <= 0.0 and not motor_on() and _slide.length() < 0.05:
 		_lose_road()   # мотор отключён и ход погашен: стоит на месте вне дороги (с тянущим мотором упёршаяся машина остаётся в FREE и буксует)
 
 
@@ -1185,6 +1200,8 @@ func _probe_move(dir: Vector3, dist: float, pusher: C_RoadVehicle, depth: int, v
 		params.transform = Transform3D(Basis.looking_at(heading, Vector3.UP), pos + Vector3.UP * (lift + h * 0.5))
 		params.motion = dir * (dist + look)
 		params.collision_mask = Global.active_layers(C_Coupler.PROBE_LAYERS)
+		if _train_t > 0.0:
+			params.collision_mask &= ~Global.active_layers([&"trains"])   # F1: поезд толкает нас, а не мы его: вагонов не видим, пока он рядом
 		params.collide_with_bodies = true
 		params.collide_with_areas = true   # основание трака это Area3D
 		var space := entity.get_world_3d().direct_space_state
@@ -1465,6 +1482,25 @@ func _apply_pose_fast() -> void:
 # ==========================================
 
 ## ⚡ CSM нашёл перекрытие. role: &"culprit" (догнала или врезалась) или &"victim". reason: &"rear_end", &"head_on", &"side"
+## F1: запись аварии без остановки (машину сбил поезд и она едет дальше): тот же словарь `crash`, режим не меняется
+func mark_crash(reason: StringName, role: StringName, rel_speed: float, group := 0) -> void:
+	crash = {"reason": reason, "role": role, "other": null, "speed": rel_speed, "snapshot": snapshot(), "group": group}
+
+
+## F1: машину сбил поезд: она слетает с провода и скользит по направлению хода вагона (dir) со скоростью удара v, дальше движение без провода (D7)
+func knock(dir: Vector3, v: float) -> void:
+	var d := Vector3(dir.x, 0.0, dir.z)
+	if d.length_squared() < 0.0001:
+		return
+	d = d.normalized()
+	if mode != Mode.FREE:
+		if mode == Mode.OFF_ROAD:
+			return
+		_go_free()
+	_slide = d * maxf(v, _slide.dot(d))
+	_train_t = 1.0
+
+
 func set_crashed(reason: StringName, role: StringName, other: C_RoadVehicle, rel_speed: float, group := 0) -> void:
 	if mode == Mode.CRASHED or mode == Mode.OFF_ROAD:
 		return
@@ -1540,6 +1576,12 @@ func _clear_crash() -> void:
 
 
 ## D7: мотор снова тянет (посадили на провод, взяли в руки, съехали с провода)
+func _reset_train() -> void:
+	_slide = Vector3.ZERO
+	_train_t = 0.0
+	train_hit = false
+
+
 func _reset_motor() -> void:
 	magnet_hold_t = 0.0
 	motor_cut = &""
