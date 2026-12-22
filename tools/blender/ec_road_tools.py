@@ -791,11 +791,20 @@ def main_cli(args):
         sys.exit(0 if ok else 1)
     sys.exit(1 if errs else 0)
 
-
+"""
 if HAVE_BPY:
     if _argv() and _argv()[0] in ("check", "export"):
         main_cli(_argv())
     else:
+        try:
+            register()
+        except Exception as e:   # повторный запуск скрипта из Text: классы уже зарегистрированы
+            print("[ec_road_tools] register:", e)
+"""
+if HAVE_BPY:
+    if _argv() and _argv()[0] in ("check", "export"):
+        main_cli(_argv())
+    elif __name__ == "__main__":
         try:
             register()
         except Exception as e:   # повторный запуск скрипта из Text: классы уже зарегистрированы
