@@ -31,6 +31,7 @@ var _shapes: Array[CollisionShape3D] = []
 
 func on_added() -> void:
 	name = "C_TunnelPortal"
+	entity.add_to_group(TunnelView.PORTAL_GROUP)   # ATTN_31 TM8: проём в поле
 	config = PortalConfig.from_entity(entity)
 	if config != null:
 		depth = clamp_depth(config.depth)

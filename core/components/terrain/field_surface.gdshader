@@ -45,6 +45,10 @@ uniform float rock1 = 55.0;
 uniform float thin_eps = 0.01;
 // ATTN_31 TM2: перепад между крышей тоннеля и соседним узлом, с которого поверхность между ними не рисуется (занавес перед входом), ю
 uniform float curtain_drop = 0.75;
+// ATTN_31 TM8: отрезки тоннелей и порталов (xyz начало, w полуширина; xyz конец, w высота): внутри них поверхности нет
+uniform int tun_count = 0;
+uniform vec4 tun_a[96];
+uniform vec4 tun_b[96];
 
 varying vec3 v_pos;
 varying vec3 v_nrm;
@@ -255,12 +259,33 @@ vec3 mat_bump(int c, vec3 p, float wy, float wx, float wz, vec3 dpx, vec3 dpy) {
 	return mix(side, top, wy);
 }
 
+// TM8: точка внутри проёма тоннеля (выше пола на 0,06, ниже свода)
+bool in_tunnel(vec3 p) {
+	for (int k = 0; k < tun_count; k++) {
+		vec4 a = tun_a[k];
+		vec4 b = tun_b[k];
+		vec2 ab = b.xz - a.xz;
+		float len = max(length(ab), 0.001);
+		vec2 d = ab / len;
+		vec2 r = p.xz - a.xz;
+		float t = dot(r, d);
+		if (t < -0.1 || t > len + 0.1 || abs(d.x * r.y - d.y * r.x) >= a.w) {
+			continue;
+		}
+		float y0 = mix(a.y, b.y, clamp(t / len, 0.0, 1.0));
+		if (p.y > y0 + 0.06 && p.y < y0 + b.w) {
+			return true;
+		}
+	}
+	return false;
+}
+
 void fragment() {
 	// Производные для textureGrad считаются до отсечения и ветвлений по данным: в ветвях неявные производные не определены
 	vec3 dpx = dFdx(v_pos);
 	vec3 dpy = dFdy(v_pos);
 	// Точки без слоя отсекаются первыми: голый стол почти бесплатен, цена растёт с площадью покрашенного
-	if (v_th < thin_eps) {
+	if (v_th < thin_eps || in_tunnel(v_pos)) {
 		discard;
 	}
 	if (v_void > 0.0) {

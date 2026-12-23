@@ -150,6 +150,21 @@ func _ready() -> void:
 	check("тёмная плоскость: на лицевой плоскости (0) z = 0,02", is_equal_approx(TunnelPortal.dark_z(5.0, 0.0), 0.02))
 	var md := TunnelPortal.make_dark(4.0, 6.0, -3.0)
 	check("make_dark: узел Dark по центру проёма", md.name == "Dark" and md.position.is_equal_approx(Vector3(0.0, 3.0, -3.0)), str(md.position))
+	# ATTN_31 TM8: ось и облицовка тоннеля
+	var line := PackedVector3Array()
+	for k in 21:
+		line.append(Vector3(k * 0.5, 0.0, 0.0))
+	check("тоннель: прямая сводится к одному отрезку", TunnelView.simplify(line, 0.1).size() == 2)
+	var verts := PackedVector3Array()
+	var cols := PackedColorArray()
+	var no_roof := func(_x: float, _z: float, _y: float) -> bool: return false
+	TunnelView.lining(line, 1.5, 4.0, func(_x: float, _z: float) -> float: return -INF, no_roof, verts, cols)
+	check("облицовка: без поля её нет", verts.is_empty())
+	TunnelView.lining(line, 1.5, 4.0, func(_x: float, _z: float) -> float: return 10.0, no_roof, verts, cols)
+	check("облицовка: в холме стенки и свод", verts.size() == 20 * 18 and cols.size() == verts.size() and cols[0].r > cols[verts.size() / 2].r, str(verts.size()))
+	verts.clear()
+	TunnelView.lining(line, 1.5, 4.0, func(_x: float, _z: float) -> float: return 2.0, no_roof, verts, cols)
+	check("облицовка: низкий склон, стенки без свода", verts.size() == 20 * 12, str(verts.size()))
 	md.free()
 
 	check("объект: глубина зажата в 1-100", C_TunnelPortal.clamp_depth(0) == 1 and C_TunnelPortal.clamp_depth(200) == 100 and C_TunnelPortal.clamp_depth(30) == 30)

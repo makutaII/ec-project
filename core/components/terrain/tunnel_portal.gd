@@ -186,6 +186,22 @@ static func make_dark(width: float, height: float, z: float) -> MeshInstance3D:
 	fm.mesh = fb
 	fm.material_override = dark
 	fm.position = Vector3(0.0, height * 0.5, z)
+	# ATTN_31 TM8: перед чёрной плоскостью полупрозрачные, проём темнеет в глубину, а не выглядит плоской дырой
+	var step := 0.5
+	for alpha: float in [0.55, 0.35, 0.18]:
+		if z + step > -0.02:
+			break   # перед лицевой плоскостью не выступать
+		var veil := MeshInstance3D.new()
+		var quad := QuadMesh.new()
+		quad.size = Vector2(width, height)
+		veil.mesh = quad
+		var soft := dark.duplicate() as StandardMaterial3D
+		soft.albedo_color = Color(DARK_COLOR, alpha)
+		soft.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		veil.material_override = soft
+		veil.position = Vector3(0.0, 0.0, step)
+		fm.add_child(veil)
+		step += 0.5
 	return fm
 
 

@@ -80,6 +80,14 @@ func set_normal_strength(v: float) -> void:
 	SheetMaterials.set_normal_strength(normal_strength)
 
 
+## TM8. Отрезки проёмов: a это начало и полуширина, b конец и высота (TunnelView)
+func set_tunnels(a: PackedVector4Array, b: PackedVector4Array) -> void:
+	_mat.set_shader_parameter("tun_count", a.size())
+	if not a.is_empty():
+		_mat.set_shader_parameter("tun_a", a)
+		_mat.set_shader_parameter("tun_b", b)
+
+
 ## Сменить набор материалов поверхности. null: шейдер рисует каналы цветами по умолчанию, без текстур
 func set_materials(m: FieldMaterials) -> void:
 	if m == null:

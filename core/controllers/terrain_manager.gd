@@ -50,6 +50,10 @@ func _ready() -> void:
 	field_view = FieldView.new()
 	add_child(field_view)
 	field_view.bind(field)
+	var tunnels := TunnelView.new()   # ATTN_31 TM8: проёмы в поле и облицовка
+	tunnels.name = "TunnelView"
+	add_child(tunnels)
+	tunnels.bind(field, field_view)
 	var pal := FieldMaterials.shared()
 	if pal != null:
 		pal.used_fn = Callable(self, "_field_used_slots").bind(true)
