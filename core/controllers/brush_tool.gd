@@ -539,6 +539,7 @@ func _refresh_objects() -> void:
 	else:
 		_objs = TGM.field_objects(WORLD)
 	_fb.obstacles = FieldObjects.polys_of(_objs) if _fb.objects_mode == FieldBrush.OBJ_BYPASS else []
+	_fb.walls = TGM.wall_polys()   # ATTN_31 TM5
 
 
 ## Отладка (Global.debug_mode, клавиша X): какие объекты кисть видит и какого размера их след

@@ -370,6 +370,16 @@ func field_surface_y(x: float, z: float) -> float:
 	return field.sample(x, z)
 
 
+## TM5. Мировые контуры стен: кисть за них не переходит
+func wall_polys() -> Array:
+	var res: Array = []
+	for e in get_layers():
+		var l := e.get_comp(C_TerrainLayer) as C_TerrainLayer
+		if l != null and l.wall:
+			res.append(l.world_polygon())
+	return res
+
+
 ## TM3. Слоты палитры, которые нельзя отдавать другому материалу
 func _field_used_slots(with_history: bool) -> int:
 	var mask := field.used_slots(with_history) | (1 << clampi(FieldTool.mat_choice, 0, FieldMaterials.MAX_SLOTS - 1))
@@ -414,7 +424,8 @@ func _field_rests(i: int, j: int, bases: PackedFloat32Array) -> bool:
 func _field_intervals(pt: Vector2, supported: bool) -> Array[Vector2]:
 	var res: Array[Vector2] = []
 	for k in _fl_layers.size():
-		if (_fl_supported[k] == 1) != supported or not _fl_rects[k].has_point(pt):
+		# TM5: стена держит листы на себе, но пол и потолок поля не меняет
+		if _fl_layers[k].wall or (_fl_supported[k] == 1) != supported or not _fl_rects[k].has_point(pt):
 			continue
 		res.append_array(_fl_layers[k].solid_intervals_at(pt))
 	return res

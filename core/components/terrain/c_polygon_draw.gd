@@ -28,6 +28,8 @@ const MAX_AXIS := 30
 const WIDTH_MIN := 2.0
 const WIDTH_MAX := 40.0
 const WIDTH_DEFAULT := 6.0
+## ATTN_31 TM5: наименьшая и начальная ширина полосы-стены
+const WALL_WIDTH_MIN := 1.0
 
 ## Режим полосы: вершины это ось, а не контур
 var strip := false
@@ -64,6 +66,12 @@ func on_added() -> void:
 	_contour = get_comp(C_Contour) as C_Contour
 	if _contour:
 		_marker = _contour.points.duplicate()
+	if _is_wall():
+		width = WALL_WIDTH_MIN
+
+
+func _is_wall() -> bool:
+	return _layer != null and _layer.wall
 
 
 func on_removed() -> void:
@@ -206,7 +214,7 @@ func elevate(levels: int) -> void:
 func add_width(delta: float) -> void:
 	if not strip:
 		return
-	width = clampf(snappedf(width + delta, 0.5), WIDTH_MIN, WIDTH_MAX)
+	width = clampf(snappedf(width + delta, 0.5), WALL_WIDTH_MIN if _is_wall() else WIDTH_MIN, WIDTH_MAX)
 	if drawing:
 		_shown = PackedVector2Array()   # контур пересобрать
 		_refresh()

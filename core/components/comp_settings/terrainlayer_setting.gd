@@ -7,6 +7,8 @@ class_name TerrainLayerSetting extends ComponentSettings
 
 ## Материалы стадий. null = встроенные
 @export var style: TerrainStyle
+## ATTN_31 TM5. Лист это стена: рельеф проходит сквозь неё, кисть за неё не переходит
+@export var wall := false
 
 
 func create_component(entity: Entity) -> Component:
@@ -30,6 +32,7 @@ func create_component(entity: Entity) -> Component:
 	layer.name = 'C_TerrainLayer'
 	layer.levels = maxi(1, levels)
 	layer.style = style
+	layer.wall = wall
 	entity.add_component(layer)
 
 	# 3. XX claude-terra 13.2 B3: ручки правки контура (видны только у выбранного листа)

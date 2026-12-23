@@ -1,0 +1,44 @@
+[gd_resource type="Resource" script_class="EntitySetting" format=3]
+
+[ext_resource type="Script" uid="uid://m4g5jbfwmaa0" path="res://core/component_setting.gd" id="1_cs"]
+[ext_resource type="Script" uid="uid://do5hjkm3r2pdg" path="res://core/entity_setting.gd" id="2_es"]
+[ext_resource type="Script" uid="uid://mpakwrr6lum8" path="res://core/components/comp_settings/identity_setting.gd" id="3_id"]
+[ext_resource type="Script" uid="uid://css4ljnmpdycf" path="res://setting/terrain_config.gd" id="4_tc"]
+[ext_resource type="Script" uid="uid://big2od71ptm65" path="res://core/components/comp_settings/terrainlayer_setting.gd" id="5_tl"]
+[ext_resource type="Script" uid="uid://dg5gk7o0jlrap" path="res://core/components/comp_settings/terraindraggable_setting.gd" id="6_td"]
+[ext_resource type="Script" uid="uid://cuumo0qj7r7gb" path="res://core/components/comp_settings/hoverable_setting.gd" id="7_hv"]
+[ext_resource type="Script" uid="uid://deljgsmo4bpow" path="res://core/components/comp_settings/selectable_setting.gd" id="8_sl"]
+[ext_resource type="Texture2D" uid="uid://c3ghcnyfwhau1" path="res://ui/icons/resize.svg" id="9_ic"]
+
+[sub_resource type="Resource" id="Resource_cfg"]
+script = ExtResource("4_tc")
+size = Vector2(2, 2)
+levels = 6
+
+[sub_resource type="Resource" id="Resource_id"]
+script = ExtResource("3_id")
+object_config = SubResource("Resource_cfg")
+
+[sub_resource type="Resource" id="Resource_layer"]
+script = ExtResource("5_tl")
+wall = true
+
+[sub_resource type="Resource" id="Resource_drag"]
+script = ExtResource("6_td")
+
+[sub_resource type="Resource" id="Resource_hov"]
+script = ExtResource("7_hv")
+
+[sub_resource type="Resource" id="Resource_sel"]
+script = ExtResource("8_sl")
+
+[resource]
+script = ExtResource("2_es")
+key = &"terrain.foam.foam_wall"
+name = "Стена"
+description = "Стена по ломаной: точки оси кликами, толщина 1–2 ю ([ и ]), высота Ctrl+R/F. Рельеф проходит сквозь неё, кисть за стену не переходит"
+category = &"terrain"
+tag = &"foam"
+build_behavior = 4
+icon = ExtResource("9_ic")
+components = Array[ExtResource("1_cs")]([SubResource("Resource_id"), SubResource("Resource_layer"), SubResource("Resource_drag"), SubResource("Resource_hov"), SubResource("Resource_sel")])

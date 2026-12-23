@@ -52,6 +52,8 @@ const OBJ_LIFT := 2
 var objects_mode := OBJ_BYPASS
 ## Следы объектов (Array[PackedVector2Array], мировые XZ): ставит инструмент. Работают только в режиме OBJ_BYPASS
 var obstacles: Array = []
+## ATTN_31 TM5. Мировые контуры стен: мазок не переходит через них на другую сторону от курсора
+var walls: Array = []
 ## Потолок по узлам области: Callable(r: Rect2i) -> PackedFloat32Array (мир, Y; INF нет; пустой массив: потолка нигде нет). Пустой Callable: потолка нет
 var ceiling_fn := Callable()
 var type_names: Array[String] = ["гладкая", "каменистая", "скалистая"]
@@ -251,6 +253,52 @@ func _load(field: TerrainField, c: Vector2, clip: Array) -> void:
 	_lock = PackedByteArray()
 	if objects_mode == OBJ_BYPASS and not obstacles.is_empty():
 		_load_locks(field)
+	if not walls.is_empty():
+		_load_wall_locks(field, c)
+
+
+## TM5. Запирает узлы, до которых от курсора не дойти в обход стен. Обход идёт по узлам области мазка; в узел стены войти
+## можно (слой упирается в неё и прячется внутри), дальше из него нет. Курсор на самой стене: запретов нет
+func _load_wall_locks(field: TerrainField, c: Vector2) -> void:
+	var area := Rect2(Vector2(_rect.position) * STEP, Vector2(_rect.size) * STEP).grow(STEP)
+	var near: Array = []
+	for poly: PackedVector2Array in walls:
+		if C_Contour.bounds_of(poly).intersects(area):
+			near.append(poly)
+	if near.is_empty():
+		return
+	var w := _rect.size.x
+	var h := _rect.size.y
+	var in_wall := PackedByteArray()
+	in_wall.resize(w * h)
+	for rj in h:
+		var iv := field.row_intervals(near, _rect.position.y + rj)
+		for q in range(0, iv.size(), 2):
+			for i in range(maxi(iv[q], _rect.position.x), mini(iv[q + 1], _rect.end.x - 1) + 1):
+				in_wall[rj * w + i - _rect.position.x] = 1
+	var start := clampi(roundi(c.y / STEP) - _rect.position.y, 0, h - 1) * w + clampi(roundi(c.x / STEP) - _rect.position.x, 0, w - 1)
+	if in_wall[start] != 0:
+		return
+	var reach := PackedByteArray()
+	reach.resize(w * h)
+	reach[start] = 1
+	var queue: Array[int] = [start]
+	var head := 0
+	while head < queue.size():
+		var k := queue[head]
+		head += 1
+		var x := k % w
+		for n: int in [k - 1 if x > 0 else -1, k + 1 if x < w - 1 else -1, k - w, k + w]:
+			if n < 0 or n >= w * h or reach[n] != 0:
+				continue
+			reach[n] = 1
+			if in_wall[n] == 0:
+				queue.append(n)
+	if _lock.is_empty():
+		_lock.resize(w * h)
+	for k in w * h:
+		if reach[k] == 0:
+			_lock[k] = 1
 
 
 ## Узлы под следами объектов в _lock (одна строка области за раз через row_intervals)

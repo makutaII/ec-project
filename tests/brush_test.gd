@@ -47,6 +47,7 @@ func _ready() -> void:
 	_test_kwindow()
 	_test_field_tool_settings()
 	_test_floor()
+	_test_wall()
 	_test_materials()
 	print("ИТОГ: ", "ВСЕ ПРОШЛИ" if _fails == 0 else "ПРОВАЛЕНО %d" % _fails)
 
@@ -630,6 +631,19 @@ func _test_field_tool_settings() -> void:
 	FieldTool.thickness = FieldTool.BASE_LAYERS
 	FieldTool.mat_choice = FieldMaterials.SLOT_BASE
 	t.free()
+
+
+# ATTN_31 TM5: мазок не переходит через стену
+func _test_wall() -> void:
+	var f := TerrainField.new()
+	var b := FieldBrush.new()
+	b.radius = 5.0
+	b.walls = [PackedVector2Array([Vector2(10, 0), Vector2(11, 0), Vector2(11, 20), Vector2(10, 20)])]
+	f.begin_edit()
+	b.stroke(f, Vector2(8.0, 10.0), 1.0, 1, 1.0, _big_clip())
+	f.end_edit()
+	check("стена: слой подходит к ней вплотную", f.has_layer(node(9.5), node(10.0)) and f.has_layer(node(10.0), node(10.0)))
+	check("стена: за стеной слоя нет", not f.has_layer(node(11.5), node(10.0)) and not f.has_layer(node(12.0), node(10.0)))
 
 
 func _test_floor() -> void:

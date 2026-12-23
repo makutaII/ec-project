@@ -39,6 +39,8 @@ var stage: int = FoamStage.RAW
 var style: TerrainStyle
 ## ATTN_31 TM4. Заливка поверх стадии: "top" и "side" -> запись SheetMaterials [путь, оттенок, повтор]. Менять через set_look
 var look := {}
+## ATTN_31 TM5. Стена: пол поля под ней не поднимается. Менять через set_wall
+var wall := false
 
 var mesh_node: MeshInstance3D
 var body: StaticBody3D
@@ -791,6 +793,18 @@ func _apply_stage(mesh: ArrayMesh) -> void:
 		mesh.surface_set_material(_surf_cut, side if side != null else st.get_cut(stage))
 
 
+## ATTN_31 TM5. Сделать лист стеной или обычным: поле под ним пересчитывается
+func set_wall(on: bool) -> void:
+	if on == wall:
+		return
+	wall = on
+	_notify()
+
+
+func _is_wall() -> bool:
+	return wall
+
+
 ## ATTN_31 TM4. Залить часть листа ("top" или "side"). Пустая запись возвращает материал стадии
 func set_look(part: String, rec: Array) -> void:
 	if rec.is_empty():
@@ -818,6 +832,9 @@ func get_info_sections() -> Array[InfoSection]:
 		ids.append(e.path)
 		titles.append(e.title)
 		icons.append(MaterialLibrary.thumb(e.path))
+	res.append(InfoSection.make("Стена", [
+		InfoSection.toggle("Рельеф сквозь лист", _is_wall, set_wall),
+	]))
 	res.append(InfoSection.make("Материал листа", [
 		InfoSection.pick("Верх", ids, titles, icons, _look_path.bind("top"), _set_look_path.bind("top")),
 		InfoSection.color("Цвет верха", _look_tint.bind("top"), _set_look_tint.bind("top")),
@@ -1043,6 +1060,8 @@ func save_data() -> Dictionary:
 	var res := {"levels": levels, "cuts": arr, "stage": stage}
 	if not look.is_empty():
 		res["look"] = look.duplicate(true)
+	if wall:
+		res["wall"] = true
 	return res
 
 
@@ -1050,6 +1069,7 @@ func load_data(data: Dictionary) -> void:
 	levels = maxi(1, int(data.get("levels", levels)))
 	stage = clampi(int(data.get("stage", stage)), 0, FoamStage.size() - 1)
 	look = (data.get("look", {}) as Dictionary).duplicate(true)
+	wall = bool(data.get("wall", wall))
 	cuts.clear()
 	for d in data.get("cuts", []):
 		cuts.append(FoamCut.from_dict(d))
