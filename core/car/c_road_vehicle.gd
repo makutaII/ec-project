@@ -64,6 +64,8 @@ const FREE_PROBE_UP := 0.6
 const FREE_PROBE_DOWN := 400.0
 ## Меньший косинус между ходом толкающей и проводом толкаемой машины: поперёк провода машина не сдвигается
 const SHOVE_MIN_COS := 0.7
+## F1: быстрее этого сбитая машина не скользит, ю/с
+const SLIDE_MAX := 60.0
 ## Глубина цепочки толкания: машина толкает машину, та толкает следующую
 const PUSH_CHAIN := 4
 
@@ -1395,11 +1397,24 @@ func _land() -> void:
 	_tumble_w = 0.0
 
 
+## Луч к опоре мимо вагонов: у сцены вагона вложенные коллизии могут лежать на слое ground (по умолчанию), и машина «садилась» на крышу едущего вагона
+func _ray_past_wagons(from: Vector3, to: Vector3, mask: int) -> Dictionary:
+	var q := PhysicsRayQueryParameters3D.create(from, to, mask)
+	var space := entity.get_world_3d().direct_space_state
+	for i in 8:
+		var hit := space.intersect_ray(q)
+		if hit.is_empty() or CSM.wagon_of(hit.get("collider") as Node) == null:
+			return hit
+		var skip := q.exclude
+		skip.append(hit.rid)
+		q.exclude = skip
+	return {}
+
+
 ## D1: высота центра кузова над ближайшей опорой под точкой (стол, дорога, рельсы) или NAN, если опоры под ней нет
 func _surface_y(pos: Vector3) -> float:
 	var from := pos + Vector3.UP * FREE_PROBE_UP
-	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * FREE_PROBE_DOWN, Global.active_layers([&"ground", ROAD_LAYER, &"tracks"]))
-	var hit := entity.get_world_3d().direct_space_state.intersect_ray(q)
+	var hit := _ray_past_wagons(from, from + Vector3.DOWN * FREE_PROBE_DOWN, Global.active_layers([&"ground", ROAD_LAYER, &"tracks"]))
 	if hit.is_empty():
 		return NAN
 	# Колёса стоят на столе точно на его высоте; смещение высоты головки над основанием нужно только у дороги и рельсов
@@ -1412,8 +1427,7 @@ func _surface_y(pos: Vector3) -> float:
 ## и направление совпадает с полосой. Скорость сохраняется
 func _try_catch(fwd: Vector3) -> bool:
 	var from := entity.global_position + Vector3.UP * 1.0
-	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * (_head_h + 2.0), Global.active_layers([ROAD_LAYER]))
-	var hit := entity.get_world_3d().direct_space_state.intersect_ray(q)
+	var hit := _ray_past_wagons(from, from + Vector3.DOWN * (_head_h + 2.0), Global.active_layers([ROAD_LAYER]))
 	if hit.is_empty():
 		return false
 	var node: Node = hit.collider
@@ -1497,7 +1511,7 @@ func knock(dir: Vector3, v: float) -> void:
 		if mode == Mode.OFF_ROAD:
 			return
 		_go_free()
-	_slide = d * maxf(v, _slide.dot(d))
+	_slide = d * minf(maxf(v, _slide.dot(d)), SLIDE_MAX)
 	_train_t = 1.0
 
 

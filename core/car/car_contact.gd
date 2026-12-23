@@ -23,13 +23,30 @@ static func travel(a: Vector2, fa: Vector2, la: float, wa: float, b: Vector2, fb
 		return INF
 	if Geometry2D.is_point_in_polygon(Vector2.ZERO, hull):
 		return 0.0
-	var d := dir.normalized()
-	var far := d * 1.0e5
+	return _ray_to_hull(hull, dir)
+
+
+## Расстояние по лучу из начала координат вдоль dir до первого ребра выпуклой оболочки, INF если луч мимо. Считаем в float (двойная точность):
+## отрезок длиной 1e5 в Vector2 (одинарная точность) давал ошибку в сотые доли ю
+static func _ray_to_hull(hull: PackedVector2Array, dir: Vector2) -> float:
+	var len_d := dir.length()
+	if len_d <= 0.0:
+		return INF
+	var dx: float = dir.x / len_d
+	var dy: float = dir.y / len_d
 	var best := INF
 	for i in hull.size():
-		var hit: Variant = Geometry2D.segment_intersects_segment(Vector2.ZERO, far, hull[i], hull[(i + 1) % hull.size()])
-		if hit != null:
-			best = minf(best, (hit as Vector2).length())
+		var p := hull[i]
+		var q := hull[(i + 1) % hull.size()]
+		var ex: float = q.x - p.x
+		var ey: float = q.y - p.y
+		var den: float = dx * ey - dy * ex
+		if absf(den) < 1.0e-9:
+			continue
+		var t: float = (p.x * ey - p.y * ex) / den
+		var u: float = (p.x * dy - p.y * dx) / den
+		if t >= 0.0 and u >= -1.0e-6 and u <= 1.0 + 1.0e-6:
+			best = minf(best, t)
 	return best
 
 
@@ -52,10 +69,4 @@ static func exit_distance(a: Vector2, fa: Vector2, la: float, wa: float, b: Vect
 		hull.remove_at(hull.size() - 1)
 	if hull.size() < 3 or not Geometry2D.is_point_in_polygon(Vector2.ZERO, hull):
 		return 0.0
-	var far := dir.normalized() * 1.0e5
-	var best := INF
-	for i in hull.size():
-		var hit: Variant = Geometry2D.segment_intersects_segment(Vector2.ZERO, far, hull[i], hull[(i + 1) % hull.size()])
-		if hit != null:
-			best = minf(best, (hit as Vector2).length())
-	return best
+	return _ray_to_hull(hull, dir)

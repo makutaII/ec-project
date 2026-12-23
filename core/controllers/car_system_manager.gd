@@ -21,7 +21,10 @@ const BODY_SHRINK := 0.95
 ## F1: вагон медленнее этой скорости считается стоящим (ю/с); поезд выталкивает машину не дальше этого за тик (ю)
 const TRAIN_MIN_SPEED := 0.3
 const TRAIN_PUSH_CAP := 3.0
-var _wagon_prev: Dictionary = {}
+var _wagon_prev: Dictionary = {}   # id вагона -> [положение тела, номер физического кадра]
+var _wagon_vel: Dictionary = {}    # id вагона -> скорость за этот тик
+## F1: на сколько ю шире коробки машины ищем вагоны заранее, чтобы знать их скорость к моменту касания
+const TRAIN_NEAR := 8.0
 ## Разница высот, выше которой машины на разных уровнях (эстакада над дорогой) не сталкиваются, ю
 const LEVEL_GAP := 1.5
 
@@ -505,6 +508,7 @@ func _check_trains(dt: float) -> void:
 	var space := get_viewport().get_world_3d().direct_space_state
 	var mask := Global.active_layers([&"trains"])
 	var box := BoxShape3D.new()
+	_wagon_vel.clear()
 	for v in _vehicles:
 		if not is_instance_valid(v) or v.is_held() or v.entity == null or not v.entity.is_inside_tree():
 			continue
@@ -518,8 +522,17 @@ func _check_trains(dt: float) -> void:
 		params.collision_mask = mask
 		params.collide_with_bodies = true
 		params.collide_with_areas = false
+		# сначала широкая коробка: запоминаем вагоны рядом и их скорость по смещению за тик, затем точная: касание
+		var tight := box.size
+		box.size = tight + Vector3(TRAIN_NEAR * 2.0, 0.0, TRAIN_NEAR * 2.0)
+		for hit in space.intersect_shape(params, 32):
+			var near := wagon_of(hit.get("collider") as Node)
+			if near != null and not _wagon_vel.has(near.get_instance_id()):
+				var tv := near.get_comp(C_TrainVisual) as C_TrainVisual
+				_wagon_vel[near.get_instance_id()] = _wagon_velocity(near, tv.rb if tv != null else null)
+		box.size = tight
 		for hit in space.intersect_shape(params, 4):
-			var wagon := _wagon_of(hit.get("collider") as Node)
+			var wagon := wagon_of(hit.get("collider") as Node)
 			if wagon == null:
 				continue
 			_train_contact(v, wagon, dt)
@@ -527,28 +540,33 @@ func _check_trains(dt: float) -> void:
 
 
 ## Вагон (сущность с шасси), которому принадлежит тело; null, если это не вагон
-static func _wagon_of(node: Node) -> Entity:
+func wagon_of(node: Node) -> Entity:
 	while node != null and not node is Entity:
 		node = node.get_parent()
 	var e := node as Entity
 	return e if e != null and e.has_comp(C_Chassis) else null
 
 
-## Скорость вагона по плоскости, ю/с: у шасси, а если там нуль (вагон без рельсов), по смещению тела за тик
-func _wagon_velocity(wagon: Entity, rb: RigidBody3D, dt: float) -> Vector3:
+## Скорость вагона по плоскости, ю/с: по смещению тела с прошлого тика, если вагон тогда был рядом (не старше 12 физических кадров), иначе у шасси
+func _wagon_velocity(wagon: Entity, rb: RigidBody3D) -> Vector3:
 	var ch := wagon.get_comp(C_Chassis) as C_Chassis
 	var vel := Vector3(ch.current_velocity_3d.x, 0.0, ch.current_velocity_3d.z) if ch != null else Vector3.ZERO
+	if rb == null:
+		return vel
 	var id := wagon.get_instance_id()
-	if rb != null:
-		if vel.length() < TRAIN_MIN_SPEED and _wagon_prev.has(id) and dt > 0.0:
-			var d: Vector3 = (rb.global_position - _wagon_prev[id]) / dt
+	var frame := Engine.get_physics_frames()
+	var prev: Array = _wagon_prev.get(id, [])
+	if not prev.is_empty():
+		var age: int = frame - int(prev[1])
+		if age > 0 and age <= 12:
+			var d: Vector3 = (rb.global_position - (prev[0] as Vector3)) * (float(Engine.physics_ticks_per_second) / float(age))
 			vel = Vector3(d.x, 0.0, d.z)
-		_wagon_prev[id] = rb.global_position
+	_wagon_prev[id] = [rb.global_position, frame]
 	return vel
 
 
 ## Прямоугольник вагона по плоскости: {c центр, f курс, l полудлина, w полуширина} по первой коробке тела; пусто, если коробки нет
-static func _wagon_rect(rb: RigidBody3D) -> Dictionary:
+func wagon_rect(rb: RigidBody3D) -> Dictionary:
 	if rb == null:
 		return {}
 	var stack: Array[Node] = [rb]
@@ -569,7 +587,7 @@ static func _wagon_rect(rb: RigidBody3D) -> Dictionary:
 func _train_contact(v: C_RoadVehicle, wagon: Entity, dt: float) -> void:
 	var tv := wagon.get_comp(C_TrainVisual) as C_TrainVisual
 	var rb := tv.rb if tv != null else null
-	var wv := _wagon_velocity(wagon, rb, dt)
+	var wv: Vector3 = _wagon_vel.get(wagon.get_instance_id(), Vector3.ZERO)
 	var wspeed := wv.length()
 	if v.mode == C_RoadVehicle.Mode.OFF_ROAD:
 		if wspeed >= TRAIN_MIN_SPEED:
@@ -592,7 +610,7 @@ func _train_contact(v: C_RoadVehicle, wagon: Entity, dt: float) -> void:
 ## Поезд выталкивает машину перед собой и держит её скольжение не медленнее себя
 func _train_push(v: C_RoadVehicle, dir: Vector3, wspeed: float, rb: RigidBody3D, dt: float) -> void:
 	var push := wspeed * dt
-	var rect := _wagon_rect(rb)
+	var rect := wagon_rect(rb)
 	if not rect.is_empty():
 		var f3 := v._heading()
 		var ex := CarContact.exit_distance(Vector2(v.entity.global_position.x, v.entity.global_position.z), Vector2(f3.x, f3.z), v.body_length() * 0.5, v.body_width() * 0.5,

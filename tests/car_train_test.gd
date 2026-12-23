@@ -46,17 +46,32 @@ func put_wagon(wagon: Entity, rb: RigidBody3D, pos: Vector3) -> void:
 	rb.global_transform = xf
 
 
+## Стол под всем (слой ground): машина, сбитая с дороги, скользит по нему, а не падает в пустоту
+func table() -> void:
+	var b := StaticBody3D.new()
+	b.collision_layer = Global.active_layers([&"ground"])
+	b.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = Vector3(400.0, 1.0, 400.0)
+	cs.shape = sh
+	b.add_child(cs)
+	add_child(b)
+	b.global_position = Vector3(0.0, -0.5, 0.0)
+
+
 func _ready() -> void:
 	var saved := CarRules.from_dict(CSM.rules.to_dict())
 	CSM.apply_preset(CarPresets.REALISTIC)
 	CSM.set_option(&"end_of_road", int(CarRules.EndOfRoad.HALT))
+	table()
 	var road := spawn(ROAD_PATH, Vector3.ZERO)
 	var wagon := spawn(WAGON_PATH, Vector3(0, -50, 0))
 	var ce := spawn(CAR_PATH, Vector3(0, 20, 60))
 	await frames(3)
 	var v := ce.get_comp(C_RoadVehicle) as C_RoadVehicle
 	var rb := prepare_wagon(wagon)
-	var rect := CSM._wagon_rect(rb)
+	var rect := CSM.wagon_rect(rb)
 	check("у вагона есть прямоугольник по коробке (полудлина %.1f, полуширина %.1f)" % [float(rect.get("l", 0.0)), float(rect.get("w", 0.0))], not rect.is_empty())
 	var half_len := float(rect.get("l", 12.0))
 	var seen := []
@@ -70,15 +85,18 @@ func _ready() -> void:
 	var cz := v.entity.global_position.z
 	var x := half_len + 12.0
 	var n0 := CSM.crash_log.size()
+	var max_y := -INF
 	for i in 240:
 		x -= 8.0 / 60.0
 		put_wagon(wagon, rb, Vector3(x, cy, cz))
 		await get_tree().physics_frame
+		max_y = maxf(max_y, v.entity.global_position.y)
 	var px := v.entity.global_position.x
 	check("авария «train» записана один раз", v.train_hit and v.crash.get("reason") == &"train" and seen.size() == 1 and CSM.crash_log.size() == n0 + 1)
 	check("текст аварии для игрока", v.crash_text().contains("поездом"))
 	check("машину сбило: слетела с провода (режим %d)" % int(v.mode), not v.state.has("track") and (v.mode == C_RoadVehicle.Mode.FREE or v.mode == C_RoadVehicle.Mode.OFF_ROAD))
-	check("и её сдвинуло по ходу вагона к -X (x = %.1f), поперёк почти не ушла" % px, px < -4.0 and absf(v.entity.global_position.z - cz) < 3.0)
+	check("и её сдвинуло по ходу вагона к -X (x = %.1f); мотор без провода тянет её вперёд, поэтому по Z она уходит тоже" % px, px < -4.0)
+	check("не взлетела и не села на вагон (макс. y %.2f при дороге %.2f)" % [max_y, cy], max_y < cy + 0.3)
 	check("поезд выталкивает машину перед собой: она не позади вагона (передок вагона x = %.1f)" % (x - half_len), px < x - half_len + 0.5)
 
 	print("== 2. Едущая машина разбивается о стоящий вагон")
