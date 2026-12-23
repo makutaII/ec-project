@@ -554,14 +554,15 @@ func _test_tool_settings() -> void:
 	t._set_paint_only(true)
 	t._set_opacity(0.4)
 	check("кисть: слайдеры меняют настройки", is_equal_approx(t._get_radius(), 3.0) and is_equal_approx(t._get_angle(), 40.0) and t._get_paint_only() and is_equal_approx(t._get_opacity(), 0.4))
+	var cliff_path := FieldMaterials.shared().slots()[FieldMaterials.SLOT_CLIFF].source_path()
 	t._set_material(FieldMaterials.SLOT_CLIFF)
-	check("кисть: материал из палитры заменяет поверхности карточки", t._fb.surfaces.size() == 1 and t._fb.mat_for(0, 0) == FieldMaterials.SLOT_CLIFF and t._get_material() == FieldMaterials.SLOT_CLIFF)
+	check("кисть: материал из палитры заменяет поверхности карточки", t._fb.surfaces.size() == 1 and t._fb.mat_for(0, 0) == FieldMaterials.SLOT_CLIFF and t._get_material() == cliff_path)
 	# запоминание между включениями
 	var t2 := BrushTool.new()
 	t2.brush = gravel
 	t2._fb.load_brush(gravel)
 	t2._restore_settings()
-	check("кисть: настройки возвращаются при следующем включении", is_equal_approx(t2._get_radius(), 3.0) and is_equal_approx(t2._get_angle(), 40.0) and t2._get_paint_only() and is_equal_approx(t2._get_opacity(), 0.4) and t2._get_material() == FieldMaterials.SLOT_CLIFF)
+	check("кисть: настройки возвращаются при следующем включении", is_equal_approx(t2._get_radius(), 3.0) and is_equal_approx(t2._get_angle(), 40.0) and t2._get_paint_only() and is_equal_approx(t2._get_opacity(), 0.4) and t2._get_material() == cliff_path)
 	t2._settings_reset()
 	check("кисть: сброс возвращает карточку", is_equal_approx(t2._get_radius(), gravel.radius_default) and not t2._get_paint_only() and t2._get_material() == -1 and is_equal_approx(t2._get_opacity(), 1.0) and t2.settings_version() == 1)
 	var t3 := BrushTool.new()
@@ -612,7 +613,7 @@ func _test_field_tool_settings() -> void:
 	FieldTool.mat_choice = FieldMaterials.SLOT_BASE
 	check("шпатлёвка: поставщик настроек подходит под контракт", ToolSettings.is_provider(t) and t.settings_title().begins_with("Шпатлёвка"))
 	var secs := t.get_info_sections()
-	check("шпатлёвка: секция «Слой» с толщиной и материалом", secs.size() == 2 and secs[0].title == "Слой" and secs[0].rows.size() == 2)
+	check("шпатлёвка: секция «Слой» с толщиной и материалом", secs.size() == 3 and secs[0].title == "Слой" and secs[0].rows.size() == 2)
 	t._set_thickness(0.05)
 	check("шпатлёвка: толщина меняется и зажимается", is_equal_approx(FieldTool.thickness, 0.05) and is_equal_approx(t._get_thickness(), 0.05))
 	t._set_thickness(100.0)
@@ -704,6 +705,21 @@ func _test_materials() -> void:
 	var d2 := dr.variant_of(d1, Color.WHITE, 6.0)
 	check("палитра: ползунок повтора не плодит слоты", d1 == d2 and dr.slots().size() == FieldMaterials.SLOT_FIRST + 1 and is_equal_approx(dr.slots()[d2].tile, 6.0), "%d %d %d" % [d1, d2, dr.slots().size()])
 	var plain := SheetMaterials.material(["", "ff0000", 3.0])
+	var busy := _palette([])
+	busy.used_fn = func() -> int: return 0xFFFF
+	busy.visible_fn = func() -> int: return 0xFFFF
+	var libs := MaterialLibrary.entries()
+	for i in FieldMaterials.MAX_SLOTS - FieldMaterials.SLOT_FIRST:
+		busy.variant_of(FieldMaterials.SLOT_BASE, Color.WHITE, 1.0 + i)
+	check("палитра: занята, выбор отклоняется с сообщением", busy.choose(libs[0].path) == -1 and busy.full_note() != "")
+	var oids: Array = []
+	var otitles: Array = []
+	var oicons: Array = []
+	busy.add_options(oids, otitles, oicons)
+	var uniq := {}
+	for id: String in oids:
+		uniq[id] = true
+	check("список материалов: без повторов", uniq.size() == oids.size() and oids.size() == oicons.size())
 	check("лист: чистый цвет без текстуры", plain != null and plain.albedo_color == Color.RED and plain.albedo_texture == null)
 	check("лист: нет файла, материала нет", SheetMaterials.material(["user://textures/no_such.png", "ffffff", 3.0]) == null)
 	# ATTN_31 TM3: сохранение палитры, отдача ненужного слота, выбор из библиотеки

@@ -190,11 +190,12 @@ func is_under_void(i: int, j: int, y: float) -> bool:
 
 
 ## TM3. Маска слотов материалов, которые стоят в словах узлов со слоем, включая историю отмены
-func used_slots() -> int:
+func used_slots(with_history := true) -> int:
 	var mask := 0
 	var chunks: Array = _data.values()
-	for rec: Dictionary in _history:
-		chunks.append_array(rec.values())
+	if with_history:
+		for rec: Dictionary in _history:
+			chunks.append_array(rec.values())
 	for words: PackedInt32Array in chunks:
 		for w in words:
 			if (w & TH_MASK) != 0:

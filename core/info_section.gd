@@ -13,6 +13,7 @@ class_name InfoSection extends RefCounted
 ##   slider(title, min, max, step, getter, setter)   ползунок: getter -> float, setter(float)
 ##   list(title, ids, titles, getter, setter)        выбор: getter -> id, setter(id)
 ##   color(title, getter, setter)                    выбор цвета: getter -> Color, setter(Color) после закрытия палитры
+##   pick(title, ids, titles, icons, getter, setter) то же списком прямо в панели, без всплывающего окна (для длинных списков)
 ##   note(text, kind)                        оперативное сообщение: идёт в подвал вкладки, а не в тело (U5a);
 ##                                           text: String или Callable -> String (пустая строка убирает), kind: info, ok, warn, bad
 
@@ -53,6 +54,10 @@ static func slider(p_title: String, min_value: float, max_value: float, step: fl
 
 static func color(p_title: String, getter: Callable, setter: Callable) -> Dictionary:
 	return {"type": &"color", "title": p_title, "getter": getter, "setter": setter}
+
+
+static func pick(p_title: String, ids: Array, titles: Array, icons: Array, getter: Callable, setter: Callable) -> Dictionary:
+	return {"type": &"pick", "title": p_title, "ids": ids, "titles": titles, "icons": icons, "getter": getter, "setter": setter}
 
 
 static func list(p_title: String, ids: Array, titles: Array, getter: Callable, setter: Callable) -> Dictionary:

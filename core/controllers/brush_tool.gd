@@ -108,9 +108,10 @@ func settings_version() -> int:
 func get_info_sections() -> Array[InfoSection]:
 	var mat_ids: Array = [-1]
 	var mat_titles: Array = ["Как в карточке"]
+	var mat_icons: Array = [null]
 	var pal := FieldMaterials.shared()
 	if pal != null:
-		pal.add_options(mat_ids, mat_titles)
+		pal.add_options(mat_ids, mat_titles, mat_icons)
 	var form := InfoSection.make("Форма кисти", [
 		InfoSection.slider("Радиус, ю", _fb.radius_min, _fb.radius_max, RADIUS_STEP, Callable(self, "_get_radius"), Callable(self, "_set_radius")),
 		InfoSection.slider("Угол склона, °", 5.0, 90.0, ANGLE_STEP, Callable(self, "_get_angle"), Callable(self, "_set_angle")),
@@ -125,10 +126,11 @@ func get_info_sections() -> Array[InfoSection]:
 		InfoSection.slider("Допуск склона, макс. ю", 0.0, 6.0, 0.5, Callable(self, "_get_tol_max"), Callable(self, "_set_tol_max")),
 	])
 	var surface := InfoSection.make("Поверхность", [
-		InfoSection.list("Материал", mat_ids, mat_titles, Callable(self, "_get_material"), Callable(self, "_set_material")),
+		InfoSection.pick("Материал", mat_ids, mat_titles, mat_icons, Callable(self, "_get_material"), Callable(self, "_set_material")),
 		InfoSection.color("Оттенок", Callable(self, "_get_tint"), Callable(self, "_set_tint")),
-		InfoSection.slider("Повтор текстуры, ю", 0.5, 12.0, 0.5, Callable(self, "_get_tile"), Callable(self, "_set_tile")),
-		InfoSection.slider("Сила рельефа текстуры (все)", -2.0, 2.0, 0.25, Callable(self, "_get_bump"), Callable(self, "_set_bump")),
+		InfoSection.slider("Повтор текстуры, ю", 0.5, 20.0, 0.5, Callable(self, "_get_tile"), Callable(self, "_set_tile")),
+		InfoSection.slider("Сила рельефа текстуры (все)", -4.0, 4.0, 0.25, Callable(self, "_get_bump"), Callable(self, "_set_bump")),
+		InfoSection.note(_palette_note, &"warn"),
 		InfoSection.toggle("Только краска", Callable(self, "_get_paint_only"), Callable(self, "_set_paint_only")),
 		InfoSection.slider("Непрозрачность", 0.0, 1.0, 0.05, Callable(self, "_get_opacity"), Callable(self, "_set_opacity")),
 		InfoSection.slider("Перо, ю", 0.0, 3.0, 0.1, Callable(self, "_get_feather"), Callable(self, "_set_feather")),
@@ -232,14 +234,24 @@ func _set_tol_max(v: float) -> void:
 
 
 func _get_material() -> Variant:
-	return _mat_choice
+	var pal := FieldMaterials.shared()
+	if _mat_choice < 0 or pal == null or _mat_choice >= pal.slots().size():
+		return -1
+	return pal.slots()[_mat_choice].source_path()
+
+
+func _palette_note() -> String:
+	var pal := FieldMaterials.shared()
+	return pal.full_note() if pal != null else ""
 
 
 func _set_material(v: Variant) -> void:
 	var pal := FieldMaterials.shared()
-	_mat_choice = pal.choose(v) if pal != null else -1
+	var at := pal.choose(v) if pal != null else -1
+	if at < 0 and typeof(v) == TYPE_STRING:
+		return   # палитра занята: остаётся прежний материал, в подвале сообщение
+	_mat_choice = at
 	_apply_material()
-	_settings_ver += 1   # в списке могли появиться новые названия
 	_touch()
 
 

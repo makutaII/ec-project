@@ -44,6 +44,10 @@ signal slot_changed(i: int)
 var used_fn := Callable()
 ## TM3. Callable() -> int: маска слотов, которыми уже покрашено поле (без выбранного в инструментах)
 var painted_fn := Callable()
+## TM3. То же, что used_fn, но без истории отмены
+var visible_fn := Callable()
+## TM3. Последний выбор не нашёл свободного слота
+var full := false
 var _drafts := {}   # слот -> true: вариант оттенка или повтора, его можно переписать, пока им не красили
 
 var _slots: Array[FieldSurface] = []
@@ -148,34 +152,62 @@ func _free_slot() -> int:
 		return _slots.size()
 	if _building or not used_fn.is_valid():
 		return -1
-	var used := int(used_fn.call())
-	for i in range(SLOT_FIRST, MAX_SLOTS):
-		if used & (1 << i) == 0:
-			return i
+	# сначала слот, не нужный ни полю, ни отмене; затем нужный только отмене (после Ctrl+Z цвет тех мазков будет другим)
+	for fn: Callable in [used_fn, visible_fn]:
+		if not fn.is_valid():
+			continue
+		var used := int(fn.call())
+		for i in range(SLOT_FIRST, MAX_SLOTS):
+			if used & (1 << i) == 0:
+				return i
 	return -1
 
 
-## TM3. Варианты списка «Материал»: слоты палитры (id это номер), затем текстуры библиотеки, которых в палитре нет (id это путь)
-func add_options(ids: Array, titles: Array) -> void:
-	var have := {}
-	var sl := slots()
-	for i in sl.size():
-		ids.append(i)
-		titles.append(slot_title(i))
-		have[sl[i].source_path()] = true
+## TM3. Варианты списка «Материал»: чистый цвет и каждая текстура по одному разу (id это путь файла). Оттенок и повтор
+## выбираются отдельно, поэтому варианты одной текстуры в списке не повторяются
+func add_options(ids: Array, titles: Array, icons: Array) -> void:
+	var have := {"": true}
+	ids.append("")
+	titles.append("Чистый цвет")
+	icons.append(null)
+	var paths: Array = []
 	for e in MaterialLibrary.entries():
-		if not have.has(e.path):
-			ids.append(e.path)
-			titles.append(e.title)
+		paths.append(e.path)
+	for s in slots():
+		paths.append(s.source_path())   # служебные и карточные текстуры вне папок библиотеки, свои с пропавшим файлом
+	for p: String in paths:
+		if not have.has(p):
+			have[p] = true
+			ids.append(p)
+			titles.append(MaterialLibrary.title_of(p))
+			icons.append(MaterialLibrary.thumb(p))
 
 
-## TM3. Слот по выбору в списке: номер как есть, путь библиотеки занимает слот
+## TM3. Слот по выбору в списке: номер как есть, путь занимает слот. -1: все слоты заняты тем, что лежит на поле
 func choose(v: Variant) -> int:
 	if typeof(v) != TYPE_STRING:
 		return int(v)
 	var s := FieldSurface.new()
 	s.source = v
-	return slot_of(s, true)
+	var at := _find(s.material_key())
+	if at < 0:
+		at = slot_of(s, true)
+		if _slots[at].material_key() != s.material_key():
+			at = -1
+	full = at < 0
+	return at
+
+
+## Подсказка под инструментом: пусто, пока материалов хватает
+func full_note() -> String:
+	return "Палитра макета занята: на поле уже %d материалов" % (MAX_SLOTS - SLOT_FIRST) if full else ""
+
+
+func _find(key: String) -> int:
+	for i in slots().size():
+		if _slots[i].material_key() == key:
+			return i
+	return -1
 
 
 ## TM3. Слот того же материала с другим оттенком или повтором (from: исходный слот)
@@ -186,16 +218,17 @@ func variant_of(from: int, tint: Color, tile: float) -> int:
 	s.tint = tint
 	s.tile = tile
 	s.label = ""
-	for i in _slots.size():
-		if _slots[i].material_key() == s.material_key():
-			return i
+	var same := _find(s.material_key())
+	if same >= 0:
+		return same
 	# ползунок меняет значение много раз подряд: пока вариантом не красили, переписываем тот же слот
 	if _drafts.has(from) and painted_fn.is_valid() and int(painted_fn.call()) & (1 << from) == 0:
 		_slots[from] = s
 		slot_changed.emit(from)
 		return from
 	var at := slot_of(s, true)
-	if at == SLOT_BASE:
+	full = _slots[at].material_key() != s.material_key()
+	if full:
 		return from
 	_drafts[at] = true
 	return at

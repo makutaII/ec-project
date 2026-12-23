@@ -73,7 +73,7 @@ static var normal_strength := 1.0
 
 
 func set_normal_strength(v: float) -> void:
-	normal_strength = clampf(v, -2.0, 2.0)
+	normal_strength = clampf(v, -4.0, 4.0)
 	_mat.set_shader_parameter("normal_strength", normal_strength)
 	SheetMaterials.set_normal_strength(normal_strength)
 

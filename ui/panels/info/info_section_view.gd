@@ -6,7 +6,12 @@ class_name InfoSectionView extends RefCounted
 ## «Инструмент» (секции настроек инструмента). Строки типа note сюда не попадают: их выносит вкладка в подвал.
 ###########################
 
-## Контрол строки InfoSection (button, label, toggle, slider, list). Живые строки дописываются в live: [{type, row, control, spin}]
+## Готовые цвета строки color: выбираются одним щелчком, любой другой даёт кнопка палитры в конце ряда
+const SWATCHES: PackedStringArray = ["ffffff", "bfbfbf", "808080", "404040", "d9c9a3", "a9825a", "6e4a2e", "9e3b2f",
+		"c8732f", "d9b23a", "5f7d3a", "2f5d46", "4c7fa6", "2f4a7a"]
+
+
+## Контрол строки InfoSection (button, label, toggle, slider, list, pick, color). Живые строки дописываются в live: [{type, row, control, spin}]
 ## (spin: поле числа у слайдера, у остальных строк null)
 static func make_row(row: Dictionary, live: Array[Dictionary]) -> Control:
 	var h := HBoxContainer.new()
@@ -61,12 +66,30 @@ static func make_row(row: Dictionary, live: Array[Dictionary]) -> Control:
 				(row.setter as Callable).call(v))
 			extra = sp
 		&"color":
+			var flow := HFlowContainer.new()
 			var c := ColorPickerButton.new()
 			c.focus_mode = Control.FOCUS_NONE
 			c.edit_alpha = false
-			c.custom_minimum_size = Vector2(80, 24)
+			c.custom_minimum_size = Vector2(44, 20)
+			c.tooltip_text = "Другой цвет"
 			c.popup_closed.connect(func() -> void: (row.setter as Callable).call(c.color))
-			ctl = c
+			for html in SWATCHES:
+				flow.add_child(_swatch(Color.html(html), row, c))
+			flow.add_child(c)
+			ctl = flow
+		&"pick":
+			var il := ItemList.new()
+			il.focus_mode = Control.FOCUS_NONE
+			il.fixed_icon_size = Vector2i(24, 24)
+			il.custom_minimum_size = Vector2(120, 130)
+			var ids: Array = row.ids
+			var titles: Array = row.titles
+			var icons: Array = row.icons
+			for i in ids.size():
+				il.add_item(String(titles[i]), icons[i] as Texture2D)
+				il.set_item_metadata(i, ids[i])
+			il.item_selected.connect(func(i: int) -> void: (row.setter as Callable).call(il.get_item_metadata(i)))
+			ctl = il
 		&"list":
 			var o := OptionButton.new()
 			o.focus_mode = Control.FOCUS_NONE
@@ -110,9 +133,19 @@ static func refresh_row(v: Dictionary) -> void:
 			if spin != null and is_instance_valid(spin) and not spin.get_line_edit().has_focus():
 				spin.set_value_no_signal(val)   # пока игрок печатает число, живое значение его не перебивает
 		&"color":
-			var c := ctl as ColorPickerButton
+			var c := ctl.get_child(ctl.get_child_count() - 1) as ColorPickerButton
 			if not c.get_popup().visible:
 				c.color = (row.getter as Callable).call()
+		&"pick":
+			var il := ctl as ItemList
+			var cur: Variant = (row.getter as Callable).call()
+			for i in il.item_count:
+				if typeof(il.get_item_metadata(i)) == typeof(cur) and il.get_item_metadata(i) == cur:
+					if not il.is_selected(i):   # прокрутка к выбранному только при смене: игроку можно листать список
+						il.select(i)
+						il.ensure_current_is_visible()
+					return
+			il.deselect_all()
 		&"list":
 			var o := ctl as OptionButton
 			var cur: Variant = (row.getter as Callable).call()
@@ -120,3 +153,19 @@ static func refresh_row(v: Dictionary) -> void:
 				if typeof(o.get_item_metadata(i)) == typeof(cur) and o.get_item_metadata(i) == cur:
 					o.select(i)
 					break
+
+
+static func _swatch(col: Color, row: Dictionary, picker: ColorPickerButton) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(20, 20)
+	var box := StyleBoxFlat.new()
+	box.bg_color = col
+	box.set_border_width_all(1)
+	box.border_color = Color(0, 0, 0, 0.5)
+	for state: String in ["normal", "hover", "pressed"]:
+		b.add_theme_stylebox_override(state, box)
+	b.pressed.connect(func() -> void:
+		picker.color = col
+		(row.setter as Callable).call(col))
+	return b

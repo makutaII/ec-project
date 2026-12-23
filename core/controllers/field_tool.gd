@@ -239,20 +239,22 @@ func settings_title() -> String:
 
 
 func get_info_sections() -> Array[InfoSection]:
-	var ids: Array = []
-	var titles: Array = []
+	var ids: Array = [FieldMaterials.SLOT_BASE]
+	var titles: Array = ["Базовый (без материала)"]
+	var icons: Array = [null]
 	var pal := FieldMaterials.shared()
 	if pal != null:
-		pal.add_options(ids, titles)
-		if not ids.is_empty():
-			titles[0] = "Базовый (без материала)"
+		pal.add_options(ids, titles, icons)
 	return [
 		InfoSection.make("Слой", [
 			InfoSection.slider("Толщина, слоёв", MIN_LAYERS, MAX_LAYERS, 0.01, Callable(self, "_get_thickness"), Callable(self, "_set_thickness")),
-			InfoSection.list("Материал", ids, titles, Callable(self, "_get_material"), Callable(self, "_set_material")),
+			InfoSection.pick("Материал", ids, titles, icons, Callable(self, "_get_material"), Callable(self, "_set_material")),
+		]),
+		InfoSection.make("Вид материала", [
 			InfoSection.color("Оттенок", Callable(self, "_get_tint"), Callable(self, "_set_tint")),
-			InfoSection.slider("Повтор текстуры, ю", 0.5, 12.0, 0.5, Callable(self, "_get_tile"), Callable(self, "_set_tile")),
-			InfoSection.slider("Сила рельефа текстуры (все)", -2.0, 2.0, 0.25, Callable(self, "_get_bump"), Callable(self, "_set_bump")),
+			InfoSection.slider("Повтор текстуры, ю", 0.5, 20.0, 0.5, Callable(self, "_get_tile"), Callable(self, "_set_tile")),
+			InfoSection.slider("Сила рельефа текстуры (все)", -4.0, 4.0, 0.25, Callable(self, "_get_bump"), Callable(self, "_set_bump")),
+			InfoSection.note(_palette_note, &"warn"),
 		]),
 		InfoSection.make("Подсказка", [
 			InfoSection.note("Тонкий слой (0,05) с материалом красит стол целиком, кистью поверх рисуют рельеф и краску"),
@@ -271,13 +273,23 @@ func _set_thickness(v: float) -> void:
 
 
 func _get_material() -> Variant:
-	return mat_choice
+	var pal := FieldMaterials.shared()
+	if pal == null or mat_choice <= FieldMaterials.SLOT_BASE or mat_choice >= pal.slots().size():
+		return FieldMaterials.SLOT_BASE
+	return pal.slots()[mat_choice].source_path()
+
+
+func _palette_note() -> String:
+	var pal := FieldMaterials.shared()
+	return pal.full_note() if pal != null else ""
 
 
 func _set_material(v: Variant) -> void:
 	var pal := FieldMaterials.shared()
-	mat_choice = pal.choose(v) if pal != null else FieldMaterials.SLOT_BASE
-	_settings_ver += 1
+	var at := pal.choose(v) if pal != null else FieldMaterials.SLOT_BASE
+	if at < 0 and typeof(v) == TYPE_STRING:
+		return   # палитра занята: остаётся прежний материал, в подвале сообщение
+	mat_choice = at
 	_dirty = true
 
 

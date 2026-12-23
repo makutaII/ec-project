@@ -813,15 +813,17 @@ func get_info_sections() -> Array[InfoSection]:
 		return res
 	var ids: Array = [LOOK_STAGE, ""]
 	var titles: Array = ["По стадии отделки", "Чистый цвет"]
+	var icons: Array = [null, null]
 	for e in MaterialLibrary.entries():
 		ids.append(e.path)
 		titles.append(e.title)
+		icons.append(MaterialLibrary.thumb(e.path))
 	res.append(InfoSection.make("Материал листа", [
-		InfoSection.list("Верх", ids, titles, _look_path.bind("top"), _set_look_path.bind("top")),
+		InfoSection.pick("Верх", ids, titles, icons, _look_path.bind("top"), _set_look_path.bind("top")),
 		InfoSection.color("Цвет верха", _look_tint.bind("top"), _set_look_tint.bind("top")),
-		InfoSection.list("Бока", ids, titles, _look_path.bind("side"), _set_look_path.bind("side")),
+		InfoSection.pick("Бока", ids, titles, icons, _look_path.bind("side"), _set_look_path.bind("side")),
 		InfoSection.color("Цвет боков", _look_tint.bind("side"), _set_look_tint.bind("side")),
-		InfoSection.slider("Повтор текстуры, ю", 0.5, 12.0, 0.5, _look_tile, _set_look_tile),
+		InfoSection.slider("Повтор текстуры, ю", 0.5, 20.0, 0.5, _look_tile, _set_look_tile),
 		InfoSection.button("Бока как верх", _copy_top_to_side),
 	]))
 	return res

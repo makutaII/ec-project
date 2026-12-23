@@ -15,6 +15,7 @@ const ROUGH_DEFAULT := 0.95
 ## Список папок читается не чаще раза в это время: панель спрашивает его при каждом показе
 const LIST_TTL_MSEC := 2000
 
+static var _thumbs := {}   # путь -> ImageTexture или null
 static var _listed: Array[Dictionary] = []
 static var _listed_at := -LIST_TTL_MSEC
 
@@ -35,6 +36,18 @@ static func entries() -> Array[Dictionary]:
 	res.append_array(own)
 	_listed = res
 	return res
+
+
+## Маленькая картинка материала для списка в панели, null если файла нет
+static func thumb(path: String) -> Texture2D:
+	if not _thumbs.has(path):
+		var img := load_image(path)
+		if img != null:
+			if img.has_mipmaps():
+				img.clear_mipmaps()
+			img.resize(32, 32, Image.INTERPOLATE_BILINEAR)
+		_thumbs[path] = ImageTexture.create_from_image(img) if img != null else null
+	return _thumbs[path]
 
 
 static func title_of(path: String) -> String:
