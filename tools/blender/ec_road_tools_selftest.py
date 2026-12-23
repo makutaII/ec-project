@@ -83,7 +83,7 @@ for o in s:
         o["props"]["steer"] = 0
 check("нет рулевых колёс: предупреждение", counts(s)[3] >= 1)
 s = good()
-s[5]["loc"] = (0.6, 2.4, 0.5)   # headlight_l справа
+s[5]["loc"] = s[5]["bmin"] = s[5]["bmax"] = (0.6, 2.4, 0.5)   # headlight_l справа
 check("левая фара справа: предупреждение", counts(s)[3] >= 1)
 s = good()
 s = [o for o in s if o["role"] != "guide_point"]
@@ -108,6 +108,21 @@ check("50 мм модели = 5 ед.", m.size_in_units(50.0, "MM") == 5.0)
 check("множитель до типовой длины автобуса", abs(m.scale_factor(7.0, m.class_target("bus", "LENGTH")) - 2.0) < 1e-9)
 check("диаметр колеса класса", abs(m.class_target("truck", "WHEEL_D") - 1.2) < 1e-9)
 check("у эталона автобуса 4 колеса и шасси", sum(1 for r in m.car_refs("bus") if r[1] == "wheel") == 4 and any(r[0] == "chassis" for r in m.car_refs("bus")))
+
+print("== Свет, зеркала, роли")
+s = good()
+s += [box_m for box_m in (mesh("Mirror_L", "mirror_l", "Car_Body", (-1.4, 1.0, 1.0), (-1.55, 0.9, 0.9), (-1.25, 1.1, 1.1)),
+                          mesh("Mirror_R", "mirror_r", "Car_Body", (1.4, 1.0, 1.0), (1.25, 0.9, 0.9), (1.55, 1.1, 1.1)))]
+_l, _n, _e, _w = counts(s, {"unit_scale": 1.0, "variant": "car"})
+check("зеркала не входят в ширину", abs(_n["width"] - 2.2) < 0.01 and _w == 0)
+s = good()
+s.append(mesh("Plafon", "marker_f_1", "Car_Body", (0, 0, 0), (-0.5, 2.3, 1.0), (-0.3, 2.4, 1.1), mats=("emit_marker",)))
+check("плафон мешем с origin в нуле: без предупреждений", counts(s)[3] == 0)
+s[-1]["role"] = "marker_r_1"
+check("задний габарит спереди: предупреждение", counts(s)[3] == 1)
+check("номера маяков идут по свободным", m.next_roles("beacon_1", {"beacon_1", "beacon_3"}, 3) == ["beacon_2", "beacon_4", "beacon_5"])
+check("обычная роль не нумеруется", m.next_roles("body", set(), 2) == ["body", "body"])
+check("подпись роли", "beacon_2" in m.role_text("car", "Lamp", "beacon_2") and "роли нет" in m.role_text("car", "Cube", None))
 
 print("== Индикаторы")
 

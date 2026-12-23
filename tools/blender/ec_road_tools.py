@@ -27,7 +27,7 @@
 bl_info = {
     "name": "EC road tools",
     "author": "ec-project",
-    "version": (1, 1, 0),
+    "version": (1, 2, 0),
     "blender": (4, 2, 0),
     "location": "3D Viewport > Sidebar (N) > EC Road",
     "description": "Проверка и экспорт моделей автодорог (машины) для ec-project",
@@ -222,14 +222,28 @@ class CarKind(RoadKind):
              hint="Корень модели. Все остальные объекты его дети. Начало: Z = 0 на дороге, центр по X и Y"),
         Role("wheel_1", "wheel_<n>: колесо (мешем, origin в центре оси)", "any", True, r"^wheel_[1-9][0-9]*$", group="wheel",
              hint="По одному на колесо, нумерация с 1. Custom Properties: radius (радиус круга катания, ед.), steer (1: рулевое), driven (1: ведущее)"),
-        Role("headlight_l", "headlight_l: фара левая (белая)", "empty", False, group="light"),
-        Role("headlight_r", "headlight_r: фара правая (белая)", "empty", False, group="light"),
-        Role("taillight_l", "taillight_l: задний фонарь левый (красный, стоп)", "empty", False, group="light"),
-        Role("taillight_r", "taillight_r: задний фонарь правый (красный, стоп)", "empty", False, group="light"),
-        Role("turn_fl", "turn_fl: поворотник передний левый", "empty", False, group="light"),
-        Role("turn_fr", "turn_fr: поворотник передний правый", "empty", False, group="light"),
-        Role("turn_rl", "turn_rl: поворотник задний левый", "empty", False, group="light"),
-        Role("turn_rr", "turn_rr: поворотник задний правый", "empty", False, group="light"),
+        # Свет: роль это пустышка или сам меш плафона. Роли с номером это семейства: каждая семья включается вместе
+        Role("headlight_l", "headlight_l: фара левая (ближний)", "any", False, group="light", hint="Ближний свет. Дальний берёт эту же точку, если нет highbeam_*"),
+        Role("headlight_r", "headlight_r: фара правая (ближний)", "any", False, group="light"),
+        Role("highbeam_l", "highbeam_l: дальний левый (если отдельная лампа)", "any", False, group="light"),
+        Role("highbeam_r", "highbeam_r: дальний правый (если отдельная лампа)", "any", False, group="light"),
+        Role("taillight_l", "taillight_l: задний фонарь левый (габарит и стоп)", "any", False, group="light"),
+        Role("taillight_r", "taillight_r: задний фонарь правый (габарит и стоп)", "any", False, group="light"),
+        Role("brake_1", "brake_<n>: отдельный стоп-сигнал (верхний и т. п.)", "any", False, r"^brake_[1-9][0-9]*$", group="light"),
+        Role("turn_fl", "turn_fl: поворотник передний левый", "any", False, group="light"),
+        Role("turn_fr", "turn_fr: поворотник передний правый", "any", False, group="light"),
+        Role("turn_rl", "turn_rl: поворотник задний левый", "any", False, group="light"),
+        Role("turn_rr", "turn_rr: поворотник задний правый", "any", False, group="light"),
+        Role("marker_f_1", "marker_f_<n>: габарит передний (белый)", "any", False, r"^marker_f_[1-9][0-9]*$", group="light"),
+        Role("marker_r_1", "marker_r_<n>: габарит задний (красный)", "any", False, r"^marker_r_[1-9][0-9]*$", group="light"),
+        Role("marker_s_1", "marker_s_<n>: габарит боковой (оранжевый)", "any", False, r"^marker_s_[1-9][0-9]*$", group="light"),
+        Role("fog_f_1", "fog_f_<n>: противотуманка передняя", "any", False, r"^fog_f_[1-9][0-9]*$", group="light"),
+        Role("fog_r_1", "fog_r_<n>: противотуманный фонарь задний", "any", False, r"^fog_r_[1-9][0-9]*$", group="light"),
+        Role("beacon_1", "beacon_<n>: проблесковый маяк", "any", False, r"^beacon_[1-9][0-9]*$", group="light", hint="Фазу мигания задаёт номер: чётные и нечётные по очереди"),
+        Role("work_1", "work_<n>: рабочий белый плафон на борту", "any", False, r"^work_[1-9][0-9]*$", group="light"),
+        Role("interior_1", "interior_<n>: свет салона или кабины", "any", False, r"^interior_[1-9][0-9]*$", group="light"),
+        Role("mirror_l", "mirror_l: зеркало левое (не входит в ширину)", "mesh", False, group="mirror", hint="Зеркала не считаются в ширине кузова"),
+        Role("mirror_r", "mirror_r: зеркало правое (не входит в ширину)", "mesh", False, group="mirror"),
         Role("bumper_f", "bumper_f: передняя точка кузова (бампер)", "empty", False, group="point",
              hint="Определяет переднюю границу для ИК-датчика и габарита. Z на высоте датчика"),
         Role("bumper_r", "bumper_r: задняя точка кузова (бампер)", "empty", False, group="point"),
@@ -251,6 +265,7 @@ class CarKind(RoadKind):
     SIGNS = {
         "headlight_l": (-1, 1), "headlight_r": (1, 1), "taillight_l": (-1, -1), "taillight_r": (1, -1),
         "turn_fl": (-1, 1), "turn_fr": (1, 1), "turn_rl": (-1, -1), "turn_rr": (1, -1),
+        "highbeam_l": (-1, 1), "highbeam_r": (1, 1), "mirror_l": (-1, 0), "mirror_r": (1, 0),
         "bumper_f": (0, 1), "bumper_r": (0, -1), "ir_rx": (0, 1), "ir_tx": (0, -1),
     }
 
@@ -426,6 +441,49 @@ def check_indicator(snap, opts):
     return L, nums
 
 
+# ================================================================ роли: имя, номер, ожидаемая сторона
+NUMBERED_RE = re.compile(r"^(wheel|brake|marker_[frs]|fog_[fr]|beacon|work|interior)_[1-9][0-9]*$")
+MIRROR_ROLES = ("mirror_l", "mirror_r")
+
+
+def next_roles(template, used, count):
+    """count ролей по шаблону. Семейство с номером получает свободные номера, остальные роли повторяются как есть"""
+    m = NUMBERED_RE.match(template)
+    if not m:
+        return [template] * count
+    out, n = [], 1
+    while len(out) < count:
+        r = "%s_%d" % (m.group(1), n)
+        if r not in used:
+            out.append(r)
+        n += 1
+    return out
+
+
+def sign_for(role):
+    """(знак X, знак Y) ожидаемого положения роли или None"""
+    if role in CarKind.SIGNS:
+        return CarKind.SIGNS[role]
+    if role.startswith(("marker_f_", "fog_f_")):
+        return (0, 1)
+    if role.startswith(("marker_r_", "fog_r_", "brake_")):
+        return (0, -1)
+    return None
+
+
+def role_text(kind_key, name, role, data_role=None, props=None):
+    """Строка панели «что это за объект»"""
+    if not role:
+        extra = " (роль «%s» стоит на данных меша, перенесите на объект)" % data_role if data_role else ""
+        return "%s: роли нет%s" % (name, extra)
+    r = KINDS[kind_key].role_for(role)
+    title = r.title.split(": ", 1)[-1] if r else "неизвестная роль"
+    out = "%s: %s (%s)" % (name, role, title)
+    if role.startswith("wheel_") and props:
+        out += "; " + ", ".join("%s %s" % (k, props[k]) for k in ("radius", "steer", "driven") if k in props)
+    return out
+
+
 # ================================================================ чистая проверка по снимку сцены
 # Снимок: список словарей-объектов
 #   {name, type ("MESH"|"EMPTY"|"OTHER"), role, parent (имя или None), loc (мировая позиция), rot (локальный Euler, рад), scale (локальный),
@@ -506,8 +564,16 @@ def check_car(snap, opts):
     if not meshes:
         err("В модели нет мешей")
         return L, nums
-    mn = [min(o["bmin"][i] for o in meshes) for i in range(3)]
-    mx = [max(o["bmax"][i] for o in meshes) for i in range(3)]
+    mirrors = [o for o in model if o.get("role") in MIRROR_ROLES]
+    hull = [o for o in meshes if o not in mirrors and not any(_is_descendant(by_name, o, mr["name"]) for mr in mirrors)]
+    if not hull:
+        err("Кроме зеркал мешей нет")
+        return L, nums
+    if mirrors:
+        span = max(o["bmax"][0] for o in meshes) - min(o["bmin"][0] for o in meshes)
+        info("Ширина с зеркалами %.2f; в паспорт и проверку идёт ширина кузова" % span)
+    mn = [min(o["bmin"][i] for o in hull) for i in range(3)]
+    mx = [max(o["bmax"][i] for o in hull) for i in range(3)]
     length, width, height = mx[1] - mn[1], mx[0] - mn[0], mx[2] - mn[2]
     cx, cy = (mx[0] + mn[0]) * 0.5, (mx[1] + mn[1]) * 0.5
     nums.update({"length": length, "width": width, "height": height, "center_x": cx, "center_y": cy, "min_z": mn[2]})
@@ -586,13 +652,14 @@ def check_car(snap, opts):
         if not any(o.get("role") == key for o in model):
             info("Нет точки %s: в игре позиция по умолчанию" % key)
     for o in model:
-        sg = kind.SIGNS.get(o.get("role"))
+        sg = sign_for(o.get("role") or "")
         if sg:
             sx, sy = sg
-            if sx and o["loc"][0] * sx < -0.05:
-                warn("«%s» (%s): по X %.2f, ожидалась %s сторона (правый борт по ходу это +X)" % (o["name"], o["role"], o["loc"][0], "правая" if sx > 0 else "левая"))
-            if sy and o["loc"][1] * sy < -0.05:
-                warn("«%s» (%s): по Y %.2f, ожидался %s конец (нос это +Y)" % (o["name"], o["role"], o["loc"][1], "передний" if sy > 0 else "задний"))
+            pos = [(o["bmin"][i] + o["bmax"][i]) * 0.5 for i in range(3)]   # у меша origin может быть не на плафоне
+            if sx and pos[0] * sx < -0.05:
+                warn("«%s» (%s): по X %.2f, ожидалась %s сторона (правый борт по ходу это +X)" % (o["name"], o["role"], pos[0], "правая" if sx > 0 else "левая"))
+            if sy and pos[1] * sy < -0.05:
+                warn("«%s» (%s): по Y %.2f, ожидался %s конец (нос это +Y)" % (o["name"], o["role"], pos[1], "передний" if sy > 0 else "задний"))
         if o.get("role") == "guide_point" and (abs(o["loc"][2]) > TOL_Z or abs(o["loc"][0]) > 0.2):
             warn("«%s» (guide_point): положение (%.2f, %.2f, %.2f), нужна дорога по центру: X = 0, Z = 0" % (o["name"], *o["loc"]))
         if o.get("role") == "hall_sensor" and o["loc"][2] > 0.5:
@@ -623,6 +690,9 @@ def check_car(snap, opts):
         warn("Нет материалов paint_*: кузов нельзя перекрасить в игре")
     nums["triangles"] = tris
     L.extend(check_envelope(opts.get("variant"), nums))
+    c = CAR_CLASSES.get(opts.get("variant"))
+    if c and not mirrors and width > c["range"]["width"][1]:
+        info("Если ширину дают зеркала, назначьте им роли mirror_l и mirror_r")
     if tris > 2 * kind.tri_budget:
         err("Треугольников %d, бюджет машины %d (ошибка выше двойного)" % (tris, kind.tri_budget))
     elif tris > kind.tri_budget:
@@ -769,9 +839,15 @@ if HAVE_BPY:
             if not role or not ROLE_RE.match(role):
                 self.report({"ERROR"}, "Роль «%s» не по правилам: строчные латинские буквы, цифры, _" % role)
                 return {"CANCELLED"}
-            for o in context.selected_objects:
-                o["role"] = role
-            self.report({"INFO"}, "Роль %s у %d объектов" % (role, len(context.selected_objects)))
+            sel = sorted(context.selected_objects, key=lambda o: (-round(o.matrix_world.translation.y, 1), o.matrix_world.translation.x, o.name))
+            if not sel:
+                self.report({"ERROR"}, "Ничего не выделено")
+                return {"CANCELLED"}
+            used = {_role(o) for o in context.scene.objects if o not in sel}
+            roles = [role] * len(sel) if self.custom else next_roles(role, used, len(sel))
+            for o, r in zip(sel, roles):
+                o["role"] = r
+            self.report({"INFO"}, "Роли: %s" % ", ".join(sorted(set(roles))))
             return {"FINISHED"}
 
     class EC_OT_road_clear_role(bpy.types.Operator):
@@ -1057,7 +1133,14 @@ if HAVE_BPY:
             if not ys or max(ys) - min(ys) < TOL_AXIS:
                 return 0.0, "Нужны роли wheel_<n> на двух осях"
             return max(ys) - min(ys), None
-        boxes = [_bbox(o) for o in objs if o.type == "MESH"]
+        skip = set()
+        if src == "WIDTH":
+            for o in objs:
+                if _role(o) in MIRROR_ROLES:
+                    skip.update([o] + list(o.children_recursive))
+        boxes = [_bbox(o) for o in objs if o.type == "MESH" and o not in skip]
+        if not boxes:
+            return 0.0, "Нечего измерять"
         i = {"WIDTH": 0, "LENGTH": 1, "HEIGHT": 2}[src]
         return max(b[1][i] for b in boxes) - min(b[0][i] for b in boxes), None
 
@@ -1247,6 +1330,20 @@ if HAVE_BPY:
             row.operator("ec_road.refs_clear", text="", icon="X")
             b = lay.box()
             b.label(text="1. Роли")
+            act = context.active_object
+            sel = list(context.selected_objects)
+            if not sel:
+                b.label(text="Объект не выделен")
+            if act in sel:   # активный первым
+                sel.remove(act)
+                sel.insert(0, act)
+            for o in sel[:8]:
+                data = getattr(o, "data", None)
+                data_role = data.get("role") if data is not None and hasattr(data, "get") else None
+                props = {k: o[k] for k in ("radius", "steer", "driven") if k in o.keys()}
+                b.label(text=role_text(kind.key, o.name, _role(o), data_role, props), icon="CHECKMARK" if _role(o) else "DOT")
+            if len(sel) > 8:
+                b.label(text="… ещё выделено: %d" % (len(sel) - 8))
             b.prop(s, "role_template", text="")
             b.operator("ec_road.assign_role", text="Назначить из шаблона").custom = False
             row = b.row()
