@@ -180,4 +180,4 @@ Build UI, Operate UI, InfoPanel, Power Layer, диагностические п�
 - [ATTN_26_sound.md](ATTN_26_sound.md) — Звук: движение на DC, объекты, интерфейс, музыка, звук локо (DC, потом DCC).
 - [ATTN_27_coaster.md](docs/ATTN_27_coaster.md) — Coaster: микроигра «горки» (траки-лотки, вагоны по инерции, цепной подъёмник, бустеры, заезд на время).
 - [ATTN_30_difficulty.md](ATTN_30_difficulty.md) — Уровни сложности: общие пресеты и ворота для всех систем.
-- [ATTN_28_car_system.md](ATTN_28_car_system.md) — Car System: автодороги и машины (аналоговый уровень, справка по реальным системам, план).
+- [ATTN_28_car_system.md](ATTN_28_car_system.md) — Car System: автодороги и машины (устройство, ширина дорог, объём работ).
