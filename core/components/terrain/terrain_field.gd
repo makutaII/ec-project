@@ -28,12 +28,14 @@ const MAT_LOW := 0xF             # младшие 4 бита слота
 const UNDER_SHIFT := 18
 const TRANS_SHIFT := 22
 const BLEND_SHIFT := 26
-# ATTN_31: слот 0..31 (младшие 4 бита на прежних местах, пятый отдельно), прозрачность и переход по 3 бита. Биты 30 и 31 свободны
+# ATTN_31: слот 0..31 (младшие 4 бита на прежних местах, пятый отдельно), прозрачность и переход по 3 бита. Бит 30 это NOCLIFF_BIT, бит 31 свободен
 const MAT_HI_SHIFT := 25
 const UNDER_HI_SHIFT := 29
 const LEVEL_MASK := 0x7
 const LEVEL_MAX := 7             # прозрачность и ширина перехода 0..7
 const SLOT_COUNT := 32
+## ATTN_31 TM6: на крутом склоне узел не подменяется «скалой», остаётся цвет кисти
+const NOCLIFF_BIT := 1 << 30
 const SMOOTH := 0
 const ROCKY := 1
 const ROCK := 2

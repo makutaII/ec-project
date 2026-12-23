@@ -30,7 +30,7 @@ const LAYERS_STEP := 8
 ## Ложе трака и фиксированная насыпь (слот 2)
 @export var bed: FieldSurface
 ## Папки карточек, где ищутся кисти рельефа
-@export var brush_dirs: PackedStringArray = ["res://data/terrain/objects/"]
+@export var brush_dirs: PackedStringArray = ["res://data/terrain/brushes/"]
 ## Насколько рваной получается граница двух материалов (0 только плавный переход ячеек, 1 сильно рваная)
 @export_range(0.0, 1.0, 0.05) var edge_noise := 0.35
 ## Частота шума границы, 1/ю (больше значение: мельче рваность)

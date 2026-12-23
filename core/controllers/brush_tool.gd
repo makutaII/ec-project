@@ -63,8 +63,15 @@ var _imm: ImmediateMesh
 
 
 func enter() -> void:
+	# TM6: карточка каталога одна, форму и поверхности даёт выбранный пресет
+	if brush == null or brush.resource_path.begins_with(CARD_PATH):
+		var p := _preset(preset_path if not preset_path.is_empty() else PRESET_DIR + DEFAULT_PRESET)
+		if p != null:
+			brush = p
 	_fb = FieldBrush.new()
 	_fb.load_brush(brush)
+	_fb.slope_own = slope_own
+	_fb.keep_paint = keep_relief
 	if last_objects_mode >= 0:
 		_fb.objects_mode = last_objects_mode
 	_restore_settings()
@@ -91,13 +98,81 @@ func exit(_to_drag: bool = false) -> void:
 	controller.select_build_object(null)   # снять нажатие с кнопки каталога
 
 
+## TM6. Пресеты кисти (форма, крутизна, поверхности) и общие для них переключатели; на сессию
+const CARD_PATH := "res://data/terrain/objects/brush.tres"
+const PRESET_DIR := "res://data/terrain/brushes/"
+const DEFAULT_PRESET := "relief_hill.tres"
+const MODE_BOTH := "both"
+const MODE_RELIEF := "relief"
+const MODE_PAINT := "paint"
+static var preset_path := ""
+static var slope_own := false
+static var keep_relief := false   # режим «только рельеф»
+
+
+static func _preset(path: String) -> TerrainBrush:
+	var es := load(path) as EntitySetting if ResourceLoader.exists(path) else null
+	if es == null:
+		return null
+	for c in es.components:
+		if c is TerrainBrush:
+			return c
+	return null
+
+
+func _get_preset() -> Variant:
+	return brush.resource_path.get_slice("::", 0) if brush != null else ""
+
+
+func _set_preset(path: Variant) -> void:
+	var p := _preset(String(path))
+	if p == null or p == brush:
+		return
+	var mode: Variant = _get_mode()
+	_remember_settings()
+	preset_path = String(path)
+	brush = p
+	var old := _fb   # новая кисть без прежних переопределений; из прежней берётся только общее
+	_fb = FieldBrush.new()
+	_fb.load_brush(brush)
+	_fb.ceiling_fn = old.ceiling_fn
+	_fb.objects_mode = old.objects_mode
+	_fb.slope_own = slope_own
+	_restore_settings()
+	_set_mode(mode)   # режим общий: смена пресета его не меняет
+	_refresh_objects()
+	_prev_key = ""
+
+
+func _get_mode() -> Variant:
+	if _fb.paint_only:
+		return MODE_PAINT
+	return MODE_RELIEF if _fb.keep_paint else MODE_BOTH
+
+
+func _set_mode(v: Variant) -> void:
+	keep_relief = String(v) == MODE_RELIEF
+	_fb.keep_paint = keep_relief
+	_set_paint_only(String(v) == MODE_PAINT)
+
+
+func _get_slope_own() -> bool:
+	return slope_own
+
+
+func _set_slope_own(on: bool) -> void:
+	slope_own = on
+	_fb.slope_own = on
+
+
 ## TM5. Разрешить лепить за стеной (стены не останавливают кисть). На сессию
 static var pass_walls := false
 var _hover_normal := Vector3.UP
 
 
 func _brush_title() -> String:
-	return "Кисть · %s%s" % [_fb.type_label(), " · только краска" if _fb.paint_only else ""]
+	var mode := " · только краска" if _fb.paint_only else (" · только рельеф" if _fb.keep_paint else "")
+	return "Кисть · %s%s" % [_fb.type_label(), mode]
 
 
 ## --- Настройки в InfoPanel (H2d, контракт ToolSettings) ---
@@ -117,8 +192,20 @@ func get_info_sections() -> Array[InfoSection]:
 	var pal := FieldMaterials.shared()
 	if pal != null:
 		pal.add_options(mat_ids, mat_titles, mat_icons)
+	var preset_ids: Array = []
+	var preset_titles: Array = []
+	var preset_icons: Array = []
+	for path in EntityCatalogProvider.list_resources(PRESET_DIR):
+		var es := load(path) as EntitySetting
+		if es == null:
+			continue
+		var pb := _preset(path)
+		preset_ids.append(path)
+		preset_titles.append(es.name.trim_prefix("Кисть рельефа: "))
+		preset_icons.append(MaterialLibrary.thumb(pb.surfaces[0].source_path()) if pb != null and not pb.surfaces.is_empty() else null)
 	var form := InfoSection.make("Форма кисти", [
-		InfoSection.toggle("Только краска", Callable(self, "_get_paint_only"), Callable(self, "_set_paint_only")),
+		InfoSection.list("Режим", [MODE_BOTH, MODE_RELIEF, MODE_PAINT], ["Рельеф и краска", "Только рельеф", "Только краска"], Callable(self, "_get_mode"), Callable(self, "_set_mode")),
+		InfoSection.pick("Пресет", preset_ids, preset_titles, preset_icons, Callable(self, "_get_preset"), Callable(self, "_set_preset")),
 		InfoSection.toggle("Лепить за стеной", Callable(self, "_get_pass_walls"), Callable(self, "_set_pass_walls")),
 		InfoSection.slider("Радиус, ю", _fb.radius_min, _fb.radius_max, RADIUS_STEP, Callable(self, "_get_radius"), Callable(self, "_set_radius")),
 		InfoSection.slider("Угол склона, °", 5.0, 90.0, ANGLE_STEP, Callable(self, "_get_angle"), Callable(self, "_set_angle")),
@@ -138,6 +225,7 @@ func get_info_sections() -> Array[InfoSection]:
 		InfoSection.slider("Повтор текстуры, ю", 0.5, 20.0, 0.5, Callable(self, "_get_tile"), Callable(self, "_set_tile")),
 		InfoSection.slider("Сила рельефа текстуры (все)", -4.0, 4.0, 0.25, Callable(self, "_get_bump"), Callable(self, "_set_bump")),
 		InfoSection.note(_palette_note, &"warn"),
+		InfoSection.toggle("На склонах цвет кисти", Callable(self, "_get_slope_own"), Callable(self, "_set_slope_own")),
 		InfoSection.slider("Непрозрачность", 0.0, 1.0, 0.05, Callable(self, "_get_opacity"), Callable(self, "_set_opacity")),
 		InfoSection.slider("Перо, ю", 0.0, 3.0, 0.1, Callable(self, "_get_feather"), Callable(self, "_set_feather")),
 		InfoSection.slider("Переход, ю", 0.0, FieldSurface.BLEND_MAX, 0.05, Callable(self, "_get_blend"), Callable(self, "_set_blend")),
@@ -424,6 +512,10 @@ func _settings_reset() -> void:
 	_fb.ov_blend = -1.0
 	_fb.ov_kind = -1
 	_fb.paint_only = false
+	_fb.keep_paint = false
+	_fb.slope_own = false
+	keep_relief = false
+	slope_own = false
 	_mat_choice = -1
 	last_objects_mode = -1
 	_fb.load_brush(brush)

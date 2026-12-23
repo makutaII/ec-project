@@ -39,6 +39,10 @@ var ov_blend := -1.0       # ю
 var ov_kind := -1          # класс рельефа
 ## H2d: режим «только краска»: мазок меняет материал и прозрачность существующих узлов в радиусе кисти, рельеф не трогает
 var paint_only := false
+## TM6. Режим «только рельеф»: у узлов со слоем краска не меняется (новые узлы красятся как обычно)
+var keep_paint := false
+## TM6. На крутых склонах оставлять цвет кисти, а не «скалу»
+var slope_own := false
 var _src: Array[FieldSurface] = []
 var _bits := PackedInt32Array([0])       # на поверхность: (слот << MAT_SHIFT) | (класс << TYPE_SHIFT)
 var _cum := PackedFloat32Array([1.0])    # накопленные веса поверхностей
@@ -243,7 +247,8 @@ func paint_bits(w0: int, i: int, j: int, d: float, e_cells: float) -> int:
 			kind = (w0 >> TerrainField.TYPE_SHIFT) & TerrainField.TYPE_MASK
 	var tr := clampi(roundi((1.0 - alpha) * TerrainField.LEVEL_MAX), 0, TerrainField.LEVEL_MAX)
 	return (kind << TerrainField.TYPE_SHIFT) | TerrainField.mat_bits(top) | TerrainField.under_bits(under) \
-			| (tr << TerrainField.TRANS_SHIFT) | (_blend[k] << TerrainField.BLEND_SHIFT)
+			| (tr << TerrainField.TRANS_SHIFT) | (_blend[k] << TerrainField.BLEND_SHIFT) \
+			| (TerrainField.NOCLIFF_BIT if slope_own else 0)
 
 
 ## Класс рельефа узла (гладкая, каменистая, скалистая) по весам кисти и хешу узла
@@ -581,9 +586,11 @@ func _apply(c: Vector2, pl: Dictionary, mode: int, kk: float, lh: float) -> Rect
 				if nu != u0:
 					if nu == 0:
 						nw = 0
+					elif keep_paint and u0 > 0:
+						nw = (w0 & ~TerrainField.TH_MASK) | nu
 					else:
 						nw = paint_bits(w0, i, j, d, e_cells) | nu
-				elif mode == 0 and u0 > 0:
+				elif mode == 0 and u0 > 0 and not keep_paint:
 					# выравнивание красит тип и там, где высота уже на месте
 					nw = paint_bits(w0, i, j, d, e_cells) | u0
 				if nw != w0:

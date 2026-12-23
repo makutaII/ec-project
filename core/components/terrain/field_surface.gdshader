@@ -137,7 +137,7 @@ void vertex() {
 	v_pos = vec3(VERTEX.x, h, VERTEX.z);
 	v_nrm = n;
 	float ang = degrees(acos(clamp(n.y, -1.0, 1.0)));
-	v_slope = smoothstep(rock0, rock1, ang);
+	v_slope = (type_raw(g) & 64) != 0 ? 0.0 : smoothstep(rock0, rock1, ang); // бит 64: на склоне цвет кисти (ATTN_31 TM6)
 }
 
 // Четыре самых весомых материала точки m и их веса w (сумма 1), средняя ширина перехода bl (0..1) вокруг точки.

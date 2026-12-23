@@ -537,7 +537,7 @@ func _test_tool_settings() -> void:
 	ctl.free()
 	# кисть как поставщик
 	BrushTool.saved.clear()
-	var gravel := (load("res://data/terrain/objects/relief_gravel.tres") as EntitySetting).components[0] as TerrainBrush
+	var gravel := (load("res://data/terrain/brushes/relief_gravel.tres") as EntitySetting).components[0] as TerrainBrush
 	var t := BrushTool.new()
 	t.brush = gravel
 	t._fb.load_brush(gravel)
@@ -655,6 +655,23 @@ func _test_wall() -> void:
 	var axis := C_TerrainLayer.strip_outline(PackedVector2Array([Vector2(0, 0), Vector2(10, 0), Vector2(10, 8)]), 2.0)
 	var found := C_TerrainLayer.wall_axis(axis)
 	check("стена: толщина и ось читаются по контуру", not found.is_empty() and near(float(found["width"]), 2.0, 0.01) and (found["axis"] as PackedVector2Array).size() == 3, str(found))
+	# TM6: только рельеф и цвет на склоне
+	var h := TerrainField.new()
+	var k := FieldBrush.new()
+	k.radius = 3.0
+	k.slope_own = true
+	h.begin_edit()
+	k.stroke(h, Vector2(5.0, 5.0), 1.0, 1, 1.0, _big_clip())
+	h.end_edit()
+	var w0 := h.word_at(node(5.0), node(5.0))
+	check("кисть: цвет на склоне пишется в узел", (w0 & TerrainField.NOCLIFF_BIT) != 0)
+	k.slope_own = false
+	k.keep_paint = true
+	h.begin_edit()
+	k.stroke(h, Vector2(5.0, 5.0), 2.0, 1, 1.0, _big_clip())
+	h.end_edit()
+	var w1 := h.word_at(node(5.0), node(5.0))
+	check("кисть: «только рельеф» меняет высоту и не трогает краску", (w1 & ~TerrainField.TH_MASK) == (w0 & ~TerrainField.TH_MASK) and (w1 & TerrainField.TH_MASK) > (w0 & TerrainField.TH_MASK))
 
 
 func _test_floor() -> void:
@@ -702,9 +719,9 @@ func _test_materials() -> void:
 	var sl := m.slots()
 	check("материалы: в палитре не меньше трёх слотов и не больше предела", sl.size() >= FieldMaterials.SLOT_FIRST and sl.size() <= FieldMaterials.MAX_SLOTS, str(sl.size()))
 	# карточки кистей из поставки красят слотами палитры
-	var hill := (load("res://data/terrain/objects/relief_hill.tres") as EntitySetting).components[0] as TerrainBrush
-	var gravel := (load("res://data/terrain/objects/relief_gravel.tres") as EntitySetting).components[0] as TerrainBrush
-	var rocks := (load("res://data/terrain/objects/relief_rocks.tres") as EntitySetting).components[0] as TerrainBrush
+	var hill := (load("res://data/terrain/brushes/relief_hill.tres") as EntitySetting).components[0] as TerrainBrush
+	var gravel := (load("res://data/terrain/brushes/relief_gravel.tres") as EntitySetting).components[0] as TerrainBrush
+	var rocks := (load("res://data/terrain/brushes/relief_rocks.tres") as EntitySetting).components[0] as TerrainBrush
 	var fb := FieldBrush.new()
 	fb.materials = m
 	fb.set_surfaces(hill.surfaces)

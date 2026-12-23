@@ -13,6 +13,8 @@ const SHADER_PATH := "res://core/components/terrain/field_surface.gdshader"
 ## Набор материалов поверхности (текстуры и оттенки каналов, H4)
 ## Слой тоньше этого не рисуется, ю (тот же порог, что thin_eps в шейдере)
 const THIN_EPS := 0.01
+## TM6. Бит tmap.r: на склоне не подменять материал
+const NOCLIFF_VIEW_BIT := 64
 ## TM2. Бит tmap.r: под полом узла пустота (как в field_surface.gdshader)
 const VOID_BIT := 32
 ## H2e: наибольший радиус окна выборки узлов в шейдере (KR), узлов. Ширина перехода материала не больше KR_MAX - 1 ячеек
@@ -268,6 +270,8 @@ func _copy_chunk(key: Vector2i) -> void:
 				th = float(w & TerrainField.TH_MASK) / float(TerrainField.UNITS) * lh
 				ty = (w >> TerrainField.TYPE_SHIFT) & TerrainField.TYPE_MASK
 				mt = TerrainField.mat_of(w)
+				if (w & TerrainField.NOCLIFF_BIT) != 0:
+					ty |= NOCLIFF_VIEW_BIT
 				un = TerrainField.under_of(w)
 				tr = (w >> TerrainField.TRANS_SHIFT) & TerrainField.LEVEL_MASK
 				bl = (w >> TerrainField.BLEND_SHIFT) & TerrainField.LEVEL_MASK
@@ -336,7 +340,7 @@ func _refresh_k(keys: Array) -> void:
 			for rx in range(CHUNK):
 				var kb := kl[rz * CHUNK + rx]
 				var o := (row + rx) * 4
-				_buf_t[o] = (_buf_t[o] & (7 | VOID_BIT)) | (kb << 3)
+				_buf_t[o] = (_buf_t[o] & (7 | VOID_BIT | NOCLIFF_VIEW_BIT)) | (kb << 3)
 				if kb > 0:
 					wide = true
 		if wide:
