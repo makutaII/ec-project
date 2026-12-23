@@ -47,11 +47,11 @@ func source_path() -> String:
 	return texture.resource_path if texture != null else ""
 
 
-## Прозрачность для слова узла, 0..15 (0 непрозрачный)
+## Прозрачность для слова узла, 0..7 (0 непрозрачный)
 func trans_nibble() -> int:
-	return clampi(roundi((1.0 - clampf(opacity, 0.0, 1.0)) * 15.0), 0, 15)
+	return clampi(roundi((1.0 - clampf(opacity, 0.0, 1.0)) * TerrainField.LEVEL_MAX), 0, TerrainField.LEVEL_MAX)
 
 
-## Ширина перехода для слова узла, 0..15
+## Ширина перехода для слова узла, 0..7
 func blend_nibble() -> int:
-	return clampi(roundi(clampf(blend, 0.0, BLEND_MAX) / BLEND_MAX * 15.0), 0, 15)
+	return clampi(roundi(clampf(blend, 0.0, BLEND_MAX) / BLEND_MAX * TerrainField.LEVEL_MAX), 0, TerrainField.LEVEL_MAX)

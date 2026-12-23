@@ -23,11 +23,11 @@ uniform float max_h = 16.0;
 uniform vec3 noise_amp = vec3(0.0, 0.12, 0.35);
 // Материалы по слотам палитры (FieldMaterials): слой массива текстур, оттенок и размер повтора, ю. Слоёв в массиве может быть меньше 16
 uniform sampler2DArray texs : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform vec4 tints[16] : source_color;
-uniform float tiles[16];
+uniform vec4 tints[32] : source_color;
+uniform float tiles[32];
 // ATTN_31 TM3: карты нормалей (OpenGL) и средняя шероховатость по слотам
 uniform sampler2DArray nrms : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform float roughs[16];
+uniform float roughs[32];
 uniform float normal_strength = 1.0;
 // Слот материала крутых склонов
 uniform int slot_cliff = 1;
@@ -146,8 +146,9 @@ void vertex() {
 void node_mats(vec2 wxz, out ivec4 m, out vec4 w, out float bl) {
 	vec2 p = wxz / step_len - vec2(origin);
 	ivec2 g0 = ivec2(floor(p));
-	float acc[16];
-	for (int i = 0; i < 16; i++) {
+	float acc[32];
+	int hi = 3; // наибольший встреченный слот: дальше него веса не перебираются
+	for (int i = 0; i < 32; i++) {
 		acc[i] = 0.0;
 	}
 	float bsum = 0.0;
@@ -162,10 +163,11 @@ void node_mats(vec2 wxz, out ivec4 m, out vec4 w, out float bl) {
 			vec4 t = texelFetch(tmap, g, 0) * 255.0 + 0.5;
 			int mats = int(t.g);
 			int nib = int(t.b);
-			int top = mats & 15;
-			int und = (mats >> 4) & 15;
-			float tr = float(nib & 15) / 15.0;
-			float bn = float((nib >> 4) & 15) / 15.0;
+			int top = (mats & 15) | (((nib >> 3) & 1) << 4);
+			int und = ((mats >> 4) & 15) | (((nib >> 7) & 1) << 4);
+			hi = max(hi, max(top, und));
+			float tr = float(nib & 7) / 7.0;
+			float bn = float((nib >> 4) & 7) / 7.0;
 			float reach = 1.0 + min(bn * blend_max / step_len, float(KR) - 1.0);
 			float d = length(p - vec2(g));
 			float tw = max(1.0 - d / reach, 0.0);
@@ -184,7 +186,7 @@ void node_mats(vec2 wxz, out ivec4 m, out vec4 w, out float bl) {
 	for (int s = 0; s < 4; s++) {
 		float best = -1.0;
 		int bi = 0;
-		for (int i = 0; i < 16; i++) {
+		for (int i = 0; i <= hi; i++) {
 			if (acc[i] > best) {
 				best = acc[i];
 				bi = i;

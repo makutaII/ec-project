@@ -201,8 +201,8 @@ static func bake(field: TerrainField, bed: Dictionary, polys: Array, ceil_fn: Ca
 			nw = (old & ~TerrainField.TH_MASK) | u   # тип, материалы, прозрачность и переход узла остаются
 			if v.z > 0.5 or (old & TerrainField.TH_MASK) == 0:
 				# H2b, H2c: полоса ложа рисуется материалом ложа, непрозрачно и без размытия перехода
-				nw = (TYPE_ROCKY << TerrainField.TYPE_SHIFT) | (FieldMaterials.SLOT_BED << TerrainField.MAT_SHIFT) \
-						| (FieldMaterials.SLOT_BED << TerrainField.UNDER_SHIFT) | u
+				nw = (TYPE_ROCKY << TerrainField.TYPE_SHIFT) | TerrainField.mat_bits(FieldMaterials.SLOT_BED) \
+						| TerrainField.under_bits(FieldMaterials.SLOT_BED) | u
 		if nw != old:
 			w[idx] = nw
 			changed += 1

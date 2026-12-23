@@ -18,7 +18,10 @@ const SLOT_BASE := 0
 const SLOT_CLIFF := 1
 const SLOT_BED := 2
 const SLOT_FIRST := 3
-const MAX_SLOTS := TerrainField.MAT_MASK + 1
+const MAX_SLOTS := TerrainField.SLOT_COUNT
+## Слоёв в массивах текстур: сначала LAYERS_MIN, дальше порциями по LAYERS_STEP, чтобы не занимать видеопамять под пустые слоты
+const LAYERS_MIN := 16
+const LAYERS_STEP := 8
 
 ## Плоская поверхность, на которую кисть не красит материалом (слот 0)
 @export var base: FieldSurface
@@ -265,14 +268,14 @@ func _catalog_surfaces() -> Array[FieldSurface]:
 
 
 ## Выставить параметры шейдера поверхности поля (field_surface.gdshader): массивы цвета и нормалей, оттенки, повторы, шероховатость.
-## Слоёв всегда MAX_SLOTS, чтобы новый материал заменял один слой (update_slot), а не весь массив
+## Слоёв layer_count(): новый материал в их пределах заменяет один слой (update_slot), а не весь массив
 func apply(mat: ShaderMaterial) -> void:
 	var colors: Array[Image] = []
 	var normals: Array[Image] = []
 	var white := _filled(Color.WHITE)
 	var flat := _filled(Color(0.5, 0.5, 1.0))
 	var sl := slots()
-	for i in MAX_SLOTS:
+	for i in layer_count():
 		var pair: Array = _layers(sl[i]) if i < sl.size() else [null, null]
 		colors.append(pair[0] if pair[0] != null else white)
 		normals.append(pair[1] if pair[1] != null else flat)
@@ -290,11 +293,16 @@ func apply(mat: ShaderMaterial) -> void:
 	mat.set_shader_parameter("edge_scale", edge_scale)
 
 
+## Сколько слоёв нужно массивам под нынешнюю палитру
+func layer_count() -> int:
+	return clampi(ceili(float(slots().size()) / LAYERS_STEP) * LAYERS_STEP, LAYERS_MIN, MAX_SLOTS)
+
+
 ## TM3. Заменить один слой после slot_changed
 func update_slot(mat: ShaderMaterial, i: int) -> void:
 	var arr := mat.get_shader_parameter("texs") as Texture2DArray
 	var narr := mat.get_shader_parameter("nrms") as Texture2DArray
-	if arr == null or narr == null:
+	if arr == null or narr == null or i >= arr.get_layers():
 		apply(mat)
 		return
 	var pair := _layers(slots()[i])

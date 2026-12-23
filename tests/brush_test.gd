@@ -344,13 +344,13 @@ func _test_paint() -> void:
 	sb.opacity = 0.5
 	var sc := _surf(TerrainField.SMOOTH, Color(0.2, 0.2, 0.8), 3.0)
 	var pal := _palette([sa, sb, sc])
-	check("поверхность: прозрачность и ширина перехода в слове (0 непрозрачный, 15 предел)",
-			_surf(0, Color.WHITE).trans_nibble() == 0 and sa.trans_nibble() == 9 and sb.trans_nibble() == 8
-			and sa.blend_nibble() == 8 and _surf(0, Color.WHITE).blend_nibble() == 0)
+	check("поверхность: прозрачность и ширина перехода в слове (0 непрозрачный, 7 предел)",
+			_surf(0, Color.WHITE).trans_nibble() == 0 and sa.trans_nibble() == 4 and sb.trans_nibble() == 4
+			and sa.blend_nibble() == roundi(0.5 / FieldSurface.BLEND_MAX * 7.0) and _surf(0, Color.WHITE).blend_nibble() == 0)
 	var big := _surf(0, Color.WHITE)
 	big.opacity = 0.0
 	big.blend = 5.0
-	check("поверхность: значения за пределами зажимаются", big.trans_nibble() == 15 and big.blend_nibble() == 15)
+	check("поверхность: значения за пределами зажимаются", big.trans_nibble() == 7 and big.blend_nibble() == 7)
 	var c := Vector2(20.0, 20.0)
 	var ci := node(c.x)
 	var f := TerrainField.new()
@@ -362,13 +362,13 @@ func _test_paint() -> void:
 	b.stroke(f, c, 1.0, 1, 1.0, _big_clip())
 	f.end_edit()
 	check("прозрачность: мазок на пустом месте, внизу базовый слот, верх с долей opacity",
-			f.mat_at(ci, ci) == pal.slot_of(sa) and f.under_at(ci, ci) == FieldMaterials.SLOT_BASE and f.trans_at(ci, ci) == 9,
+			f.mat_at(ci, ci) == pal.slot_of(sa) and f.under_at(ci, ci) == FieldMaterials.SLOT_BASE and f.trans_at(ci, ci) == 4,
 			"%d %d %d" % [f.mat_at(ci, ci), f.under_at(ci, ci), f.trans_at(ci, ci)])
 	check("переход: ширина поверхности записана в узел", f.blend_at(ci, ci) == sa.blend_nibble(), str(f.blend_at(ci, ci)))
 	f.begin_edit()
 	b.stroke(f, c, 1.0, 0, 1.0, _big_clip())
 	f.end_edit()
-	check("прозрачность: повторный мазок той же поверхностью долю не наращивает", f.trans_at(ci, ci) == 9 and f.under_at(ci, ci) == FieldMaterials.SLOT_BASE, str(f.trans_at(ci, ci)))
+	check("прозрачность: повторный мазок той же поверхностью долю не наращивает", f.trans_at(ci, ci) == 4 and f.under_at(ci, ci) == FieldMaterials.SLOT_BASE, str(f.trans_at(ci, ci)))
 	# другой материал поверх непрозрачного: прежний уходит вниз и просвечивает
 	var g := TerrainField.new()
 	var bc := FieldBrush.new()
@@ -385,7 +385,7 @@ func _test_paint() -> void:
 	g.begin_edit()
 	bb.stroke(g, c, 1.0, 0, 1.0, _big_clip())
 	g.end_edit()
-	check("прозрачность: прежний верхний материал уходит вниз", g.mat_at(ci, ci) == pal.slot_of(sb) and g.under_at(ci, ci) == pal.slot_of(sc) and g.trans_at(ci, ci) == 8,
+	check("прозрачность: прежний верхний материал уходит вниз", g.mat_at(ci, ci) == pal.slot_of(sb) and g.under_at(ci, ci) == pal.slot_of(sc) and g.trans_at(ci, ci) == 4,
 			"%d %d %d" % [g.mat_at(ci, ci), g.under_at(ci, ci), g.trans_at(ci, ci)])
 	# мягкий край: непрозрачность спадает к краю мазка
 	var sf := _surf(TerrainField.SMOOTH, Color(0.9, 0.9, 0.1), 3.0)
@@ -467,7 +467,7 @@ func _test_overrides() -> void:
 	b.ov_blend = 0.5
 	b.ov_kind = TerrainField.ROCK
 	b.reapply_surfaces()
-	check("настройки: переопределения прозрачности, пера, перехода и фактуры", is_equal_approx(b.opacity_now(), 0.5) and is_equal_approx(b.feather_now(), 1.0) and is_equal_approx(b.blend_now(), 8.0 / 15.0) and b.kind_now() == TerrainField.ROCK,
+	check("настройки: переопределения прозрачности, пера, перехода и фактуры", is_equal_approx(b.opacity_now(), 0.5) and is_equal_approx(b.feather_now(), 1.0) and is_equal_approx(b.blend_now(), float(roundi(0.5 / FieldSurface.BLEND_MAX * 7.0)) / 7.0 * FieldSurface.BLEND_MAX) and b.kind_now() == TerrainField.ROCK,
 			"%s %s %s %d" % [b.opacity_now(), b.feather_now(), b.blend_now(), b.kind_now()])
 	check("настройки: переопределение не меняет саму поверхность карточки", is_equal_approx(s.opacity, 1.0) and s.kind == TerrainField.ROCKY)
 	var e := FieldBrush.new()
@@ -625,7 +625,7 @@ func _test_field_tool_settings() -> void:
 	t._set_material(FieldMaterials.SLOT_CLIFF)
 	var bits := t.lay_bits()
 	check("шпатлёвка: материал палитры даёт слот и класс рельефа в битах",
-			((bits >> TerrainField.MAT_SHIFT) & TerrainField.MAT_MASK) == FieldMaterials.SLOT_CLIFF and ((bits >> TerrainField.TYPE_SHIFT) & TerrainField.TYPE_MASK) == FieldMaterials.shared().slots()[FieldMaterials.SLOT_CLIFF].kind, str(bits))
+			TerrainField.mat_of(bits) == FieldMaterials.SLOT_CLIFF and ((bits >> TerrainField.TYPE_SHIFT) & TerrainField.TYPE_MASK) == FieldMaterials.shared().slots()[FieldMaterials.SLOT_CLIFF].kind, str(bits))
 	t._set_material(99)
 	check("шпатлёвка: несуществующий слот это базовый материал", t.lay_bits() == 0)
 	FieldTool.thickness = FieldTool.BASE_LAYERS
@@ -718,11 +718,11 @@ func _test_materials() -> void:
 	check("палитра: поверхность как у базовой делит слот 0", pal.slot_of(_surf(1, Color(1, 1, 1), 3.0)) == 0)
 	check("палитра: новая поверхность занимает слот, класс рельефа в слот не входит", pal.slots().size() == 4 and pal.slot_of(_surf(2, Color(0.2, 0.7, 0.2), 3.0)) == 3)
 	var many: Array[FieldSurface] = []
-	for i in 20:
+	for i in 40:
 		many.append(_surf(0, Color(0.01 * float(i + 1), 0.5, 0.5), 3.0))
 	var full := _palette(many)
 	check("палитра: слотов не больше предела", full.slots().size() == FieldMaterials.MAX_SLOTS, str(full.slots().size()))
-	check("палитра: поверхность без места красит базовым слотом", full.slot_of(many[19]) == FieldMaterials.SLOT_BASE)
+	check("палитра: поверхность без места красит базовым слотом", full.slot_of(many[39]) == FieldMaterials.SLOT_BASE)
 	# ATTN_31 TM3, TM4: вариант повтора переписывает свой слот; материал заливки листа
 	var dr := _palette([])
 	dr.painted_fn = func() -> int: return 0
@@ -731,8 +731,8 @@ func _test_materials() -> void:
 	check("палитра: ползунок повтора не плодит слоты", d1 == d2 and dr.slots().size() == FieldMaterials.SLOT_FIRST + 1 and is_equal_approx(dr.slots()[d2].tile, 6.0), "%d %d %d" % [d1, d2, dr.slots().size()])
 	var plain := SheetMaterials.material(["", "ff0000", 3.0])
 	var busy := _palette([])
-	busy.used_fn = func() -> int: return 0xFFFF
-	busy.visible_fn = func() -> int: return 0xFFFF
+	busy.used_fn = func() -> int: return 0xFFFFFFFF
+	busy.visible_fn = func() -> int: return 0xFFFFFFFF
 	var libs := MaterialLibrary.entries()
 	for i in FieldMaterials.MAX_SLOTS - FieldMaterials.SLOT_FIRST:
 		busy.variant_of(FieldMaterials.SLOT_BASE, Color.WHITE, 8.0 + i)
@@ -748,11 +748,11 @@ func _test_materials() -> void:
 	check("лист: чистый цвет без текстуры", plain != null and plain.albedo_color == Color.RED and plain.albedo_texture == null)
 	check("лист: нет файла, материала нет", SheetMaterials.material(["user://textures/no_such.png", "ffffff", 3.0]) == null)
 	# ATTN_31 TM3: сохранение палитры, отдача ненужного слота, выбор из библиотеки
-	full.used_fn = func() -> int: return 0xFFFF & ~(1 << 5)
-	check("палитра: ненужный слот отдаётся новому материалу", full.slot_of(many[19], true) == 5)
+	full.used_fn = func() -> int: return 0xFFFFFFFF & ~(1 << 5)
+	check("палитра: ненужный слот отдаётся новому материалу", full.slot_of(many[39], true) == 5)
 	var copy := _palette([])
 	copy.load_palette(full.palette_data())
-	check("палитра: после сейва номера слотов и материалы те же", copy.slots().size() == full.slots().size() and copy.slot_of(many[19]) == 5 and copy.slots()[7].material_key() == full.slots()[7].material_key(), str(copy.slots().size()))
+	check("палитра: после сейва номера слотов и материалы те же", copy.slots().size() == full.slots().size() and copy.slot_of(many[39]) == 5 and copy.slots()[7].material_key() == full.slots()[7].material_key(), str(copy.slots().size()))
 	var lib := MaterialLibrary.entries()
 	check("библиотека: текстуры игры найдены, у гравия есть нормали", not lib.is_empty() and not MaterialLibrary.normal_path("res://data/textures/track/Gravel024_1K-WebP/Gravel024_1K-WebP_Color.webp").is_empty())
 	var one := _palette([])
@@ -767,7 +767,7 @@ func _test_materials() -> void:
 	var arr = mat.get_shader_parameter("texs")
 	var tints = mat.get_shader_parameter("tints")
 	var tiles = mat.get_shader_parameter("tiles")
-	check("материалы: массив текстур на все слоты", arr is Texture2DArray and (arr as Texture2DArray).get_layers() == FieldMaterials.MAX_SLOTS, str(arr))
-	check("материалы: оттенки и повторы на все 16 слотов", tints is PackedColorArray and (tints as PackedColorArray).size() == FieldMaterials.MAX_SLOTS and tiles is PackedFloat32Array and (tiles as PackedFloat32Array).size() == FieldMaterials.MAX_SLOTS)
+	check("материалы: массив текстур на все слоты", arr is Texture2DArray and (arr as Texture2DArray).get_layers() == m.layer_count(), str(arr))
+	check("материалы: оттенки и повторы на все слоты", tints is PackedColorArray and (tints as PackedColorArray).size() == FieldMaterials.MAX_SLOTS and tiles is PackedFloat32Array and (tiles as PackedFloat32Array).size() == FieldMaterials.MAX_SLOTS)
 	check("материалы: повтор склонов из палитры", tiles is PackedFloat32Array and is_equal_approx((tiles as PackedFloat32Array)[FieldMaterials.SLOT_CLIFF], m.cliff.tile))
 	check("материалы: слот склонов передан шейдеру", mat.get_shader_parameter("slot_cliff") == FieldMaterials.SLOT_CLIFF)

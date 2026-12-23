@@ -39,7 +39,7 @@ var _tt: ImageTexture
 var _img_f: Image
 var _img_t: Image
 var _buf_f := PackedFloat32Array()   # по два числа на узел: пол, толщина
-var _k_src := {}      # Vector2i чанка -> PackedInt32Array троек (узел окна x, z, ширина перехода 1..15): слой с материалом с переходом
+var _k_src := {}      # Vector2i чанка -> PackedInt32Array троек (узел окна x, z, ширина перехода 1..7): слой с материалом с переходом
 var _k_wide := {}     # Vector2i чанка -> true, если в чанке есть клетки с окном шире 2x2 (K > 1)
 var _buf_t := PackedByteArray()      # по четыре байта на узел: тип (с битом ложа), слоты материалов, прозрачность и переход, признак слоя
 var _origin := Vector2i.ZERO         # узел окна (0, 0) в мировой сетке, кратен CHUNK
@@ -267,10 +267,10 @@ func _copy_chunk(key: Vector2i) -> void:
 				f0 = fl[k]
 				th = float(w & TerrainField.TH_MASK) / float(TerrainField.UNITS) * lh
 				ty = (w >> TerrainField.TYPE_SHIFT) & TerrainField.TYPE_MASK
-				mt = (w >> TerrainField.MAT_SHIFT) & TerrainField.MAT_MASK
-				un = (w >> TerrainField.UNDER_SHIFT) & TerrainField.NIB_MASK
-				tr = (w >> TerrainField.TRANS_SHIFT) & TerrainField.NIB_MASK
-				bl = (w >> TerrainField.BLEND_SHIFT) & TerrainField.NIB_MASK
+				mt = TerrainField.mat_of(w)
+				un = TerrainField.under_of(w)
+				tr = (w >> TerrainField.TRANS_SHIFT) & TerrainField.LEVEL_MASK
+				bl = (w >> TerrainField.BLEND_SHIFT) & TerrainField.LEVEL_MASK
 			if not bh.is_empty() and bh[k] > TerrainField.BED_NONE * 0.5:
 				if not have:
 					f0 = field.floor_at(key.x * CHUNK + rx, key.y * CHUNK + rz)
@@ -290,8 +290,8 @@ func _copy_chunk(key: Vector2i) -> void:
 			_buf_f[o * 2] = f0
 			_buf_f[o * 2 + 1] = th
 			_buf_t[o * 4] = ty
-			_buf_t[o * 4 + 1] = mt | (un << 4)
-			_buf_t[o * 4 + 2] = tr | (bl << 4)
+			_buf_t[o * 4 + 1] = (mt & 15) | ((un & 15) << 4)
+			_buf_t[o * 4 + 2] = tr | ((mt >> 4) << 3) | (bl << 4) | ((un >> 4) << 7)   # пятые биты слотов
 			_buf_t[o * 4 + 3] = 255 if th >= THIN_EPS else 0
 	if srcs.is_empty():
 		_k_src.erase(key)
@@ -345,12 +345,12 @@ func _refresh_k(keys: Array) -> void:
 			_k_wide.erase(ck)
 
 
-## H2e: вклад узла слоя с шириной перехода bn (1..15) в радиус окна клеток чанка. (lx, lz): узел в клетках относительно угла чанка
+## H2e: вклад узла слоя с шириной перехода bn (1..7) в радиус окна клеток чанка. (lx, lz): узел в клетках относительно угла чанка
 ## (может лежать вне 0..CHUNK-1: узел соседнего чанка). kl: на клетку K - 1 (0..KR_MAX - 1), берётся наибольшее. Узел на смещении (ox, oz)
 ## от клетки (узел минус клетка) влияет на неё, если расстояние от узла до квадрата клетки меньше его радиуса влияния 1 + ширина
 ## перехода в ячейках (как reach в field_surface.gdshader), и входит в окно K, если ox и oz лежат в [1 - K, K]
 static func scatter_k(kl: PackedByteArray, lx: int, lz: int, bn: int) -> void:
-	var reach := 1.0 + minf(float(bn) / 15.0 * FieldSurface.BLEND_MAX / STEP, float(KR_MAX) - 1.0)
+	var reach := 1.0 + minf(float(bn) / TerrainField.LEVEL_MAX * FieldSurface.BLEND_MAX / STEP, float(KR_MAX) - 1.0)
 	for oz in range(-2, 4):
 		var cz := lz - oz
 		if cz < 0 or cz >= CHUNK:

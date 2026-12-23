@@ -222,7 +222,7 @@ func lay_bits() -> int:
 	if pal == null or mat_choice <= FieldMaterials.SLOT_BASE or mat_choice >= pal.slots().size():
 		return 0
 	var kind: int = pal.slots()[mat_choice].kind
-	return ((kind & TerrainField.TYPE_MASK) << TerrainField.TYPE_SHIFT) | (mat_choice << TerrainField.MAT_SHIFT)
+	return ((kind & TerrainField.TYPE_MASK) << TerrainField.TYPE_SHIFT) | TerrainField.mat_bits(mat_choice)
 
 
 ## --- Настройки в InfoPanel (H1c, контракт ToolSettings) ---

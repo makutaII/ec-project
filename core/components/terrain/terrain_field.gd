@@ -23,16 +23,21 @@ const TYPE_SHIFT := 12
 const TYPE_MASK := 0x3
 # XX claude-terra 13.14 H2b: индекс материала (текстуры) узла в слоте палитры FieldMaterials, 4 бита над типом: слово 18 бит
 const MAT_SHIFT := 14
-const MAT_MASK := 0xF
+const MAT_LOW := 0xF             # младшие 4 бита слота
 # XX claude-terra 13.14 H2c: нижний материал узла, прозрачность верхнего и ширина перехода: по 4 бита над материалом (слово 30 бит)
 const UNDER_SHIFT := 18
 const TRANS_SHIFT := 22
 const BLEND_SHIFT := 26
-const NIB_MASK := 0xF
+# ATTN_31: слот 0..31 (младшие 4 бита на прежних местах, пятый отдельно), прозрачность и переход по 3 бита. Биты 30 и 31 свободны
+const MAT_HI_SHIFT := 25
+const UNDER_HI_SHIFT := 29
+const LEVEL_MASK := 0x7
+const LEVEL_MAX := 7             # прозрачность и ширина перехода 0..7
+const SLOT_COUNT := 32
 const SMOOTH := 0
 const ROCKY := 1
 const ROCK := 2
-const FORMAT := 3   # H2b: слово узла 32 бита в сейве (было 16). H2c: в слове ещё нижний материал, прозрачность и ширина перехода
+const FORMAT := 4   # H2b: слово узла 32 бита в сейве (было 16). H2c: в слове ещё нижний материал, прозрачность и ширина перехода
 const MAX_HISTORY := 50
 ## Допуск при выборе узлов у границы полигона, ю
 const EDGE := 0.001
@@ -139,22 +144,46 @@ func type_at(i: int, j: int) -> int:
 
 ## H2b: слот материала узла (0 плоская поверхность, остальные из палитры FieldMaterials)
 func mat_at(i: int, j: int) -> int:
-	return (word_at(i, j) >> MAT_SHIFT) & MAT_MASK
+	return mat_of(word_at(i, j))
+
+
+static func mat_of(w: int) -> int:
+	return ((w >> MAT_SHIFT) & MAT_LOW) | (((w >> MAT_HI_SHIFT) & 1) << 4)
+
+
+static func under_of(w: int) -> int:
+	return ((w >> UNDER_SHIFT) & MAT_LOW) | (((w >> UNDER_HI_SHIFT) & 1) << 4)
+
+
+## Биты слова для верхнего слота
+static func mat_bits(slot: int) -> int:
+	return ((slot & MAT_LOW) << MAT_SHIFT) | (((slot >> 4) & 1) << MAT_HI_SHIFT)
+
+
+static func under_bits(slot: int) -> int:
+	return ((slot & MAT_LOW) << UNDER_SHIFT) | (((slot >> 4) & 1) << UNDER_HI_SHIFT)
+
+
+## Слово сейва формата 3 (слот 4 бита, прозрачность и переход 0..15) в нынешнее
+static func word_from_v3(w: int) -> int:
+	var tr := roundi(float((w >> TRANS_SHIFT) & 0xF) * LEVEL_MAX / 15.0)
+	var bl := roundi(float((w >> BLEND_SHIFT) & 0xF) * LEVEL_MAX / 15.0)
+	return (w & ~((0xF << TRANS_SHIFT) | (0xF << BLEND_SHIFT))) | (tr << TRANS_SHIFT) | (bl << BLEND_SHIFT)
 
 
 ## H2c: слот нижнего материала узла (виден там, где верхний прозрачен)
 func under_at(i: int, j: int) -> int:
-	return (word_at(i, j) >> UNDER_SHIFT) & NIB_MASK
+	return under_of(word_at(i, j))
 
 
-## H2c: прозрачность верхнего материала узла, 0 (непрозрачный) .. 15 (виден только нижний)
+## H2c: прозрачность верхнего материала узла, 0 (непрозрачный) .. 7 (виден только нижний)
 func trans_at(i: int, j: int) -> int:
-	return (word_at(i, j) >> TRANS_SHIFT) & NIB_MASK
+	return (word_at(i, j) >> TRANS_SHIFT) & LEVEL_MASK
 
 
-## H2c: ширина перехода материала узла, 0 .. 15 (15 это FieldSurface.BLEND_MAX ю)
+## H2c: ширина перехода материала узла, 0 .. 7 (7 это FieldSurface.BLEND_MAX ю)
 func blend_at(i: int, j: int) -> int:
-	return (word_at(i, j) >> BLEND_SHIFT) & NIB_MASK
+	return (word_at(i, j) >> BLEND_SHIFT) & LEVEL_MASK
 
 
 func floor_at(i: int, j: int) -> float:
@@ -199,7 +228,7 @@ func used_slots(with_history := true) -> int:
 	for words: PackedInt32Array in chunks:
 		for w in words:
 			if (w & TH_MASK) != 0:
-				mask |= (1 << ((w >> MAT_SHIFT) & MAT_MASK)) | (1 << ((w >> UNDER_SHIFT) & NIB_MASK))
+				mask |= (1 << mat_of(w)) | (1 << under_of(w))
 	return mask
 
 
@@ -690,10 +719,13 @@ func load_data(d: Dictionary) -> void:
 		var bytes := (arr[2] as PackedByteArray).decompress(CHUNK_NODES * 4, FileAccess.COMPRESSION_DEFLATE)
 		if bytes.size() != CHUNK_NODES * 4:
 			continue
+		var old_format := int(d.get("v", FORMAT)) < FORMAT
 		var words := PackedInt32Array()
 		words.resize(CHUNK_NODES)
 		for k in range(CHUNK_NODES):
 			words[k] = bytes.decode_u32(k * 4)
+			if old_format:
+				words[k] = word_from_v3(words[k])
 		var key := Vector2i(int(arr[0]), int(arr[1]))
 		_data[key] = words
 		_make_floor(key)

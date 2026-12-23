@@ -42,7 +42,7 @@ var paint_only := false
 var _src: Array[FieldSurface] = []
 var _bits := PackedInt32Array([0])       # на поверхность: (слот << MAT_SHIFT) | (класс << TYPE_SHIFT)
 var _cum := PackedFloat32Array([1.0])    # накопленные веса поверхностей
-# H2c: на поверхность непрозрачность 0..1, мягкий край в ячейках и ширина перехода 0..15 (в слове узла)
+# H2c: на поверхность непрозрачность 0..1, мягкий край в ячейках и ширина перехода 0..7 (в слове узла)
 var _opac := PackedFloat32Array([1.0])
 var _feath := PackedFloat32Array([0.0])
 var _blend := PackedInt32Array([0])
@@ -131,7 +131,7 @@ func set_surfaces(list: Array[FieldSurface]) -> void:
 		surfaces.append(s)
 		var slot := pal.slot_of(s, true) if pal != null else FieldMaterials.SLOT_BASE
 		var kind := ov_kind if ov_kind >= 0 else s.kind
-		_bits.append(((kind & TerrainField.TYPE_MASK) << TerrainField.TYPE_SHIFT) | ((slot & TerrainField.MAT_MASK) << TerrainField.MAT_SHIFT))
+		_bits.append(((kind & TerrainField.TYPE_MASK) << TerrainField.TYPE_SHIFT) | TerrainField.mat_bits(slot))
 		total += s.weight
 		_cum.append(total)
 		_opac.append(clampf(ov_opacity if ov_opacity >= 0.0 else s.opacity, 0.0, 1.0))
@@ -146,9 +146,9 @@ func set_surfaces(list: Array[FieldSurface]) -> void:
 		_blend = PackedInt32Array([_blend_nibble(maxf(ov_blend, 0.0))])
 
 
-## H2d: ширина перехода в слове узла (0..15) по ширине в ю
+## H2d: ширина перехода в слове узла (0..7) по ширине в ю
 static func _blend_nibble(blend: float) -> int:
-	return clampi(roundi(clampf(blend, 0.0, FieldSurface.BLEND_MAX) / FieldSurface.BLEND_MAX * 15.0), 0, 15)
+	return clampi(roundi(clampf(blend, 0.0, FieldSurface.BLEND_MAX) / FieldSurface.BLEND_MAX * TerrainField.LEVEL_MAX), 0, TerrainField.LEVEL_MAX)
 
 
 ## H2d: пересчитать слова поверхностей после смены переопределений ov_* или материала
@@ -166,7 +166,7 @@ func feather_now() -> float:
 
 
 func blend_now() -> float:
-	return float(_blend[0]) / 15.0 * FieldSurface.BLEND_MAX
+	return float(_blend[0]) / TerrainField.LEVEL_MAX * FieldSurface.BLEND_MAX
 
 
 func kind_now() -> int:
@@ -222,15 +222,15 @@ func bits_for(i: int, j: int) -> int:
 func paint_bits(w0: int, i: int, j: int, d: float, e_cells: float) -> int:
 	var k := _pick(i, j)
 	var bits := _bits[k]
-	var top := (bits >> TerrainField.MAT_SHIFT) & TerrainField.MAT_MASK
+	var top := TerrainField.mat_of(bits)
 	var kind := (bits >> TerrainField.TYPE_SHIFT) & TerrainField.TYPE_MASK
 	var an := _opac[k]
 	if _feath[k] > 0.0:
 		an *= clampf((e_cells - d) / _feath[k], 0.0, 1.0)
 	var old_has := (w0 & TerrainField.TH_MASK) > 0
-	var old_top := (w0 >> TerrainField.MAT_SHIFT) & TerrainField.MAT_MASK
-	var old_under := (w0 >> TerrainField.UNDER_SHIFT) & TerrainField.NIB_MASK
-	var old_alpha := 1.0 - float((w0 >> TerrainField.TRANS_SHIFT) & TerrainField.NIB_MASK) / 15.0
+	var old_top := TerrainField.mat_of(w0)
+	var old_under := TerrainField.under_of(w0)
+	var old_alpha := 1.0 - float((w0 >> TerrainField.TRANS_SHIFT) & TerrainField.LEVEL_MASK) / TerrainField.LEVEL_MAX
 	var under := FieldMaterials.SLOT_BASE
 	var alpha := an
 	if old_has:
@@ -241,8 +241,8 @@ func paint_bits(w0: int, i: int, j: int, d: float, e_cells: float) -> int:
 			under = old_top if old_alpha >= 0.5 else old_under
 		if alpha < 0.5 and old_top != top:
 			kind = (w0 >> TerrainField.TYPE_SHIFT) & TerrainField.TYPE_MASK
-	var tr := clampi(roundi((1.0 - alpha) * 15.0), 0, 15)
-	return (kind << TerrainField.TYPE_SHIFT) | (top << TerrainField.MAT_SHIFT) | (under << TerrainField.UNDER_SHIFT) \
+	var tr := clampi(roundi((1.0 - alpha) * TerrainField.LEVEL_MAX), 0, TerrainField.LEVEL_MAX)
+	return (kind << TerrainField.TYPE_SHIFT) | TerrainField.mat_bits(top) | TerrainField.under_bits(under) \
 			| (tr << TerrainField.TRANS_SHIFT) | (_blend[k] << TerrainField.BLEND_SHIFT)
 
 
@@ -253,7 +253,7 @@ func type_for(i: int, j: int) -> int:
 
 ## Слот материала узла по весам кисти и хешу узла
 func mat_for(i: int, j: int) -> int:
-	return (bits_for(i, j) >> TerrainField.MAT_SHIFT) & TerrainField.MAT_MASK
+	return TerrainField.mat_of(bits_for(i, j))
 
 
 ## Узловой прямоугольник под кистью радиуса rc ячеек вокруг центра c (мир, XZ)
