@@ -41,6 +41,8 @@ var style: TerrainStyle
 var look := {}
 ## ATTN_31 TM5. Стена: пол поля под ней не поднимается. Менять через set_wall
 var wall := false
+## ATTN_31 TM9. Уклон граней стены от вертикали, градусы, по рёбрам нормализованного контура. Контур это верх, низ шире
+var batter := PackedFloat32Array()
 
 var mesh_node: MeshInstance3D
 var body: StaticBody3D
@@ -96,6 +98,10 @@ func _on_terrain_changed(aabb: AABB) -> void:
 
 
 func on_contour_changed(_d: Dictionary) -> void:
+	var c := get_comp(C_Contour) as C_Contour
+	if c != null and not batter.is_empty() and batter.size() != c.points.size():
+		batter = PackedFloat32Array()
+		push_warning("[C_TerrainLayer] число рёбер изменилось, уклон стены сброшен")
 	_rebuild()
 
 
@@ -173,6 +179,8 @@ func try_set_levels(n: int) -> String:
 		var new_top := base_y() + float(n) * T
 		if not TGM.layers_overlapping(world_polygon(), top_y(), new_top, entity).is_empty():
 			return "Сверху другой лист: нет места"
+		if slanted() and not TGM.layers_overlapping(world_footprint(float(n) * T), base_y(), new_top, entity).is_empty():
+			return "Низ наклонной стены заденет другой лист"
 	levels = n
 	_prune_cuts()
 	_rebuild()
@@ -196,7 +204,7 @@ func _prune_cuts() -> void:
 ## Вырезать полигон (локальные XZ листа) из слоев [from_level, to_level). Слои считаем от низа листа.
 ## 13.3 S1: возвращает созданный вырез (null: вырезать нечего) - по нему его можно снять через remove_cut
 func add_cut(polygon: PackedVector2Array, from_level: int, to_level: int) -> FoamCut:
-	if polygon.size() < 3:
+	if polygon.size() < 3 or slanted():   # TM9: наклонная стена не режется
 		return null
 	var lv := maxi(1, levels)
 	var c := FoamCut.new()
@@ -258,7 +266,7 @@ func recompute_auto_cuts() -> void:
 	var inv := entity.global_transform.affine_inverse()
 	var res: Array[FoamCut] = []
 	var portals: Array[Dictionary] = []
-	for t in TGM.get_tracks():
+	for t in ([] if slanted() else TGM.get_tracks()):   # TM9: у наклонной стены автовырезов нет
 		var path := t.get_comp(C_Path) as C_Path
 		res.append_array(_track_cuts(path, mine, inv))
 		portals.append_array(_track_portals(path, mine))
@@ -646,6 +654,8 @@ func _build_mesh() -> ArrayMesh:
 	var lv := maxi(1, levels)
 	var contour := get_comp(C_Contour) as C_Contour
 	var outline := contour.normalized_points() if contour else PackedVector2Array()
+	if slanted():
+		return _build_slanted_mesh(outline)
 	var sts: Array[SurfaceTool] = []
 	for _i in 3:
 		var sf := SurfaceTool.new()
@@ -751,6 +761,9 @@ func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, nrm: Vector3) -> 
 func _build_collision() -> void:
 	_clear_shapes()
 	var T: float = Global.settings.layer_height
+	if slanted():
+		_build_slanted_collision()
+		return
 	for b in _blocks:
 		var y0: float = float(b["y0"]) * T
 		var y1: float = float(b["y1"]) * T
@@ -798,6 +811,9 @@ func set_wall(on: bool) -> void:
 	if on == wall:
 		return
 	wall = on
+	if not on and not batter.is_empty():
+		batter = PackedFloat32Array()
+		_rebuild()
 	_notify()
 
 
@@ -869,11 +885,267 @@ func set_wall_thickness(w: float) -> String:
 	if why != "":
 		return why
 	var before := c.points
+	var old_batter := batter
+	if not batter.is_empty():
+		batter = remap_batter(c.normalized_points(), batter, out)
 	c.set_points(out)
 	if not TGM.layers_overlapping(world_polygon(), base_y(), top_y(), entity).is_empty():
+		batter = old_batter
 		c.set_points(before)
 		return "Налезает на другой лист"
 	return ""
+
+
+## --- ATTN_31 TM9. Наклонная стена ---
+
+const BATTER_MAX := 45.0
+
+
+## Есть ли уклон (только у стены и пока число рёбер совпадает)
+func slanted() -> bool:
+	if not wall or batter.is_empty():
+		return false
+	var c := get_comp(C_Contour) as C_Contour
+	if c == null or c.points.size() != batter.size():
+		return false
+	for a in batter:
+		if a > 0.01:
+			return true
+	return false
+
+
+## Низ стены по верху top: каждое ребро отодвинуто наружу на h * tg(угла)
+static func base_polygon(top: PackedVector2Array, angles: PackedFloat32Array, h: float) -> PackedVector2Array:
+	var n := top.size()
+	if angles.size() != n:
+		return top.duplicate()
+	var off := PackedFloat32Array()
+	var out_n := PackedVector2Array()
+	for i in n:
+		var d := top[(i + 1) % n] - top[i]
+		out_n.append(Vector2(d.y, -d.x).normalized())   # наружу при обходе против часовой
+		off.append(h * tan(deg_to_rad(clampf(angles[i], 0.0, BATTER_MAX))))
+	var res := PackedVector2Array()
+	for i in n:
+		var k := (i + n - 1) % n
+		var far := maxf(off[i], off[k])
+		var hit: Variant = Geometry2D.line_intersects_line(top[i] + out_n[k] * off[k], top[i] - top[k],
+				top[i] + out_n[i] * off[i], top[(i + 1) % n] - top[i])
+		var p: Vector2 = hit if hit != null else top[i] + out_n[i] * far
+		if p.distance_to(top[i]) > 3.0 * far + 0.001:   # очень острый угол
+			p = top[i] + (p - top[i]).normalized() * 3.0 * far
+		res.append(p)
+	return res
+
+
+## Мировой контур низа при высоте h; без уклона это контур листа
+func world_footprint(h: float) -> PackedVector2Array:
+	if not slanted():
+		return world_polygon()
+	var c := get_comp(C_Contour) as C_Contour
+	return _to_world(base_polygon(c.normalized_points(), batter, h), entity.global_transform)
+
+
+## Сечение наклонной стены на высоте y над низом (местные координаты)
+func section_polygon(y: float) -> PackedVector2Array:
+	var top := (get_comp(C_Contour) as C_Contour).normalized_points()
+	return base_polygon(top, batter, maxf(height() - y, 0.0))
+
+
+static func _outline_distance(poly: PackedVector2Array, p: Vector2) -> float:
+	var best := INF
+	for i in poly.size():
+		best = minf(best, Geometry2D.get_closest_point_to_segment(p, poly[i], poly[(i + 1) % poly.size()]).distance_to(p))
+	return best
+
+
+## Уклон на новые рёбра: берётся с ближайшего старого ребра того же направления
+static func remap_batter(old_top: PackedVector2Array, angles: PackedFloat32Array, new_top: PackedVector2Array) -> PackedFloat32Array:
+	var res := PackedFloat32Array()
+	var m := old_top.size()
+	var n := new_top.size()
+	if C_Contour.signed_area(new_top) < 0.0:
+		new_top = new_top.duplicate()
+		new_top.reverse()
+	for i in n:
+		var dir := (new_top[(i + 1) % n] - new_top[i]).normalized()
+		var mid := (new_top[i] + new_top[(i + 1) % n]) * 0.5
+		var best := INF
+		var value := 0.0
+		for k in mini(m, angles.size()):
+			var d2 := (old_top[(k + 1) % m] - old_top[k]).normalized()
+			if d2.dot(dir) < 0.9:
+				continue
+			var dist := mid.distance_to((old_top[k] + old_top[(k + 1) % m]) * 0.5)
+			if dist < best:
+				best = dist
+				value = angles[k]
+		res.append(value)
+	return res
+
+
+## Именованные наборы рёбер для панели: [[название, PackedInt32Array], ...]
+func wall_sides() -> Array:
+	var res: Array = []
+	var c := get_comp(C_Contour) as C_Contour
+	if c == null:
+		return res
+	var top := c.normalized_points()
+	var n := top.size()
+	var all := PackedInt32Array()
+	for i in n:
+		all.append(i)
+	res.append(["Все грани", all])
+	var found := wall_axis(top)
+	if not found.is_empty():
+		var axis: PackedVector2Array = found["axis"]
+		var left := PackedInt32Array()
+		var right := PackedInt32Array()
+		for i in n:
+			var mid := (top[i] + top[(i + 1) % n]) * 0.5
+			if mid.distance_to(axis[0]) < 0.05 or mid.distance_to(axis[axis.size() - 1]) < 0.05:
+				continue   # торец
+			var best := INF
+			var cross := 0.0
+			for k in axis.size() - 1:
+				var near := Geometry2D.get_closest_point_to_segment(mid, axis[k], axis[k + 1])
+				if near.distance_to(mid) < best:
+					best = near.distance_to(mid)
+					cross = (axis[k + 1] - axis[k]).cross(mid - near)
+			if cross > 0.0:
+				left.append(i)
+			else:
+				right.append(i)
+		res.append(["Левая сторона", left])
+		res.append(["Правая сторона", right])
+	for i in n:
+		res.append(["Грань %d" % (i + 1), PackedInt32Array([i])])
+	return res
+
+
+func edge_batter(ids: PackedInt32Array) -> float:
+	return batter[ids[0]] if not ids.is_empty() and ids[0] < batter.size() else 0.0
+
+
+## Задать уклон рёбрам ids. Возвращает причину отказа или ""
+func set_batter(ids: PackedInt32Array, deg: float) -> String:
+	var c := get_comp(C_Contour) as C_Contour
+	if c == null or not wall:
+		return "Уклон есть только у стены"
+	if _has_manual_cuts():
+		return "Стена с вырезами не наклоняется"
+	var top := c.normalized_points()
+	var next := batter.duplicate()
+	if next.size() != top.size():
+		next = PackedFloat32Array()
+		next.resize(top.size())
+	for i in ids:
+		if i < next.size():
+			next[i] = clampf(deg, 0.0, BATTER_MAX)
+	var low := base_polygon(top, next, height())
+	if Geometry2D.triangulate_polygon(low).is_empty():
+		return "Низ стены пересекает сам себя при таком уклоне"
+	if entity.is_inside_tree() and not TGM.layers_overlapping(_to_world(low, entity.global_transform), base_y(), top_y(), entity).is_empty():
+		return "Низ стены заденет другой лист"
+	batter = next
+	recompute_auto_cuts()
+	_rebuild()
+	return ""
+
+
+func _build_slanted_mesh(top: PackedVector2Array) -> ArrayMesh:
+	var h := height()
+	var low := base_polygon(top, batter, h)
+	var sts: Array[SurfaceTool] = []
+	for _i in 2:
+		var sf := SurfaceTool.new()
+		sf.begin(Mesh.PRIMITIVE_TRIANGLES)
+		sts.append(sf)
+	var counts: Array[int] = [0, 0]
+	var n := top.size()
+	for i in n:
+		var j := (i + 1) % n
+		var a0 := Vector3(low[i].x, 0.0, low[i].y)
+		var a1 := Vector3(low[j].x, 0.0, low[j].y)
+		var b1 := Vector3(top[j].x, h, top[j].y)
+		var b0 := Vector3(top[i].x, h, top[i].y)
+		var d := top[j] - top[i]
+		var outward := Vector3(d.y, 0.0, -d.x)
+		var nrm := (a1 - a0).cross(b0 - a0).normalized()
+		if nrm.dot(outward) < 0.0:
+			nrm = -nrm
+		_put(sts, counts, 0, a0, a1, b1, nrm)
+		_put(sts, counts, 0, a0, b1, b0, nrm)
+	for pair: Array in [[top, h, Vector3.UP, 1], [low, 0.0, Vector3.DOWN, 0]]:
+		var poly: PackedVector2Array = pair[0]
+		var y: float = pair[1]
+		var tris := Geometry2D.triangulate_polygon(poly)
+		for i in range(0, tris.size(), 3):
+			_put(sts, counts, pair[3], Vector3(poly[tris[i]].x, y, poly[tris[i]].y), Vector3(poly[tris[i + 1]].x, y, poly[tris[i + 1]].y),
+					Vector3(poly[tris[i + 2]].x, y, poly[tris[i + 2]].y), pair[2])
+	var mesh := ArrayMesh.new()
+	sts[0].commit(mesh)
+	sts[1].commit(mesh)
+	_surf_side = 0
+	_surf_top = 1
+	_surf_cut = -1
+	_apply_stage(mesh)
+	return mesh
+
+
+func _build_slanted_collision() -> void:
+	var top := (get_comp(C_Contour) as C_Contour).normalized_points()
+	var low := base_polygon(top, batter, height())
+	var pieces: Array = Geometry2D.decompose_polygon_in_convex(top)
+	if pieces.is_empty():
+		pieces = [top]
+	for piece: PackedVector2Array in pieces:
+		var v := PackedVector3Array()
+		for p: Vector2 in piece:
+			var q := p
+			for i in top.size():
+				if top[i].distance_to(p) < 0.01:
+					q = low[i]
+					break
+			v.append(Vector3(p.x, height(), p.y))
+			v.append(Vector3(q.x, 0.0, q.y))
+		var shape := ConvexPolygonShape3D.new()
+		shape.points = v
+		var cs := CollisionShape3D.new()
+		cs.shape = shape
+		body.add_child(cs)
+		_shapes.append(cs)
+
+
+## Показать выбранные в панели рёбра линией по верху и низу, на пару секунд
+func flash_edges(ids: PackedInt32Array) -> void:
+	var c := get_comp(C_Contour) as C_Contour
+	if c == null or entity == null or not entity.is_inside_tree():
+		return
+	var top := c.normalized_points()
+	var low := base_polygon(top, batter, height()) if slanted() else top
+	var im := ImmediateMesh.new()
+	im.surface_begin(Mesh.PRIMITIVE_LINES)
+	for i in ids:
+		var j := (i + 1) % top.size()
+		if i >= top.size():
+			continue
+		for seg: Array in [[top, height() + 0.05], [low, 0.05]]:
+			var poly: PackedVector2Array = seg[0]
+			im.surface_add_vertex(Vector3(poly[i].x, seg[1], poly[i].y))
+			im.surface_add_vertex(Vector3(poly[j].x, seg[1], poly[j].y))
+	im.surface_end()
+	var mi := MeshInstance3D.new()
+	mi.mesh = im
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.85, 0.1)
+	mat.no_depth_test = true
+	mi.material_override = mat
+	entity.add_child(mi)
+	entity.get_tree().create_timer(2.0).timeout.connect(func() -> void:
+		if is_instance_valid(mi):
+			mi.queue_free())
 
 
 ## ATTN_31 TM4. Залить часть листа ("top" или "side"). Пустая запись возвращает материал стадии
@@ -1019,6 +1291,17 @@ func solid_intervals_at(pt: Vector2) -> Array[Vector2]:
 	var lp := Vector2(loc.x, loc.z)
 	var T: float = Global.settings.layer_height
 	var base := base_y()
+	if slanted():
+		var top := (get_comp(C_Contour) as C_Contour).normalized_points()
+		var h := height()
+		if Geometry2D.is_point_in_polygon(lp, top):
+			res.append(Vector2(base, base + h))
+		else:
+			var low := base_polygon(top, batter, h)
+			if Geometry2D.is_point_in_polygon(lp, low):   # точка на откосе: высота по расстояниям до низа и верха
+				var dl := _outline_distance(low, lp)
+				res.append(Vector2(base, base + h * dl / maxf(dl + _outline_distance(top, lp), 0.001)))
+		return res
 	for b in _blocks:
 		var inside := false
 		for poly: PackedVector2Array in b["polys"]:
@@ -1042,6 +1325,12 @@ func overlaps(polygon: PackedVector2Array, y_from: float, y_to: float) -> bool:
 	var T: float = Global.settings.layer_height
 	var base := base_y()
 	var xf := entity.global_transform
+	if slanted():
+		if y_from >= top_y() - TGM.EPS or y_to <= base + TGM.EPS:
+			return false
+		# самое широкое сечение в диапазоне: на его нижней отметке
+		var cut := section_polygon(maxf(y_from - base, 0.0))
+		return TGM.overlap_area(polygon, _to_world(cut, xf)) > TGM.MIN_OVERLAP_AREA
 	for b in _blocks:
 		var lo: float = base + float(b["y0"]) * T
 		var hi: float = base + float(b["y1"]) * T
@@ -1059,7 +1348,7 @@ func overlaps(polygon: PackedVector2Array, y_from: float, y_to: float) -> bool:
 ## по его настоящим блокам: чужой лист в бухте не делает этот лист красным. Автовырезы не учитываем: у листа в драге
 ## они остаются от прежнего места
 func update_validity() -> void:
-	var bad := not TGM.layers_overlapping(world_polygon(), base_y(), top_y(), entity).is_empty()
+	var bad := not TGM.layers_overlapping(world_footprint(height()), base_y(), top_y(), entity).is_empty()
 	if bad and _has_manual_cuts():
 		bad = _solid_overlaps_others()
 	if bad and not has_comp(C_Invalid):
@@ -1119,7 +1408,7 @@ func _notify() -> void:
 	var h = float(maxi(1, levels)) * Global.settings.layer_height
 	# сообщаем и старую область: лист мог сдвинуться, там земля тоже изменилась
 	var old := _last_aabb
-	_last_aabb = _world_aabb(contour.normalized_points(), h)
+	_last_aabb = _world_aabb(base_polygon(contour.normalized_points(), batter, h) if slanted() else contour.normalized_points(), h)
 	TGM.notify_changed(_last_aabb if old.size == Vector3.ZERO else old.merge(_last_aabb))
 
 
@@ -1133,6 +1422,8 @@ func save_data() -> Dictionary:
 		res["look"] = look.duplicate(true)
 	if wall:
 		res["wall"] = true
+	if slanted():
+		res["batter"] = Array(batter)
 	return res
 
 
@@ -1141,6 +1432,7 @@ func load_data(data: Dictionary) -> void:
 	stage = clampi(int(data.get("stage", stage)), 0, FoamStage.size() - 1)
 	look = (data.get("look", {}) as Dictionary).duplicate(true)
 	wall = bool(data.get("wall", wall))
+	batter = PackedFloat32Array(data.get("batter", []))
 	cuts.clear()
 	for d in data.get("cuts", []):
 		cuts.append(FoamCut.from_dict(d))

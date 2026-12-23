@@ -210,7 +210,7 @@ static func affected(world_poly: PackedVector2Array, y_lo: float, y_hi: float) -
 	var T: float = Global.settings.layer_height
 	for e in TGM.get_layers():
 		var l := e.get_comp(C_TerrainLayer) as C_TerrainLayer
-		if l == null:
+		if l == null or l.slanted():   # ATTN_31 TM9: наклонная стена не режется
 			continue
 		var lr := level_range(l.base_y(), l.levels, y_lo, y_hi, T)
 		if lr.y <= lr.x:

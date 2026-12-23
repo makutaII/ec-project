@@ -672,6 +672,13 @@ func _test_wall() -> void:
 	h.end_edit()
 	var w1 := h.word_at(node(5.0), node(5.0))
 	check("кисть: «только рельеф» меняет высоту и не трогает краску", (w1 & ~TerrainField.TH_MASK) == (w0 & ~TerrainField.TH_MASK) and (w1 & TerrainField.TH_MASK) > (w0 & TerrainField.TH_MASK))
+	# TM9: уклон одной грани
+	var rect2 := PackedVector2Array([Vector2(0, 0), Vector2(10, 0), Vector2(10, 2), Vector2(0, 2)])
+	var low := C_TerrainLayer.base_polygon(rect2, PackedFloat32Array([45.0, 0.0, 0.0, 0.0]), 3.0)
+	check("наклонная стена: низ расширен только со стороны грани", low[0].is_equal_approx(Vector2(0, -3)) and low[1].is_equal_approx(Vector2(10, -3)) and low[2].is_equal_approx(Vector2(10, 2)), str(low))
+	var moved := PackedVector2Array([Vector2(10, 3), Vector2(0, 3), Vector2(0, 0), Vector2(10, 0)])
+	var back := C_TerrainLayer.remap_batter(rect2, PackedFloat32Array([45.0, 0.0, 0.0, 0.0]), moved)
+	check("наклонная стена: уклон переходит на то же ребро после смены толщины", back == PackedFloat32Array([0.0, 0.0, 45.0, 0.0]), str(back))
 
 
 func _test_floor() -> void:

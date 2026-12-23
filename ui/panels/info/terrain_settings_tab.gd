@@ -10,6 +10,10 @@ class_name InfoFoamSettingsTab extends InfoTab
 var _levels_spin: SpinBox
 var _wall_row: HBoxContainer
 var _wall_spin: SpinBox
+var _batter_box: HBoxContainer
+var _side_opt: OptionButton
+var _batter_spin: SpinBox
+var _sides: Array = []
 
 
 func _setup() -> void:
@@ -41,6 +45,23 @@ func _setup() -> void:
 	_wall_spin.value_changed.connect(_on_wall_changed)
 	_wall_row.add_child(_wall_spin)
 	box.add_child(_wall_row)
+	# ATTN_31 TM9: уклон граней стены (контур это верх)
+	_batter_box = HBoxContainer.new()
+	var batter_lbl := Label.new()
+	batter_lbl.text = "Уклон  "
+	_batter_box.add_child(batter_lbl)
+	_side_opt = OptionButton.new()
+	_side_opt.focus_mode = Control.FOCUS_NONE
+	_side_opt.item_selected.connect(_on_side_selected)
+	_batter_box.add_child(_side_opt)
+	_batter_spin = SpinBox.new()
+	_batter_spin.min_value = 0.0
+	_batter_spin.max_value = C_TerrainLayer.BATTER_MAX
+	_batter_spin.step = 1.0
+	_batter_spin.suffix = "°"
+	_batter_spin.value_changed.connect(_on_batter_changed)
+	_batter_box.add_child(_batter_spin)
+	box.add_child(_batter_box)
 
 
 func can_show(entity: Entity) -> bool:
@@ -55,6 +76,9 @@ func refresh() -> void:
 		_wall_row.visible = layer.wall
 		if layer.wall and layer.wall_thickness() > 0.0:
 			set_spin(_wall_spin, layer.wall_thickness())
+		_batter_box.visible = layer.wall
+		if layer.wall:
+			_fill_sides(layer)
 
 
 func _on_bind() -> void:
@@ -82,3 +106,33 @@ func _on_wall_changed(value: float) -> void:
 	footer_message(&"terrain", layer.set_wall_thickness(value), &"bad")
 	if layer.wall_thickness() > 0.0:
 		_wall_spin.set_value_no_signal(layer.wall_thickness())
+
+
+## Список граней пересобирается, только когда изменился их набор
+func _fill_sides(layer: C_TerrainLayer) -> void:
+	_sides = layer.wall_sides()
+	var same := _side_opt.item_count == _sides.size()
+	for i in _sides.size():
+		if same and _side_opt.get_item_text(i) != String(_sides[i][0]):
+			same = false
+	if not same:
+		_side_opt.clear()
+		for s: Array in _sides:
+			_side_opt.add_item(String(s[0]))
+	if _side_opt.selected >= 0 and _side_opt.selected < _sides.size():
+		set_spin(_batter_spin, layer.edge_batter(_sides[_side_opt.selected][1]))
+
+
+func _on_side_selected(i: int) -> void:
+	var layer := InfoTerrainTab._layer_of(target)
+	if layer == null or i >= _sides.size():
+		return
+	layer.flash_edges(_sides[i][1])
+	_batter_spin.set_value_no_signal(layer.edge_batter(_sides[i][1]))
+
+
+func _on_batter_changed(value: float) -> void:
+	var layer := InfoTerrainTab._layer_of(target)
+	if layer == null or not layer.wall or _side_opt.selected < 0 or _side_opt.selected >= _sides.size():
+		return
+	footer_message(&"terrain", layer.set_batter(_sides[_side_opt.selected][1], value), &"bad")
