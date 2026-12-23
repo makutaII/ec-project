@@ -54,6 +54,34 @@ var objects_mode := OBJ_BYPASS
 var obstacles: Array = []
 ## ATTN_31 TM5. Мировые контуры стен: мазок не переходит через них на другую сторону от курсора
 var walls: Array = []
+## Точка на стороне игрока: с неё начат мазок и за ней идёт курсор, пока не перешагнул стену. INF: сторона это сам курсор
+var side := Vector2.INF
+
+
+## Начать мазок: сторона игрока это p
+func begin_side(p: Vector2) -> void:
+	side = p
+
+
+## Курсор сдвинулся в c: сторона идёт за ним, если путь не пересекает стену (так можно обойти стену с торца)
+func track_side(c: Vector2) -> void:
+	if side != Vector2.INF and _wall_hit(side, c) < 0.0:
+		side = c
+
+
+## Доля отрезка a..b до первой стены; -1: путь свободен. Конец внутри стены тоже преграда
+func _wall_hit(a: Vector2, b: Vector2) -> float:
+	var best := -1.0
+	for poly: PackedVector2Array in walls:
+		for i in poly.size():
+			var hit: Variant = Geometry2D.segment_intersects_segment(a, b, poly[i], poly[(i + 1) % poly.size()])
+			if hit != null:
+				var t := a.distance_to(hit) / maxf(a.distance_to(b), 0.0001)
+				if best < 0.0 or t < best:
+					best = t
+		if best < 0.0 and Geometry2D.is_point_in_polygon(b, poly):
+			best = 1.0
+	return best
 ## Потолок по узлам области: Callable(r: Rect2i) -> PackedFloat32Array (мир, Y; INF нет; пустой массив: потолка нигде нет). Пустой Callable: потолка нет
 var ceiling_fn := Callable()
 var type_names: Array[String] = ["гладкая", "каменистая", "скалистая"]
@@ -257,8 +285,9 @@ func _load(field: TerrainField, c: Vector2, clip: Array) -> void:
 		_load_wall_locks(field, c)
 
 
-## TM5. Запирает узлы, до которых от курсора не дойти в обход стен. Обход идёт по узлам области мазка; в узел стены войти
-## можно (слой упирается в неё и прячется внутри), дальше из него нет. Курсор на самой стене: запретов нет
+## TM5. Запирает узлы, до которых со стороны игрока не дойти в обход стен. Обход идёт по узлам области мазка; в узел стены
+## войти можно (слой упирается в неё и прячется внутри), дальше из него нет. Курсор перешагнул стену: обход начинается
+## перед ней, на стороне игрока
 func _load_wall_locks(field: TerrainField, c: Vector2) -> void:
 	var area := Rect2(Vector2(_rect.position) * STEP, Vector2(_rect.size) * STEP).grow(STEP)
 	var near: Array = []
@@ -276,13 +305,22 @@ func _load_wall_locks(field: TerrainField, c: Vector2) -> void:
 		for q in range(0, iv.size(), 2):
 			for i in range(maxi(iv[q], _rect.position.x), mini(iv[q + 1], _rect.end.x - 1) + 1):
 				in_wall[rj * w + i - _rect.position.x] = 1
-	var start := clampi(roundi(c.y / STEP) - _rect.position.y, 0, h - 1) * w + clampi(roundi(c.x / STEP) - _rect.position.x, 0, w - 1)
-	if in_wall[start] != 0:
-		return
+	var from := c
+	if side != Vector2.INF:
+		var t := _wall_hit(side, c)
+		if t >= 0.0:
+			from = side.lerp(c, t)
+			from = from.move_toward(side, STEP)
+	var cell := Vector2i(roundi(from.x / STEP), roundi(from.y / STEP))
 	var reach := PackedByteArray()
 	reach.resize(w * h)
-	reach[start] = 1
-	var queue: Array[int] = [start]
+	var queue: Array[int] = []
+	if _rect.has_point(cell):
+		var start := (cell.y - _rect.position.y) * w + cell.x - _rect.position.x
+		if in_wall[start] != 0:
+			return   # сторона не определена (курсор на самой стене без начатого мазка)
+		reach[start] = 1
+		queue.append(start)
 	var head := 0
 	while head < queue.size():
 		var k := queue[head]

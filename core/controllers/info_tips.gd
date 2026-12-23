@@ -28,6 +28,8 @@ extends Node
 const LAYER := 12   # над Hints (10), под окнами UI (20)
 const CURSOR_OFFSET := Vector2(16.0, 20.0)
 const EDGE := 8.0
+## Отступ сверху у закреплённой подсказки (pinned): под верхней панелью
+const PINNED_Y := 72.0
 const SECTION := "ui"
 const KEY_HOVER := "hover_tip"
 const KEY_HOVER_DELAY := "hover_tip_delay"
@@ -103,7 +105,7 @@ func line(text: String, kind: int) -> InfoToolTip.Line:
 ## Набор строк источника. Пустой набор то же, что clear.
 ## alive_with: узел, с которым живет набор (призрак трака, объект в драге): пока он не в дереве или освобожден,
 ## набор снимается сам. Нужен источникам без своего узла (TrackNote), у которых нет случая вызвать clear при отмене
-func show_lines(owner: Object, lines: Array, alive_with: Node = null) -> void:
+func show_lines(owner: Object, lines: Array, alive_with: Node = null, pinned := false) -> void:
 	if owner == null:
 		return
 	if lines.is_empty():
@@ -116,6 +118,7 @@ func show_lines(owner: Object, lines: Array, alive_with: Node = null) -> void:
 		_stamp += 1
 		_entries[id] = {"lines": lines, "sig": sig, "stamp": _stamp}
 	_entries[id]["alive_id"] = alive_with.get_instance_id() if alive_with != null else 0
+	_entries[id]["pinned"] = pinned
 	set_process(true)
 
 
@@ -176,7 +179,10 @@ func _process(delta: float) -> void:
 			set_process(false)
 		return
 	_tip.set_lines(lines)
-	_place_at_cursor()
+	if bool(best.get("pinned", false)):
+		_tip.position = Vector2(maxf(EDGE, (get_viewport().get_visible_rect().size.x - _tip.size.x) * 0.5), PINNED_Y)
+	else:
+		_place_at_cursor()
 	_tip.fade(true)
 
 

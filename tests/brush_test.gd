@@ -644,6 +644,17 @@ func _test_wall() -> void:
 	f.end_edit()
 	check("стена: слой подходит к ней вплотную", f.has_layer(node(9.5), node(10.0)) and f.has_layer(node(10.0), node(10.0)))
 	check("стена: за стеной слоя нет", not f.has_layer(node(11.5), node(10.0)) and not f.has_layer(node(12.0), node(10.0)))
+	# мазок начат по эту сторону, курсор перетащен за стену: там слоя нет
+	var g := TerrainField.new()
+	b.begin_side(Vector2(8.0, 10.0))
+	g.begin_edit()
+	b.track_side(Vector2(12.0, 10.0))
+	b.stroke(g, Vector2(12.0, 10.0), 1.0, 1, 1.0, _big_clip())
+	g.end_edit()
+	check("стена: перетянутая за неё кисть кладёт только по свою сторону", not g.has_layer(node(12.0), node(10.0)) and g.has_layer(node(9.5), node(10.0)))
+	var axis := C_TerrainLayer.strip_outline(PackedVector2Array([Vector2(0, 0), Vector2(10, 0), Vector2(10, 8)]), 2.0)
+	var found := C_TerrainLayer.wall_axis(axis)
+	check("стена: толщина и ось читаются по контуру", not found.is_empty() and near(float(found["width"]), 2.0, 0.01) and (found["axis"] as PackedVector2Array).size() == 3, str(found))
 
 
 func _test_floor() -> void:

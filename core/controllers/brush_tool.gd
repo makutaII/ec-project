@@ -91,6 +91,11 @@ func exit(_to_drag: bool = false) -> void:
 	controller.select_build_object(null)   # снять нажатие с кнопки каталога
 
 
+## TM5. Разрешить лепить за стеной (стены не останавливают кисть). На сессию
+static var pass_walls := false
+var _hover_normal := Vector3.UP
+
+
 func _brush_title() -> String:
 	return "Кисть · %s%s" % [_fb.type_label(), " · только краска" if _fb.paint_only else ""]
 
@@ -113,6 +118,8 @@ func get_info_sections() -> Array[InfoSection]:
 	if pal != null:
 		pal.add_options(mat_ids, mat_titles, mat_icons)
 	var form := InfoSection.make("Форма кисти", [
+		InfoSection.toggle("Только краска", Callable(self, "_get_paint_only"), Callable(self, "_set_paint_only")),
+		InfoSection.toggle("Лепить за стеной", Callable(self, "_get_pass_walls"), Callable(self, "_set_pass_walls")),
 		InfoSection.slider("Радиус, ю", _fb.radius_min, _fb.radius_max, RADIUS_STEP, Callable(self, "_get_radius"), Callable(self, "_set_radius")),
 		InfoSection.slider("Угол склона, °", 5.0, 90.0, ANGLE_STEP, Callable(self, "_get_angle"), Callable(self, "_set_angle")),
 		InfoSection.list("Объекты в зоне", [0, 1, 2], OBJ_NAMES, Callable(self, "_get_objects"), Callable(self, "_set_objects")),
@@ -131,7 +138,6 @@ func get_info_sections() -> Array[InfoSection]:
 		InfoSection.slider("Повтор текстуры, ю", 0.5, 20.0, 0.5, Callable(self, "_get_tile"), Callable(self, "_set_tile")),
 		InfoSection.slider("Сила рельефа текстуры (все)", -4.0, 4.0, 0.25, Callable(self, "_get_bump"), Callable(self, "_set_bump")),
 		InfoSection.note(_palette_note, &"warn"),
-		InfoSection.toggle("Только краска", Callable(self, "_get_paint_only"), Callable(self, "_set_paint_only")),
 		InfoSection.slider("Непрозрачность", 0.0, 1.0, 0.05, Callable(self, "_get_opacity"), Callable(self, "_set_opacity")),
 		InfoSection.slider("Перо, ю", 0.0, 3.0, 0.1, Callable(self, "_get_feather"), Callable(self, "_set_feather")),
 		InfoSection.slider("Переход, ю", 0.0, FieldSurface.BLEND_MAX, 0.05, Callable(self, "_get_blend"), Callable(self, "_set_blend")),
@@ -306,6 +312,16 @@ func _get_paint_only() -> bool:
 
 func _set_paint_only(on: bool) -> void:
 	_fb.paint_only = on
+	_settings_ver += 1   # заголовок панели «· только краска» строится при сборке
+	_touch()
+
+
+func _get_pass_walls() -> bool:
+	return pass_walls
+
+
+func _set_pass_walls(on: bool) -> void:
+	pass_walls = on
 	_touch()
 
 
@@ -513,6 +529,7 @@ func _raise(dir_: float, whole: bool) -> void:
 	_clip = TGM.field_table_polygons()
 	_refresh_objects()
 	f.layer_height = float(Global.settings.layer_height)
+	_begin_walls()
 	f.begin_edit()
 	var changed := _stroke(c, ht, int(dir_), 1.0)
 	_commit_lift()
@@ -539,7 +556,6 @@ func _refresh_objects() -> void:
 	else:
 		_objs = TGM.field_objects(WORLD)
 	_fb.obstacles = FieldObjects.polys_of(_objs) if _fb.objects_mode == FieldBrush.OBJ_BYPASS else []
-	_fb.walls = TGM.wall_polys()   # ATTN_31 TM5
 
 
 ## Отладка (Global.debug_mode, клавиша X): какие объекты кисть видит и какого размера их след
@@ -558,6 +574,26 @@ func _rest_y(o: Dictionary) -> float:
 	return y
 
 
+## TM5. Начало мазка под курсором: стены и сторона игрока. Мазок, начатый на верху стены, стен не замечает
+func _begin_walls() -> void:
+	_fb.walls = [] if pass_walls else TGM.wall_polys()
+	_fb.side = Vector2.INF
+	if _fb.walls.is_empty():
+		return
+	var p := Vector2(_hover.x, _hover.z)
+	var tops := TGM.wall_tops()
+	for k in _fb.walls.size():
+		var poly: PackedVector2Array = _fb.walls[k]
+		var near := Geometry2D.offset_polygon(poly, 0.05)
+		if near.is_empty() or not Geometry2D.is_point_in_polygon(p, near[0]):
+			continue
+		if _hover.y >= tops[k] - 0.05:
+			_fb.walls = []   # сверху как обычно
+			return
+		p += Vector2(_hover_normal.x, _hover_normal.z) * 0.3   # щелчок по боковой грани: сторона это та, что видна
+	_fb.begin_side(p)
+
+
 ## Мазок поля. В режиме «поднимать» объекты в зоне мазка двигаются на то, на сколько изменилась высота под ними
 func _stroke(c: Vector2, ht: float, mode: int, kk: float) -> bool:
 	var f := TGM.field
@@ -573,6 +609,7 @@ func _stroke(c: Vector2, ht: float, mode: int, kk: float) -> bool:
 			if C_Contour.bounds_of(o["poly"]).intersects(zone):
 				near.append(o)
 				before.append(_rest_y(o))
+	_fb.track_side(c)
 	var changed := _fb.stroke(f, c, ht, mode, kk, _clip)
 	if changed:
 		for n in near.size():
@@ -614,6 +651,7 @@ func _start_level() -> void:
 	_clip = TGM.field_table_polygons()
 	_refresh_objects()
 	_leveling = true
+	_begin_walls()
 	f.begin_edit()
 
 
@@ -621,6 +659,7 @@ func _finish_level() -> void:
 	if not _leveling:
 		return
 	_leveling = false
+	_fb.side = Vector2.INF
 	_commit_lift()
 	TGM.field.end_edit()
 	_prev_key = ""
@@ -680,6 +719,7 @@ func _update_hover() -> void:
 			_hide_preview()
 		return
 	_hover = hit.position
+	_hover_normal = hit.get("normal", Vector3.UP)
 	_hover_ok = true
 
 
@@ -697,6 +737,8 @@ func _update_preview() -> void:
 	var hc := f.sample(c.x, c.y)
 	var fc := f.floor_at(roundi(c.x / TerrainField.STEP), roundi(c.y / TerrainField.STEP))
 	var ht := _fb.next_height(hc, 1.0, false, f.layer_height, fc, _ceil_at(c))
+	_fb.walls = [] if pass_walls else TGM.wall_polys()
+	_fb.side = Vector2.INF
 	_plan = _fb.preview(f, c, ht, 1, _clip)
 	_redraw()
 
@@ -787,4 +829,4 @@ func _update_note() -> void:
 		lines.append(InfoTips.dim("под объектом узлы не меняются"))
 	elif _leveling:
 		lines.append(InfoTips.dim("выравнивание"))
-	InfoTips.show_lines(self, lines)
+	InfoTips.show_lines(self, lines, null, true)   # сверху экрана: у курсора подсказка закрывала место мазка

@@ -380,6 +380,16 @@ func wall_polys() -> Array:
 	return res
 
 
+## TM5. Высота верха стен по Y, в порядке wall_polys
+func wall_tops() -> PackedFloat32Array:
+	var res := PackedFloat32Array()
+	for e in get_layers():
+		var l := e.get_comp(C_TerrainLayer) as C_TerrainLayer
+		if l != null and l.wall:
+			res.append(l.top_y())
+	return res
+
+
 ## TM3. Слоты палитры, которые нельзя отдавать другому материалу
 func _field_used_slots(with_history: bool) -> int:
 	var mask := field.used_slots(with_history) | (1 << clampi(FieldTool.mat_choice, 0, FieldMaterials.MAX_SLOTS - 1))

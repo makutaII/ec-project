@@ -805,6 +805,77 @@ func _is_wall() -> bool:
 	return wall
 
 
+## ATTN_31 TM5. Толщина стены считается по контуру: он должен быть полосой постоянной ширины (ломаная или прямоугольник)
+const WALL_THICK_MIN := 1.0
+const WALL_THICK_MAX := 10.0
+
+
+## Ось и ширина полосы по контуру: {"axis": PackedVector2Array, "width": float}; пусто, если контур не полоса.
+## Вершины полосы из n точек оси идут парами навстречу; найденное проверяется обратным построением
+static func wall_axis(p: PackedVector2Array) -> Dictionary:
+	var m := p.size()
+	if m < 4 or m % 2 != 0:
+		return {}
+	var best := {}
+	for r in m:
+		var w := p[r].distance_to(p[(r + m - 1) % m])
+		if not best.is_empty() and w >= float(best["width"]):
+			continue
+		var axis := PackedVector2Array()
+		for i in m / 2:
+			axis.append((p[(r + i) % m] + p[(r + m - 1 - i) % m]) * 0.5)
+		var out := strip_outline(axis, w)
+		if out.size() != m:
+			continue
+		var same := true
+		for v in p:
+			var found := false
+			for u in out:
+				if u.distance_to(v) < 0.02:
+					found = true
+					break
+			if not found:
+				same = false
+				break
+		if same:
+			best = {"axis": axis, "width": w}
+	return best
+
+
+static func strip_outline(axis: PackedVector2Array, width: float) -> PackedVector2Array:
+	var res := Geometry2D.offset_polyline(axis, width * 0.5, Geometry2D.JOIN_MITER, Geometry2D.END_BUTT)
+	if res.size() != 1:
+		return PackedVector2Array()
+	var out: PackedVector2Array = res[0]
+	for i in out.size():
+		out[i] = Vector2(snappedf(out[i].x, 0.001), snappedf(out[i].y, 0.001))
+	return out
+
+
+## Толщина стены, ю; 0: контур не полоса
+func wall_thickness() -> float:
+	var c := get_comp(C_Contour) as C_Contour
+	return float(wall_axis(c.points).get("width", 0.0)) if c != null else 0.0
+
+
+## Изменить толщину стены вокруг той же оси. Возвращает причину отказа или ""
+func set_wall_thickness(w: float) -> String:
+	var c := get_comp(C_Contour) as C_Contour
+	var found := wall_axis(c.points) if c != null else {}
+	if found.is_empty():
+		return "Контур не полоса: толщину меняют ручками"
+	var out := strip_outline(found["axis"], clampf(w, WALL_THICK_MIN, WALL_THICK_MAX))
+	var why := C_Contour.validate(out) if not out.is_empty() else "Стена не строится при такой толщине"
+	if why != "":
+		return why
+	var before := c.points
+	c.set_points(out)
+	if not TGM.layers_overlapping(world_polygon(), base_y(), top_y(), entity).is_empty():
+		c.set_points(before)
+		return "Налезает на другой лист"
+	return ""
+
+
 ## ATTN_31 TM4. Залить часть листа ("top" или "side"). Пустая запись возвращает материал стадии
 func set_look(part: String, rec: Array) -> void:
 	if rec.is_empty():
