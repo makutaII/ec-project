@@ -24,7 +24,16 @@ func can_show(entity: Entity) -> bool:
 	if ec != null and not ec.emits.is_empty():
 		return true
 	var comp := _comp_of(entity)
-	return comp != null and not (comp.get_list().is_empty() and comp.get_light_list().is_empty())
+	return comp != null and not (comp.get_list().is_empty() and _lamps_of(entity).is_empty())
+
+
+## Лампы для строк. У машины их ведёт C_CarSignals и переключатели по группам во вкладке «Машина», строки по лампе не нужны
+static func _lamps_of(entity: Entity) -> Array[Dictionary]:
+	var comp := _comp_of(entity)
+	if comp == null or entity.has_comp(C_CarSignals):
+		var none: Array[Dictionary] = []
+		return none
+	return comp.get_light_list()
 
 
 static func _emit_of(entity: Entity) -> C_Emitters:
@@ -68,7 +77,7 @@ func _rebuild_mech_tab() -> void:
 	var lamps: Array[Dictionary] = []
 	if comp != null:
 		mechs = comp.get_list()
-		lamps = comp.get_light_list()
+		lamps = _lamps_of(target)
 	var emits: Array[Dictionary] = _emit_list()
 	if mechs.is_empty() and lamps.is_empty() and emits.is_empty():
 		return

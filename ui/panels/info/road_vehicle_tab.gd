@@ -17,6 +17,9 @@ var _dev_add: OptionButton
 var _dev_reset: Button
 var _dev_hint: Label
 var _dev_ver := -1
+## Свет машины: по строке на группу ламп (C_CarSignals)
+var _light_box: VBoxContainer
+var _light_opts: Dictionary = {}   # StringName группы -> OptionButton
 
 
 func _setup() -> void:
@@ -49,6 +52,8 @@ func _setup() -> void:
 		if vv != null:
 			vv.set_charge(1.0))
 	box.add_child(_charge_btn)
+	_light_box = VBoxContainer.new()
+	box.add_child(_light_box)
 	# XX claude-car CS6 D2: устройства машины
 	block_heading(box, "Устройства машины")
 	_dev_hint = Label.new()
@@ -84,6 +89,7 @@ func _veh() -> C_RoadVehicle:
 func _on_bind() -> void:
 	_sync_flags()
 	_dev_ver = -1
+	_rebuild_lights()
 	refresh()
 
 
@@ -141,6 +147,48 @@ func refresh() -> void:
 	_info.text = text
 	if v.devices_version != _dev_ver:
 		_rebuild_devices(v)
+
+
+# ==========================================
+# Свет машины
+# ==========================================
+
+func _signals() -> C_CarSignals:
+	return target.get_comp(C_CarSignals) as C_CarSignals if target != null else null
+
+
+func _rebuild_lights() -> void:
+	for c in _light_box.get_children():
+		_light_box.remove_child(c)
+		c.queue_free()
+	_light_opts.clear()
+	var sig := _signals()
+	if sig == null:
+		return
+	var groups := CarLights.groups_of(sig.roles)
+	if groups.is_empty():
+		return
+	block_heading(_light_box, "Свет")
+	for g in groups:
+		var row := HBoxContainer.new()
+		var lab := Label.new()
+		lab.text = CarLights.GROUP_TITLES[g]
+		lab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(lab)
+		var opt := OptionButton.new()
+		for t in ["Авто", "Вкл", "Выкл"]:   # порядок CarLights.Mode
+			opt.add_item(t)
+		opt.select(sig.mode_of(g))
+		opt.item_selected.connect(_on_light_mode.bind(g))
+		row.add_child(opt)
+		_light_box.add_child(row)
+		_light_opts[g] = opt
+
+
+func _on_light_mode(index: int, group: StringName) -> void:
+	var sig := _signals()
+	if sig != null:
+		sig.set_mode(group, index)
 
 
 # ==========================================

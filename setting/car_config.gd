@@ -36,6 +36,10 @@ class_name CarConfig extends ObjectConfig
 ## Допустимое боковое ускорение, ю/с^2: от него считается скорость в кривой v = min(max_speed, sqrt(lat_accel_max * R)).
 ## При 3.0 поворот R15 ограничивает скорость до 6.7 ю/с, R30 до 9.5 ю/с
 @export var lat_accel_max := 3.0
+## Механизмы модели (двери, аутригеры, стрела), как у вагонов: узел ищется по роли part_role
+@export var mechanisms: Array[MechanismConfig] = []
+## Свои лампы: заменяют построенную по роли с тем же id или добавляются (CarLights.build). Обычно пусто
+@export var lights: Array[LightConfig] = []
 
 
 static func from_entity(entity: Entity) -> CarConfig:

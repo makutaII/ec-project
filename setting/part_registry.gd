@@ -73,6 +73,15 @@ func describe() -> String:
 	return "\n".join(lines)
 
 
+## Узлы с явной ролью: {роль: первый узел}. Для тех, кому нужны все роли модели (свет машины)
+func meta_roles() -> Dictionary:
+	var res := {}
+	for n in _meta:
+		if is_instance_valid(n) and not res.has(_meta[n]):
+			res[_meta[n]] = n
+	return res
+
+
 # ==========================================
 # Внутреннее
 # ==========================================

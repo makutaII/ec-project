@@ -27,7 +27,7 @@
 bl_info = {
     "name": "EC road tools",
     "author": "ec-project",
-    "version": (1, 2, 0),
+    "version": (1, 3, 0),
     "blender": (4, 2, 0),
     "location": "3D Viewport > Sidebar (N) > EC Road",
     "description": "Проверка и экспорт моделей автодорог (машины) для ec-project",
@@ -1375,7 +1375,11 @@ if HAVE_BPY:
                 b.operator("ec_road.make_lamps")
                 b.operator("ec_road.make_points", text="Создать Click")
             b = lay.box()
-            b.label(text="3. Проверка")
+            b.label(text="3. Экспорт")
+            b.prop(s, "export_path")
+            b.operator("ec_road.export")
+            b = lay.box()
+            b.label(text="4. Проверка")
             b.operator("ec_road.check")
             b.prop(s, "show_info")
             shown = 0
@@ -1387,10 +1391,6 @@ if HAVE_BPY:
                         b.label(text="… остальное: «Копировать отчёт» или текст %s" % REPORT_TEXT)
                         break
             b.operator("ec_road.copy_report")
-            b = lay.box()
-            b.label(text="4. Экспорт")
-            b.prop(s, "export_path")
-            b.operator("ec_road.export")
 
     CLASSES = (ECRoadSettings, EC_OT_road_assign_role, EC_OT_road_clear_role, EC_OT_road_apply, EC_OT_road_wheels, EC_OT_road_points,
                EC_OT_road_refs, EC_OT_road_refs_clear, EC_OT_road_place, EC_OT_road_measure, EC_OT_road_scale, EC_OT_road_lamps,
