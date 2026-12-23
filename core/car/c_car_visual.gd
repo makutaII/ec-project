@@ -11,8 +11,9 @@ class_name C_CarVisual extends C_Visual
 var pick_area: Area3D
 
 var _cfg: CarConfig
-var _wheels: Array[MeshInstance3D] = []   # XX claude-car D7: колёса вращает мотор (C_RoadVehicle.wheel_speed)
-var _wheel_phase := 0.0
+var wheels: CarWheels              # колёса по ролям wheel_<n> (модель из сцены или примитивы)
+var _last_pos := Vector3.INF       # замер руления: где и куда смотрел кузов в прошлый физический кадр
+var _last_yaw := 0.0
 
 
 ## Есть сцена: базовый on_added строит инстанс из PackedScene; нет: модель собирается кодом, остальные шаги те же
@@ -33,24 +34,38 @@ func on_added() -> void:
 	_on_instance_ready()
 
 
-## XX claude-car D7: колёса крутятся от мотора, а не от продвижения кузова (упёршаяся машина буксует). Модель из сцены колёс по имени не имеет: вращаем свои
+## XX claude-car D7: ведущие колёса крутятся от мотора, а не от продвижения кузова (упёршаяся машина буксует)
 func _process(delta: float) -> void:
-	if _wheels.is_empty():
+	if wheels == null or wheels.is_empty():
 		return
 	var veh := entity.get_comp(C_RoadVehicle) as C_RoadVehicle
-	var ws := veh.wheel_speed() if veh != null else 0.0
-	if absf(ws) < 0.01:
+	if veh != null:
+		wheels.spin(delta, veh.wheel_speed(), veh.speed)
+	wheels.apply()
+
+
+## Руление по повороту кузова на пройденный путь: в физическом кадре, там же, где машина двигается
+func _physics_process(delta: float) -> void:
+	if wheels == null or wheels.is_empty():
 		return
-	_wheel_phase = fposmod(_wheel_phase + ws / maxf(_cfg.wheel_radius, 0.05) * delta, TAU)
-	var spin := Basis(Vector3.RIGHT, _wheel_phase) * Basis(Vector3.BACK, deg_to_rad(90.0))
-	for w in _wheels:
-		w.basis = spin
+	if entity.has_comp(C_Drag) or entity.has_comp(C_Ghost):
+		wheels.reset_steer()
+		_last_pos = Vector3.INF
+		return
+	var fwd := -entity.global_basis.z
+	var yaw := atan2(-fwd.x, -fwd.z)   # растёт при повороте влево
+	var pos := entity.global_position
+	if _last_pos != Vector3.INF:
+		wheels.steer_sample(delta, angle_difference(_last_yaw, yaw), Vector2(pos.x - _last_pos.x, pos.z - _last_pos.z).length())
+	_last_pos = pos
+	_last_yaw = yaw
 
 
 func _on_instance_ready() -> void:
 	if pick_area == null:
 		_make_scene_pick_area()   # у сцены своей области выбора нет: строим по меши
 	on_select_layer({"enabled": entity.has_comp(C_Ghost)})
+	wheels = CarWheels.build(parts, instance, _cfg.wheel_radius)
 
 
 ## Область выбора мышью по общей рамке мешей сцены (в координатах инстанса; дерево сцены ещё может быть вне дерева игры)
@@ -123,6 +138,7 @@ func _build_model() -> Node3D:
 	root.add_child(cabin)
 
 	var wheel_w := W * 0.14
+	var wheel_n := 0
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			var cyl := CylinderMesh.new()
@@ -136,8 +152,10 @@ func _build_model() -> Node3D:
 			wheel.material_override = wheel_mat
 			wheel.rotation_degrees = Vector3(0.0, 0.0, 90.0)
 			wheel.position = Vector3(sx * (W * 0.5 - wheel_w * 0.5), r, sz * L * 0.32)
+			wheel_n += 1
+			wheel.set_meta(&"role", "wheel_%d" % wheel_n)
+			wheel.set_meta(&"extras", {"radius": r, "steer": 1 if sz < 0.0 else 0})   # передние рулят
 			root.add_child(wheel)
-			_wheels.append(wheel)
 
 	pick_area = Area3D.new()
 	pick_area.name = "CarPick"
