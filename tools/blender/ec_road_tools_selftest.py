@@ -99,5 +99,48 @@ s = good()
 s[0]["rot"] = (0.5, 0, 0)
 check("кузов не применён: ошибка", counts(s)[2] >= 1)
 
+print("== Классы и масштаб")
+check("легковая в классе car без предупреждений", counts(good(), {"unit_scale": 1.0, "variant": "car"})[3] == 0)
+check("легковая как автобус: предупреждения", counts(good(), {"unit_scale": 1.0, "variant": "bus"})[3] >= 3)
+check("шире полосы: ошибка", any(lv == "ERROR" for lv, _ in m.check_envelope("car", {"width": 6.0})))
+check("12.18 м натуры = 14.0 ед.", abs(m.size_in_units(12.18, "REAL") - 14.0) < 0.001)
+check("50 мм модели = 5 ед.", m.size_in_units(50.0, "MM") == 5.0)
+check("множитель до типовой длины автобуса", abs(m.scale_factor(7.0, m.class_target("bus", "LENGTH")) - 2.0) < 1e-9)
+check("диаметр колеса класса", abs(m.class_target("truck", "WHEEL_D") - 1.2) < 1e-9)
+check("у эталона автобуса 4 колеса и шасси", sum(1 for r in m.car_refs("bus") if r[1] == "wheel") == 4 and any(r[0] == "chassis" for r in m.car_refs("bus")))
+
+print("== Индикаторы")
+
+
+def box(name, role, parent, c, size):
+    return mesh(name, role, parent, c, tuple(c[i] - size[i] * 0.5 for i in range(3)), tuple(c[i] + size[i] * 0.5 for i in range(3)), tris=100)
+
+
+def signal():
+    body = box("Signal_Body", "body", None, (0, 0, 2.4), (0.5, 0.4, 4.8))
+    body["loc"] = (0, 0, 0)
+    return [body, box("Lamp0", None, "Signal_Body", (0, -0.2, 4.5), (0.34, 0.34, 0.34)),
+            box("Lamp1", None, "Signal_Body", (0, -0.2, 4.0), (0.34, 0.34, 0.34)), empty("Click", None, "Signal_Body", (0, 0, 4.25))]
+
+
+def ind(snap, style="signal"):
+    lines, nums, errs = m.run_check("indicator", snap, {"unit_scale": 1.0, "variant": style})
+    return errs, sum(1 for lv, _ in lines if lv == "WARN"), lines
+
+
+check("хороший светофор", ind(signal())[:2] == (0, 0))
+check("Click переведён в координаты Godot", any("(0.00, 4.25, -0.00)" in t or "(0.00, 4.25, 0.00)" in t for _, t in ind(signal())[2]))
+s = signal()
+del s[2]
+check("одна лампа у светофора: ошибка", ind(s)[0] >= 1)
+s = signal()
+s[1], s[2] = dict(s[1], name="Lamp1"), dict(s[2], name="Lamp0")
+check("зелёная выше красной: ошибка", ind(s)[0] >= 1)
+s = signal()
+del s[3]
+check("нет Click: предупреждение", ind(s)[1] >= 1)
+for style in m.INDICATOR_STYLES:
+    check("эталон «%s» строится" % style, len(m.indicator_refs(style)) >= 3)
+
 print("== Итого: %s" % ("всё прошло" if fails == 0 else "провалено проверок: %d" % fails))
 sys.exit(1 if fails else 0)

@@ -9,6 +9,11 @@
      Код возврата 1, если проверка нашла ошибки.
   3. Логику проверки можно прогнать без Blender на готовом снимке сцены: python tools/blender/ec_road_tools_selftest.py
 
+Эталоны и масштаб
+  «Эталон» строит в коллекции EC_ref полосу дороги 5 ед., габаритный короб класса машины (легковая, фургон, автобус, грузовик), шасси и колёса по базе.
+  Блок «Масштаб» измеряет модель, считает множитель до нужного размера (типовой размер класса, метры натуры или мм модели) и применяет его;
+  «Поставить на дорогу» центрирует модель, опускает низ на Z = 0 и поворачивает нос на 90° шагами.
+
 Что делает
   Рядом с ec_model_tools.py (вагоны, здания) этот плагин ведёт объекты автодорог. Объект выбирается в панели списком «Объект»; для каждого вида свои
   роли, точки, правила проверки и числа для паспорта. Сейчас реализован один вид: «Машина» (kind = car). Остальные (дорожный знак, сегмент дороги, светофор)
@@ -22,7 +27,7 @@
 bl_info = {
     "name": "EC road tools",
     "author": "ec-project",
-    "version": (1, 0, 0),
+    "version": (1, 1, 0),
     "blender": (4, 2, 0),
     "location": "3D Viewport > Sidebar (N) > EC Road",
     "description": "Проверка и экспорт моделей автодорог (машины) для ec-project",
@@ -56,6 +61,100 @@ TOL_R = 0.05       # допуск радиуса колеса от габари�
 TOL_AXIS = 0.1     # допуск симметрии колёс оси по X и совпадения по Y, ед.
 
 LAST = {"title": "", "text": "", "lines": []}   # lines: [(ERROR|WARN|INFO|SUMMARY, текст)]
+
+REF_COLLECTION = "EC_ref"
+REF_PREFIX = "EC_ref_road_"   # только эти объекты пересоздаются: эталоны ec_model_tools не трогаются
+UNIT_MM = 10.0                # мм модели H0 в одной единице
+H0 = 87.0
+LANE_W = 5.0                  # полоса Faller H0 50 мм (ATTN_28 Р12)
+MIN_RADIUS = 15.0             # минимальный радиус Faller 150 мм
+REF_LEN = 25.0
+
+# ---------------------------------------------------------------- классы машин
+# Типовые размеры: натурная техника, делённая на 87, в единицах игры. Диапазоны для проверки (мин, макс).
+# chassis: комплект шасси Faller Car System для переделки (ширина и база по каталогу): «Transporter» 21.5 мм, база 28-54 мм;
+# «Bus, LKW» 29 мм, база 38-88 мм. Для легковой комплекта в каталоге не взято.
+CAR_CLASSES = {
+    "car": {"title": "Легковая", "length": 5.2, "width": 2.1, "height": 1.7, "wheelbase": 3.1, "wheel_radius": 0.36,
+            "range": {"length": (4.0, 6.0), "width": (1.7, 2.5), "height": (1.4, 2.2), "wheelbase": (2.5, 3.7), "wheel_radius": (0.28, 0.5)},
+            "chassis": None},
+    "van": {"title": "Фургон, микроавтобус", "length": 6.1, "width": 2.3, "height": 2.5, "wheelbase": 3.9, "wheel_radius": 0.4,
+            "range": {"length": (5.0, 8.0), "width": (2.0, 2.9), "height": (2.0, 3.4), "wheelbase": (2.8, 5.4), "wheel_radius": (0.3, 0.55)},
+            "chassis": {"width": 2.15, "wheelbase": (2.8, 5.4)}},
+    "bus": {"title": "Автобус", "length": 14.0, "width": 2.9, "height": 3.5, "wheelbase": 6.9, "wheel_radius": 0.6,
+            "range": {"length": (9.0, 16.0), "width": (2.5, 3.2), "height": (3.2, 4.2), "wheelbase": (3.8, 8.8), "wheel_radius": (0.45, 0.7)},
+            "chassis": {"width": 2.9, "wheelbase": (3.8, 8.8)}},
+    "truck": {"title": "Грузовик (одиночный)", "length": 11.5, "width": 2.9, "height": 4.4, "wheelbase": 6.0, "wheel_radius": 0.6,
+              "range": {"length": (7.0, 14.0), "width": (2.5, 3.2), "height": (3.0, 4.6), "wheelbase": (3.8, 8.8), "wheel_radius": (0.45, 0.75)},
+              "chassis": {"width": 2.9, "wheelbase": (3.8, 8.8)}},
+}
+DIM_TITLES = {"length": "длина", "width": "ширина", "height": "высота", "wheelbase": "база", "wheel_radius": "радиус колеса"}
+
+
+# ================================================================ чистая математика масштаба и эталонов
+def size_in_units(value, mode):
+    """Известный размер в единицах игры. mode: REAL (метры натуры, делятся на 87) или MM (мм модели H0)"""
+    if value <= 0:
+        raise ValueError("известный размер должен быть больше нуля")
+    if mode == "REAL":
+        return value * 1000.0 / H0 / UNIT_MM
+    if mode == "MM":
+        return value / UNIT_MM
+    raise ValueError("режим размера: REAL или MM")
+
+
+def class_target(class_key, source):
+    """Типовой размер класса для измеряемого источника (LENGTH, WIDTH, HEIGHT, WHEELBASE, WHEEL_D)"""
+    c = CAR_CLASSES[class_key]
+    if source == "WHEEL_D":
+        return 2.0 * c["wheel_radius"]
+    key = source.lower()
+    if key not in ("length", "width", "height", "wheelbase"):
+        raise ValueError("для двух вершин типового размера класса нет: задайте метры натуры или мм модели")
+    return c[key]
+
+
+def scale_factor(measured, target):
+    if measured <= 1e-9:
+        raise ValueError("измеренный размер равен нулю: нечего масштабировать")
+    return target / measured
+
+
+def check_envelope(class_key, nums):
+    """Габарит против полосы и класса: [(уровень, текст)]"""
+    out = []
+    w, h = nums.get("width", 0.0), nums.get("height", 0.0)
+    if w > LANE_W:
+        out.append(("ERROR", "Ширина %.2f больше полосы %.1f: нужен масштаб (блок «Масштаб»)" % (w, LANE_W)))
+    c = CAR_CLASSES.get(class_key)
+    if c is None:
+        return out
+    for key, (lo, hi) in c["range"].items():
+        v = nums.get(key)
+        if v is not None and not lo - 1e-6 <= v <= hi + 1e-6:
+            out.append(("WARN", "Класс «%s»: %s %.2f вне %.2f..%.2f (типовая %.2f)" % (c["title"], DIM_TITLES[key], v, lo, hi, c[key])))
+    ch = c["chassis"]
+    if ch and w and w < ch["width"]:
+        out.append(("INFO", "Ширина %.2f меньше шасси Faller %.2f: настоящую модель на таком шасси не собрать" % (w, ch["width"])))
+    return out
+
+
+def car_refs(class_key):
+    """Эталон машины: [(имя, форма, центр, размер)]; формы: plane, wire, solid, wheel (ось по X: размер (ширина, радиус, радиус))"""
+    c = CAR_CLASSES[class_key]
+    L, W, H, wb, r = c["length"], c["width"], c["height"], c["wheelbase"], c["wheel_radius"]
+    out = [("lane", "plane", (0.0, 0.0, -0.01), (LANE_W, REF_LEN, 0.0)),
+           ("guide", "solid", (0.0, 0.0, -0.02), (0.1, REF_LEN, 0.02)),
+           ("envelope_%s" % class_key, "wire", (0.0, 0.0, H * 0.5), (W, L, H))]
+    ch = c["chassis"]
+    ww = 0.4 if r >= 0.5 else 0.25
+    cw = ch["width"] if ch else W
+    if ch:
+        out.append(("chassis", "wire", (0.0, 0.0, r), (cw, wb + 2.0 * r, 0.3)))
+    for axle, y in (("f", wb * 0.5), ("r", -wb * 0.5)):
+        for side, sx in (("l", -1.0), ("r", 1.0)):
+            out.append(("wheel_%s%s" % (axle, side), "wheel", (sx * (cw - ww) * 0.5, y, r), (ww, r, r)))
+    return out
 
 
 # ================================================================ роли
@@ -97,6 +196,16 @@ class RoadKind:
     def default_points(self, dims):
         """Точки по габариту кузова для «Создать точки»: {роль: (x, y, z)}. Переопределяется"""
         return {}
+
+    def point_name(self, role):
+        return "pt_" + role
+
+    def refs(self, variant):
+        """Эталон вида: [(имя, форма, центр, размер)]. Переопределяется"""
+        return []
+
+    def numbers_text(self, nums):
+        return format_numbers(nums)
 
 
 # ================================================================ Машина
@@ -148,6 +257,9 @@ class CarKind(RoadKind):
     def check(self, snap, opts):
         return check_car(snap, opts)
 
+    def refs(self, variant):
+        return car_refs(variant or "car")
+
     def default_points(self, dims):
         w, ln, h = dims["width"], dims["length"], dims["height"]
         cy = dims["center_y"]
@@ -166,14 +278,159 @@ class CarKind(RoadKind):
         }
 
 
-KINDS = {"car": CarKind()}
+# ================================================================ Индикатор навеса (F2)
+# Модель для RoadDeviceConfig.visual.scene (RoadIndicatorFactory). Лицо в −Y Blender (это +Z Godot, к полотну), основание на Z = 0.
+# Лампы: меши с именем на «Lamp» (первая главная), игра сама ставит им материал. Центр клика: пустышка с именем «Click» (прямой ребёнок кузова).
+# height: (мин, макс) полной высоты; click: высота клика у примитива (None: нажать нельзя); lamps: (x, z) ламп примитива
+INDICATOR_STYLES = {
+    "signal": {"title": "Микросветофор (стоп)", "height": (4.0, 5.2), "lamps": ((0.0, 4.5), (0.0, 4.0)), "click": 4.25, "front": True,
+               "boxes": (("pole", (0.0, 0.0, 1.85), (0.2, 0.2, 3.7)), ("head", (0.0, 0.0, 4.25), (0.5, 0.4, 1.1)))},
+    "bus_stop": {"title": "Знак остановки «H»", "height": (1.2, 1.8), "lamps": ((0.0, 0.7),), "click": 1.05, "front": True,
+                 "boxes": (("pole", (0.0, 0.0, 0.5), (0.2, 0.2, 1.0)), ("plate", (0.0, 0.0, 1.15), (0.64, 0.05, 0.64)))},
+    "parking": {"title": "Знак «P»", "height": (1.2, 1.8), "lamps": ((0.0, 0.62),), "click": 0.95, "front": True,
+                "boxes": (("pole", (0.0, 0.0, 0.45), (0.2, 0.2, 0.9)), ("plate", (0.0, 0.0, 1.2), (0.6, 0.05, 0.6)))},
+    "sensor": {"title": "Тумба сенсора", "height": (0.4, 1.0), "lamps": ((0.0, 0.66),), "click": None, "front": False,
+               "boxes": (("cabinet", (0.0, 0.0, 0.3), (0.8, 0.6, 0.6)),)},
+    "direction": {"title": "Указатель перевода", "height": (1.1, 1.6), "lamps": ((-0.22, 1.1), (0.22, 1.1)), "click": 1.1, "front": True,
+                  "boxes": (("pole", (0.0, 0.0, 0.45), (0.2, 0.2, 0.9)), ("plate", (0.0, 0.0, 1.1), (0.9, 0.05, 0.45)))},
+    "charger": {"title": "Площадка зарядки", "height": (0.1, 0.6), "lamps": ((0.0, 0.3),), "click": 0.3, "front": False,
+                "boxes": (("pad", (0.0, 0.0, 0.075), (1.4, 1.4, 0.15)),)},
+    "marker": {"title": "Метка магнита", "height": (0.05, 0.45), "lamps": ((0.0, 0.2),), "click": 0.2, "front": False,
+               "boxes": (("disc", (0.0, 0.0, 0.05), (0.7, 0.7, 0.1)),)},
+}
+IND_TRI_BUDGET = 2000
+
+
+def indicator_refs(style):
+    """Эталон индикатора: примитивы игры, лампы и край полотна со стороны лица (−Y)"""
+    st = INDICATOR_STYLES[style]
+    out = [("road", "plane", (0.0, -1.0 - LANE_W * 0.5, -0.01), (8.0, LANE_W, 0.0))]
+    out += [(n, "wire", c, sz) for n, c, sz in st["boxes"]]
+    y = -0.2 if st["front"] else 0.0
+    for i, (x, z) in enumerate(st["lamps"]):
+        out.append(("lamp%d" % i, "wire", (x, y, z), (0.34, 0.34, 0.34)))
+    return out
+
+
+class IndicatorKind(RoadKind):
+    key = "indicator"
+    title = "Индикатор навеса"
+    models_subdir = "indicators"
+    tri_budget = IND_TRI_BUDGET
+    roles = [Role("body", "body: стойка или корпус (корень)", "mesh", True, group="body",
+                  hint="Корень модели, origin (0, 0, 0) у основания. Лампы и Click его дети")]
+
+    def check(self, snap, opts):
+        return check_indicator(snap, opts)
+
+    def default_points(self, dims):
+        z = INDICATOR_STYLES[dims.get("variant", "signal")]["click"]
+        return {} if z is None else {"click": (0.0, 0.0, z)}
+
+    def point_name(self, role):
+        return "Click" if role == "click" else "pt_" + role
+
+    def refs(self, variant):
+        return indicator_refs(variant or "signal")
+
+    def numbers_text(self, nums):
+        if "height" not in nums:
+            return []
+        out = ["Габарит: ширина (X) %.2f, глубина (Y) %.2f, высота (Z) %.2f; ламп %d" % (nums["width"], nums["length"], nums["height"], nums.get("lamps", 0))]
+        if "click" in nums:
+            x, y, z = nums["click"]
+            out.append("Click в Godot: (%.2f, %.2f, %.2f)" % (x, z, -y))
+        out.append("RoadDeviceConfig.visual: style = %s, scene = этот .glb, scale = 1" % nums.get("style", ""))
+        out.append("Треугольников: %d" % nums.get("triangles", 0))
+        return out
+
+
+KINDS = {"car": CarKind(), "indicator": IndicatorKind()}
+
+
+def check_indicator(snap, opts):
+    L = []
+    nums = {}
+    by_name = {o["name"]: o for o in snap}
+    style = opts.get("variant") or "signal"
+    st = INDICATOR_STYLES[style]
+
+    def err(t):
+        L.append(("ERROR", t))
+
+    def warn(t):
+        L.append(("WARN", t))
+
+    if abs(float(opts.get("unit_scale", 1.0)) - 1.0) > 1e-6:
+        err("Unit Scale сцены должен быть 1.0")
+    bodies = [o for o in snap if o.get("role") == "body"]
+    if len(bodies) != 1:
+        err("Нужен ровно один объект с ролью body, найдено %d" % len(bodies))
+        return L, nums
+    body = bodies[0]
+    model = [o for o in snap if o["name"] == body["name"] or _is_descendant(by_name, o, body["name"])]
+    if body.get("parent"):
+        err("Кузов должен быть корнем (без родителя)")
+    if max(abs(c) for c in body["loc"]) > 0.05 or max(abs(c) for c in body["rot"]) > 1e-4 or max(abs(c - 1.0) for c in body["scale"]) > 1e-4:
+        err("«%s»: origin должен быть (0, 0, 0), поворот и масштаб применены" % body["name"])
+    for o in model:
+        if DEFAULT_NAMES.match(o["name"]):
+            err("«%s»: имя по умолчанию, назовите осмысленно" % o["name"])
+        if DUP_SUFFIX.search(o["name"]):
+            warn("«%s»: суффикс .001 в имени" % o["name"])
+    meshes = [o for o in model if o["type"] == "MESH"]
+    if not meshes:
+        err("В модели нет мешей")
+        return L, nums
+    mn = [min(o["bmin"][i] for o in meshes) for i in range(3)]
+    mx = [max(o["bmax"][i] for o in meshes) for i in range(3)]
+    nums.update({"width": mx[0] - mn[0], "length": mx[1] - mn[1], "height": mx[2] - mn[2], "style": style, "variant": style})
+    if abs(mn[2]) > TOL_Z:
+        err("Основание на Z = %.2f, нужно 0" % mn[2])
+    lo, hi = st["height"]
+    if not lo <= nums["height"] <= hi:
+        warn("Высота %.2f вне %.2f..%.2f для «%s»" % (nums["height"], lo, hi, st["title"]))
+    if max(nums["width"], nums["length"]) > 2.0:
+        warn("Основание %.2f x %.2f больше 2 ед.: заденет полотно" % (nums["width"], nums["length"]))
+    if body["name"].startswith("Lamp"):
+        err("Корпус нельзя называть на «Lamp»: игра примет его за лампу")
+    lamps = sorted((o for o in meshes if o is not body and o["name"].startswith("Lamp")), key=lambda o: o["name"])
+    nums["lamps"] = len(lamps)
+    need = len(st["lamps"])
+    if len(lamps) < need:
+        err("Ламп (меши «Lamp…») %d, нужно %d" % (len(lamps), need))
+    elif len(lamps) > need:
+        warn("Ламп %d, для вида нужно %d: лишние получат цвет первой" % (len(lamps), need))
+    centers = [[(o["bmin"][i] + o["bmax"][i]) * 0.5 for i in range(3)] for o in lamps]
+    for o, c in zip(lamps, centers):
+        d = max(o["bmax"][i] - o["bmin"][i] for i in range(3))
+        if not 0.15 <= d <= 0.5:
+            warn("«%s»: размер лампы %.2f, по H0 0.3..0.4" % (o["name"], d))
+        if st["front"] and c[1] >= 0.0:
+            warn("«%s»: лампа не на лицевой стороне (лицо в −Y)" % o["name"])
+    if need == 2 and len(lamps) >= 2:
+        if style == "signal" and centers[0][2] <= centers[1][2]:
+            err("Lamp0 (красная) должна быть выше Lamp1 (зелёная)")
+        if style == "direction" and centers[0][0] >= centers[1][0]:
+            err("Lamp0 (левая стрелка) должна быть левее Lamp1 (меньший X)")
+    click = [o for o in model if o["name"] == "Click"]
+    if click:
+        nums["click"] = tuple(click[0]["loc"])
+        if click[0].get("parent") != body["name"]:
+            err("«Click» должен быть прямым ребёнком кузова")
+    elif st["click"] is not None:
+        warn("Нет пустышки «Click»: клик встанет на высоте 1 ед.")
+    nums["triangles"] = sum(int(o.get("tris", 0)) for o in meshes)
+    if nums["triangles"] > IND_TRI_BUDGET:
+        warn("Треугольников %d, бюджет индикатора %d" % (nums["triangles"], IND_TRI_BUDGET))
+    return L, nums
 
 
 # ================================================================ чистая проверка по снимку сцены
 # Снимок: список словарей-объектов
 #   {name, type ("MESH"|"EMPTY"|"OTHER"), role, parent (имя или None), loc (мировая позиция), rot (локальный Euler, рад), scale (локальный),
 #    bmin, bmax (мировой габарит меша; у пустышки равны loc), tris, mats [имена материалов], uv (число карт), props {radius, steer, driven}, actions [имена]}
-# opts: {"unit_scale": 1.0}
+# opts: {"unit_scale": 1.0, "variant": класс машины или вид индикатора, можно не задавать}
 
 def _role_objs(snap, rx):
     return [o for o in snap if o.get("role") and rx.match(o["role"])]
@@ -365,6 +622,7 @@ def check_car(snap, opts):
     if mats and not any(m.startswith("paint_") for m in mats):
         warn("Нет материалов paint_*: кузов нельзя перекрасить в игре")
     nums["triangles"] = tris
+    L.extend(check_envelope(opts.get("variant"), nums))
     if tris > 2 * kind.tri_budget:
         err("Треугольников %d, бюджет машины %d (ошибка выше двойного)" % (tris, kind.tri_budget))
     elif tris > kind.tri_budget:
@@ -399,7 +657,7 @@ def run_check(kind_key, snap, opts):
     lines, nums = kind.check(snap, opts)
     errs = sum(1 for lv, _ in lines if lv == "ERROR")
     warns = sum(1 for lv, _ in lines if lv == "WARN")
-    for t in format_numbers(nums):
+    for t in kind.numbers_text(nums):
         lines.append(("INFO", t))
     lines.append(("SUMMARY", "Ошибок %d, предупреждений %d" % (errs, warns)))
     return lines, nums, errs
@@ -465,11 +723,15 @@ if HAVE_BPY:
             pass
         print(text)
 
+    def _opts(scene):
+        s = settings(scene)
+        return {"unit_scale": scene.unit_settings.scale_length, "variant": s.car_class if s.kind == "car" else s.ind_style}
+
     def do_check(scene=None):
         scene = scene or bpy.context.scene
         kind_key = settings(scene).kind
         snap = snapshot_scene(scene)
-        lines, nums, errs = run_check(kind_key, snap, {"unit_scale": scene.unit_settings.scale_length})
+        lines, nums, errs = run_check(kind_key, snap, _opts(scene))
         _show("Проверка: %s" % KINDS[kind_key].title, lines)
         return errs, nums
 
@@ -595,7 +857,7 @@ if HAVE_BPY:
                 return {"CANCELLED"}
             kind = KINDS[settings().kind]
             snap = snapshot_scene(scene)
-            _, nums = kind.check(snap, {"unit_scale": scene.unit_settings.scale_length})
+            _, nums = kind.check(snap, _opts(scene))
             if "length" not in nums:
                 self.report({"ERROR"}, "Не удалось определить габарит")
                 return {"CANCELLED"}
@@ -604,7 +866,10 @@ if HAVE_BPY:
             for role, pos in kind.default_points(nums).items():
                 if role in have:
                     continue
-                e = bpy.data.objects.new("pt_" + role, None)
+                name = kind.point_name(role)
+                if name in scene.objects:
+                    continue
+                e = bpy.data.objects.new(name, None)
                 e.empty_display_type = "ARROWS" if role.startswith(("headlight", "taillight", "turn")) else "PLAIN_AXES"
                 e.empty_display_size = 0.4
                 context.collection.objects.link(e)
@@ -613,6 +878,249 @@ if HAVE_BPY:
                 e["role"] = role
                 made += 1
             self.report({"INFO"}, "Создано точек: %d" % made)
+            return {"FINISHED"}
+
+    def _ref_mesh(name, shape, size):
+        sx, sy, sz = size[0] * 0.5, size[1] * 0.5, size[2] * 0.5
+        me = bpy.data.meshes.new(name)
+        if shape == "plane":
+            me.from_pydata([(-sx, -sy, 0), (sx, -sy, 0), (sx, sy, 0), (-sx, sy, 0)], [], [(0, 1, 2, 3)])
+        elif shape == "wheel":   # цилиндр с осью по X: size = (ширина, радиус, радиус)
+            n, r = 20, size[1]
+            v = [(x, r * math.cos(math.tau * i / n), r * math.sin(math.tau * i / n)) for x in (-sx, sx) for i in range(n)]
+            f = [(i, (i + 1) % n, (i + 1) % n + n, i + n) for i in range(n)]
+            me.from_pydata(v, [], f + [tuple(range(n - 1, -1, -1)), tuple(range(n, 2 * n))])
+        else:
+            v = [(x, y, z) for x in (-sx, sx) for y in (-sy, sy) for z in (-sz, sz)]
+            me.from_pydata(v, [], [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)])
+        me.update()
+        return me
+
+    def clear_refs():
+        for o in list(bpy.data.objects):
+            if o.name.startswith(REF_PREFIX):
+                me = o.data
+                bpy.data.objects.remove(o, do_unlink=True)
+                if me is not None and me.users == 0:
+                    bpy.data.meshes.remove(me)
+
+    def make_refs(scene):
+        s = settings(scene)
+        clear_refs()
+        col = bpy.data.collections.get(REF_COLLECTION) or bpy.data.collections.new(REF_COLLECTION)
+        if col.name not in scene.collection.children:
+            scene.collection.children.link(col)
+        refs = KINDS[s.kind].refs(_opts(scene)["variant"])
+        for name, shape, center, size in refs:
+            ob = bpy.data.objects.new(REF_PREFIX + name, _ref_mesh(REF_PREFIX + name, shape, size))
+            ob.location = center
+            col.objects.link(ob)
+            ob.display_type = "WIRE" if shape == "wire" else "SOLID"
+            ob.color = (0.15, 0.6, 1.0, 0.35)
+            ob.hide_select = True
+            ob.hide_render = True
+        return len(refs)
+
+    class EC_OT_road_refs(bpy.types.Operator):
+        bl_idname = "ec_road.refs"
+        bl_label = "Эталон"
+        bl_description = "Коллекция EC_ref: полоса, габарит, шасси и колёса класса (или примитивы индикатора). Мышью не выбирается, в экспорт не входит"
+        bl_options = {"REGISTER", "UNDO"}
+
+        def execute(self, context):
+            self.report({"INFO"}, "Эталонных объектов: %d" % make_refs(context.scene))
+            return {"FINISHED"}
+
+    class EC_OT_road_refs_clear(bpy.types.Operator):
+        bl_idname = "ec_road.refs_clear"
+        bl_label = "Убрать эталон"
+        bl_options = {"REGISTER", "UNDO"}
+
+        def execute(self, context):
+            clear_refs()
+            return {"FINISHED"}
+
+    # ---------------------------------------------------------------- масштаб и постановка
+    def _model(scene):
+        body = _body(scene)
+        return (body, [body] + list(body.children_recursive)) if body else (None, [])
+
+    def _fcurves(act):
+        fcs = list(getattr(act, "fcurves", None) or [])
+        if not fcs:   # слоистые действия Blender 4.4 и новее
+            for layer in getattr(act, "layers", []):
+                for strip in layer.strips:
+                    for bag in getattr(strip, "channelbags", []):
+                        fcs += list(bag.fcurves)
+        return fcs
+
+    def scale_model(scene, f):
+        """Кузов и все части в f раз вокруг начала мира: меши, положения, ключи положения, radius колёс"""
+        _, objs = _model(scene)
+        meshes, actions = set(), set()
+        for o in objs:
+            if o.type == "MESH":
+                if o.data.users > 1 and any(u.data is o.data and u not in objs for u in scene.objects):
+                    o.data = o.data.copy()
+                if o.data.name not in meshes:
+                    meshes.add(o.data.name)
+                    o.data.transform(Matrix.Scale(f, 4))
+                    o.data.update()
+            elif o.type == "EMPTY":
+                o.empty_display_size *= f
+            o.location = o.location * f
+            mpi = o.matrix_parent_inverse.copy()
+            mpi.translation = mpi.translation * f
+            o.matrix_parent_inverse = mpi
+            if "radius" in o.keys():
+                o["radius"] = round(float(o["radius"]) * f, 3)
+            act = o.animation_data.action if o.animation_data else None
+            if act is not None and act.name not in actions:
+                actions.add(act.name)
+                for fc in _fcurves(act):
+                    if fc.data_path == "location":
+                        for kp in fc.keyframe_points:
+                            kp.co[1] *= f
+                            kp.handle_left[1] *= f
+                            kp.handle_right[1] *= f
+                        fc.update()
+        bpy.context.view_layer.update()
+        return len(objs)
+
+    def place_model(scene, turn_deg=0.0):
+        """Поворот вокруг вертикали, центр габарита в X = Y = 0, низ на Z = 0, origin кузова в (0, 0, 0). Поворот и масштаб кузова запекаются"""
+        body, objs = _model(scene)
+        vl = bpy.context.view_layer
+        vl.update()
+        rot = Matrix.Rotation(math.radians(turn_deg), 4, "Z")
+        world = {o: o.matrix_world.copy() for o in objs}
+        pts = [rot @ world[o] @ Vector(c) for o in objs if o.type == "MESH" for c in o.bound_box]
+        if not pts:
+            return False
+        lo = [min(p[i] for p in pts) for i in range(3)]
+        hi = [max(p[i] for p in pts) for i in range(3)]
+        move = Matrix.Translation(Vector((-(lo[0] + hi[0]) * 0.5, -(lo[1] + hi[1]) * 0.5, -lo[2]))) @ rot
+        bake = move @ world[body]
+        if body.data.users > 1:
+            body.data = body.data.copy()
+        body.data.transform(bake)
+        if bake.determinant() < 0.0:
+            body.data.flip_normals()
+        body.data.update()
+        body.parent = None
+        body.matrix_world = Matrix.Identity(4)
+        vl.update()
+        for o in body.children:   # только прямые дети: глубже они следуют за родителем
+            o.matrix_parent_inverse = Matrix.Identity(4)
+            o.matrix_world = move @ world[o]
+        vl.update()
+        return True
+
+    class EC_OT_road_place(bpy.types.Operator):
+        bl_idname = "ec_road.place"
+        bl_label = "Поставить на дорогу"
+        bl_description = "Центр в X = Y = 0, низ на Z = 0, origin кузова в начале; «±90°» ещё и поворачивает нос"
+        bl_options = {"REGISTER", "UNDO"}
+        turn: FloatProperty(default=0.0)
+
+        def execute(self, context):
+            body = _body(context.scene)
+            if body is None or body.type != "MESH":
+                self.report({"ERROR"}, "Нужен один меш с ролью body")
+                return {"CANCELLED"}
+            if not place_model(context.scene, self.turn):
+                return {"CANCELLED"}
+            return {"FINISHED"}
+
+    def measure(context):
+        """(размер в единицах, ошибка или None) по источнику s.scale_src"""
+        s = settings()
+        src = s.scale_src
+        ob = context.active_object
+        if src == "VERTS":
+            if ob is None or ob.type != "MESH":
+                return 0.0, "Выберите меш и две вершины в Edit Mode"
+            if ob.mode == "EDIT":
+                ob.update_from_editmode()
+            v = [ob.matrix_world @ p.co for p in ob.data.vertices if p.select]
+            return ((v[0] - v[1]).length, None) if len(v) == 2 else (0.0, "Нужно ровно 2 выделенных вершины")
+        if src == "WHEEL_D":
+            if ob is None or ob.type != "MESH":
+                return 0.0, "Сделайте активным меш колеса"
+            bmn, bmx = _bbox(ob)
+            return bmx[2] - bmn[2], None
+        _, objs = _model(context.scene)
+        if not objs:
+            return 0.0, "Нужен один объект с ролью body"
+        if src == "WHEELBASE":
+            ys = [o.matrix_world.translation.y for o in objs if (_role(o) or "").startswith("wheel_")]
+            if not ys or max(ys) - min(ys) < TOL_AXIS:
+                return 0.0, "Нужны роли wheel_<n> на двух осях"
+            return max(ys) - min(ys), None
+        boxes = [_bbox(o) for o in objs if o.type == "MESH"]
+        i = {"WIDTH": 0, "LENGTH": 1, "HEIGHT": 2}[src]
+        return max(b[1][i] for b in boxes) - min(b[0][i] for b in boxes), None
+
+    class EC_OT_road_measure(bpy.types.Operator):
+        bl_idname = "ec_road.measure"
+        bl_label = "Измерить"
+        bl_description = "Считает множитель до нужного размера и пишет его в поле «Множитель». Модель не меняет"
+
+        def execute(self, context):
+            s = settings()
+            val, err = measure(context)
+            if err:
+                self.report({"ERROR"}, err)
+                return {"CANCELLED"}
+            try:
+                tgt = class_target(s.car_class, s.scale_src) if s.target_mode == "CLASS" else size_in_units(s.target_value, s.target_mode)
+                s.scale_factor = scale_factor(val, tgt)
+            except ValueError as e:
+                self.report({"ERROR"}, str(e))
+                return {"CANCELLED"}
+            self.report({"INFO"}, "Измерено %.3f, нужно %.3f: множитель ×%.5f" % (val, tgt, s.scale_factor))
+            return {"FINISHED"}
+
+    class EC_OT_road_scale(bpy.types.Operator):
+        bl_idname = "ec_road.scale"
+        bl_label = "Масштабировать модель"
+        bl_description = "Кузов и части на «Множитель» вокруг начала координат; radius колёс тоже. Эталон не меняется"
+        bl_options = {"REGISTER", "UNDO"}
+
+        def execute(self, context):
+            s = settings()
+            f = s.scale_factor
+            if _body(context.scene) is None or not 0.001 <= f <= 1000.0 or abs(f - 1.0) < 1e-5:
+                self.report({"ERROR"}, "Нужны body и множитель, отличный от 1")
+                return {"CANCELLED"}
+            n = scale_model(context.scene, f)
+            s.scale_factor = 1.0
+            self.report({"INFO"}, "Масштаб ×%.5f, объектов: %d" % (f, n))
+            return {"FINISHED"}
+
+    class EC_OT_road_lamps(bpy.types.Operator):
+        bl_idname = "ec_road.make_lamps"
+        bl_label = "Лампы из выделенных"
+        bl_description = "Выделенные меши ламп становятся Lamp0, Lamp1 (сверху вниз, слева направо) и детьми кузова"
+        bl_options = {"REGISTER", "UNDO"}
+
+        def execute(self, context):
+            body = _body(context.scene)
+            sel = [o for o in _selected_meshes(context) if o is not body]
+            if body is None or not sel:
+                self.report({"ERROR"}, "Нужны body и выделенные меши ламп")
+                return {"CANCELLED"}
+
+            def key(o):
+                bmn, bmx = _bbox(o)
+                return (-round((bmn[2] + bmx[2]) * 5), bmn[0] + bmx[0])
+            sel.sort(key=key)
+            for i, o in enumerate(sel):
+                o.name = "ec_tmp_lamp%d" % i
+            for i, o in enumerate(sel):
+                o.name = "Lamp%d" % i
+                _parent_keep(o, body)
+            self.report({"INFO"}, "Ламп: %d" % len(sel))
             return {"FINISHED"}
 
     class EC_OT_road_check(bpy.types.Operator):
@@ -649,28 +1157,28 @@ if HAVE_BPY:
         path = export_path(scene)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         body = _body(scene)
-        keep = []
-        for o in scene.objects:   # экспортируется только кузов с вложенным: чужое скрываем на время
-            inside = o is body or (o.parent is not None and _chain_has(o, body))
-            if not inside and not o.hide_get():
-                o.hide_set(True)
-                keep.append(o)
+        model = [body] + list(body.children_recursive)
+        vl = bpy.context.view_layer
+        selected = [o for o in vl.objects if o.select_get()]
+        hidden = [o for o in model if o.hide_get()]
+        for o in vl.objects:
+            o.select_set(False)
+        for o in model:   # эталоны и чужие объекты не выделены и в файл не попадают
+            o.hide_set(False)
+            o.select_set(True)
+        kw = _gltf_kwargs(path)
+        kw["use_selection"] = True
         try:
-            bpy.ops.export_scene.gltf(**_gltf_kwargs(path))
+            bpy.ops.export_scene.gltf(**kw)
         finally:
-            for o in keep:
-                o.hide_set(False)
+            for o in vl.objects:
+                o.select_set(False)
+            for o in hidden:
+                o.hide_set(True)
+            for o in selected:
+                if not o.hide_get():
+                    o.select_set(True)
         return True, path
-
-    def _chain_has(o, body):
-        p = o.parent
-        n = 0
-        while p is not None and n < 64:
-            if p is body:
-                return True
-            p = p.parent
-            n += 1
-        return False
 
     class EC_OT_road_export(bpy.types.Operator):
         bl_idname = "ec_road.export"
@@ -705,6 +1213,15 @@ if HAVE_BPY:
         kind: EnumProperty(name="Объект", items=_kind_items)
         role_template: EnumProperty(name="Шаблон роли", items=_role_items)
         custom_role: StringProperty(name="Своя роль", default="")
+        car_class: EnumProperty(name="Класс", items=[(k, v["title"], "") for k, v in CAR_CLASSES.items()], default="car",
+                                description="Задаёт эталон, диапазоны проверки и типовые размеры масштаба")
+        ind_style: EnumProperty(name="Вид", items=[(k, v["title"], "") for k, v in INDICATOR_STYLES.items()], default="signal")
+        scale_src: EnumProperty(name="Измерять", items=[("LENGTH", "Длина (Y)", ""), ("WIDTH", "Ширина (X)", ""), ("HEIGHT", "Высота (Z)", ""),
+                                ("WHEELBASE", "База", ""), ("WHEEL_D", "Диаметр активного колеса", ""), ("VERTS", "Две вершины", "")], default="LENGTH")
+        target_mode: EnumProperty(name="Нужный размер", items=[("CLASS", "Типовой для класса", ""), ("REAL", "Метры натуры (1:87)", ""),
+                                  ("MM", "Мм модели H0", "")], default="CLASS")
+        target_value: FloatProperty(name="Значение", default=4.5, min=0.001, precision=3)
+        scale_factor: FloatProperty(name="Множитель", default=1.0, min=0.001, max=1000.0, precision=5)
         steer_front: BoolProperty(name="Передняя ось рулевая", default=True)
         drive: EnumProperty(name="Привод", items=[("REAR", "Задний", ""), ("FRONT", "Передний", ""), ("ALL", "Полный", ""), ("NONE", "Нет", "")], default="REAR")
         export_path: StringProperty(name="Путь экспорта", subtype="FILE_PATH", default="",
@@ -723,6 +1240,11 @@ if HAVE_BPY:
             kind = KINDS[s.kind]
             lay = self.layout
             lay.prop(s, "kind")
+            car = kind.key == "car"
+            lay.prop(s, "car_class" if car else "ind_style")
+            row = lay.row(align=True)
+            row.operator("ec_road.refs", icon="MESH_GRID")
+            row.operator("ec_road.refs_clear", text="", icon="X")
             b = lay.box()
             b.label(text="1. Роли")
             b.prop(s, "role_template", text="")
@@ -734,11 +1256,27 @@ if HAVE_BPY:
             b = lay.box()
             b.label(text="2. Подготовка")
             b.operator("ec_road.apply_transforms")
-            if kind.key == "car":
+            row = b.row(align=True)
+            row.operator("ec_road.place").turn = 0.0
+            row.operator("ec_road.place", text="+90°").turn = 90.0
+            row.operator("ec_road.place", text="−90°").turn = -90.0
+            if car:
                 b.prop(s, "steer_front")
                 b.prop(s, "drive")
                 b.operator("ec_road.make_wheels")
-            b.operator("ec_road.make_points")
+                b.operator("ec_road.make_points")
+                sc = lay.box()
+                sc.label(text="Масштаб")
+                sc.prop(s, "scale_src")
+                sc.prop(s, "target_mode")
+                if s.target_mode != "CLASS":
+                    sc.prop(s, "target_value")
+                sc.operator("ec_road.measure", icon="DRIVER_DISTANCE")
+                sc.prop(s, "scale_factor")
+                sc.operator("ec_road.scale", icon="FULLSCREEN_ENTER")
+            else:
+                b.operator("ec_road.make_lamps")
+                b.operator("ec_road.make_points", text="Создать Click")
             b = lay.box()
             b.label(text="3. Проверка")
             b.operator("ec_road.check")
@@ -758,6 +1296,7 @@ if HAVE_BPY:
             b.operator("ec_road.export")
 
     CLASSES = (ECRoadSettings, EC_OT_road_assign_role, EC_OT_road_clear_role, EC_OT_road_apply, EC_OT_road_wheels, EC_OT_road_points,
+               EC_OT_road_refs, EC_OT_road_refs_clear, EC_OT_road_place, EC_OT_road_measure, EC_OT_road_scale, EC_OT_road_lamps,
                EC_OT_road_check, EC_OT_road_export, EC_OT_road_copy, EC_PT_road)
 
     def register():
@@ -782,6 +1321,8 @@ def main_cli(args):
     kind = args[args.index("--kind") + 1] if "--kind" in args else "car"
     register()
     bpy.context.scene.ec_road.kind = kind
+    if "--variant" in args:
+        setattr(bpy.context.scene.ec_road, "car_class" if kind == "car" else "ind_style", args[args.index("--variant") + 1])
     errs, _ = do_check()
     if cmd == "export" and errs == 0:
         if "--id" in args:
