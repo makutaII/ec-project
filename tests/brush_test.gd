@@ -735,7 +735,7 @@ func _test_materials() -> void:
 	busy.visible_fn = func() -> int: return 0xFFFF
 	var libs := MaterialLibrary.entries()
 	for i in FieldMaterials.MAX_SLOTS - FieldMaterials.SLOT_FIRST:
-		busy.variant_of(FieldMaterials.SLOT_BASE, Color.WHITE, 1.0 + i)
+		busy.variant_of(FieldMaterials.SLOT_BASE, Color.WHITE, 8.0 + i)
 	check("палитра: занята, выбор отклоняется с сообщением", busy.choose(libs[0].path) == -1 and busy.full_note() != "")
 	var oids: Array = []
 	var otitles: Array = []
