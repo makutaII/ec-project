@@ -11,7 +11,7 @@ class_name CarRules extends Resource
 ## Типы ворот: G1 отказ, G2 помощь, G3 последствие, G4 магия (ATTN_GDD).
 
 ## Что делает машина в конце направляющего провода. TURN_AROUND: разворачивается, если есть разворот (U-образный сегмент), иначе встаёт. HALT: встаёт.
-## COAST: едет по инерции прямо и уходит с дороги (шаг D1)
+## COAST: уходит с дороги прямо; пока физики вне провода нет, ведёт себя как HALT (ATTN_28 §28.12)
 enum EndOfRoad { TURN_AROUND, HALT, COAST }
 
 ## Какой пресет описывают опции: simple, standard, realistic или custom (опции правили вручную)
@@ -24,8 +24,6 @@ enum EndOfRoad { TURN_AROUND, HALT, COAST }
 @export var merge_assist := true
 ## G3. Перекрытие кузовов даёт аварию (обе машины встают, обломок остаётся). false: машины не бьются
 @export var crashes := true
-## G3. После аварии виновная машина с работающим мотором продолжает давить на обломок и толкает его вдоль провода, пока обе не съедут с него (вариант b) C4). false: обе просто стоят
-@export var crash_push := false
 ## G3. Конец дороги: разворот, остановка или уход с дороги по инерции
 @export var end_of_road: EndOfRoad = EndOfRoad.HALT
 ## G4. Дорожные датчики и катушки обязательны (привод перевода и остановка автобуса без сенсора не работают). false: срабатывают по флагу автобуса сами
@@ -39,14 +37,14 @@ enum EndOfRoad { TURN_AROUND, HALT, COAST }
 
 ## Ключи опций (без `preset`): по ним сравнивают с пресетом и пишут в сейв
 const OPTION_KEYS: Array[StringName] = [
-	&"virtual_controller", &"distance_assist", &"merge_assist", &"crashes", &"crash_push", &"end_of_road", &"sensors_required", &"devices_required", &"battery", &"emergency_timeout",
+	&"virtual_controller", &"distance_assist", &"merge_assist", &"crashes", &"end_of_road", &"sensors_required", &"devices_required", &"battery", &"emergency_timeout",
 ]
 
 
 func to_dict() -> Dictionary:
 	return {
 		"preset": String(preset), "virtual_controller": virtual_controller, "distance_assist": distance_assist, "merge_assist": merge_assist,
-		"crashes": crashes, "crash_push": crash_push, "end_of_road": int(end_of_road), "sensors_required": sensors_required, "devices_required": devices_required,
+		"crashes": crashes, "end_of_road": int(end_of_road), "sensors_required": sensors_required, "devices_required": devices_required,
 		"battery": battery, "emergency_timeout": emergency_timeout,
 	}
 
@@ -59,7 +57,6 @@ static func from_dict(d: Dictionary) -> CarRules:
 	r.distance_assist = bool(d.get("distance_assist", r.distance_assist))
 	r.merge_assist = bool(d.get("merge_assist", r.merge_assist))
 	r.crashes = bool(d.get("crashes", r.crashes))
-	r.crash_push = bool(d.get("crash_push", r.crash_push))
 	r.end_of_road = clampi(int(d.get("end_of_road", int(r.end_of_road))), 0, 2) as EndOfRoad
 	r.sensors_required = bool(d.get("sensors_required", r.sensors_required))
 	r.devices_required = bool(d.get("devices_required", r.devices_required))

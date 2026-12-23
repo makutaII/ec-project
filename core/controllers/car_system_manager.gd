@@ -18,13 +18,6 @@ const TICK := 1.0 / TICK_HZ
 const CELL := 6.0
 ## Кузова считаются чуть меньше, чтобы касание без перекрытия не было аварией
 const BODY_SHRINK := 0.95
-## F1: вагон медленнее этой скорости считается стоящим (ю/с); поезд выталкивает машину не дальше этого за тик (ю)
-const TRAIN_MIN_SPEED := 0.3
-const TRAIN_PUSH_CAP := 3.0
-var _wagon_prev: Dictionary = {}   # id вагона -> [положение тела, номер физического кадра]
-var _wagon_vel: Dictionary = {}    # id вагона -> скорость за этот тик
-## F1: на сколько ю шире коробки машины ищем вагоны заранее, чтобы знать их скорость к моменту касания
-const TRAIN_NEAR := 8.0
 ## Разница высот, выше которой машины на разных уровнях (эстакада над дорогой) не сталкиваются, ю
 const LEVEL_GAP := 1.5
 
@@ -35,9 +28,6 @@ signal ticked(dt: float)
 signal crashed(culprit: C_RoadVehicle, victim: C_RoadVehicle, reason: StringName)
 ## XX claude-car C4: машина врезалась в обломок уже идущей аварии (цепочка): новой аварии нет, машина вступает в группу
 signal crash_joined(vehicle: C_RoadVehicle, debris: C_RoadVehicle, group: int)
-## F1: машину ударил вагон поезда (или она врезалась в вагон); поезд не реагирует. train_name название вагона
-signal crashed_by_train(victim: C_RoadVehicle, train_name: String, rel_speed: float)
-
 ## Сколько аварий было с начала сессии
 var crash_count := 0
 ## XX claude-car C4: группы аварий. Номер -> {id, culprit, victim, reason, members (машины в аварии), chain (сколько присоединилось), names (виновная и пострадавшая первой аварии)}.
@@ -478,8 +468,8 @@ func _check_crashes() -> void:
 	var grid := {}
 	var list: Array[C_RoadVehicle] = []
 	for v in _vehicles:
-		if v.mode == C_RoadVehicle.Mode.OFF_ROAD or v.mode == C_RoadVehicle.Mode.FREE or v.is_held() or not v.entity.is_inside_tree():
-			continue   # D7: машина вне провода (FREE) контактов не считает аварией: она упирается и толкает (C_RoadVehicle._probe_free)
+		if v.mode == C_RoadVehicle.Mode.OFF_ROAD or v.is_held() or not v.entity.is_inside_tree():
+			continue
 		list.append(v)
 		var p := v.entity.global_position
 		var key := Vector2i(floori(p.x / CELL), floori(p.z / CELL))
@@ -496,47 +486,6 @@ func _check_crashes() -> void:
 					if b.get_instance_id() <= a.get_instance_id():
 						continue   # каждую пару один раз
 					_check_pair(a, b)
-	_check_trains(TICK)   # F1: машины и вагоны (вагон и FREE-машины считаются отдельно от пар на проводе)
-
-
-## F1 (ATTN_28 P5): машина и вагон. Решения автора: поезд не реагирует, машина получает аварию везде, где её ударили (опция `crashes`, у «Простого» выключена).
-## Вагон это твёрдое тело на слое `trains` (коробка вагона по шасси), машина проверяется своей коробкой по курсу, чуть поменьше (BODY_SHRINK).
-## Едущий вагон (скорость от TRAIN_MIN_SPEED) сбивает машину: авария записывается один раз за эпизод, машина слетает с провода (`C_RoadVehicle.knock`) и
-## дальше скользит по ходу поезда, а поезд выталкивает её перед собой (`CarContact.exit_distance`, не больше TRAIN_PUSH_CAP за тик). Стоящий вагон: едущая в него
-## машина разбивается на месте. Машина вне дороги просто сдвигается. Разные уровни (эстакада над рельсами) отсекает сама коробка по высоте
-func _check_trains(dt: float) -> void:
-	var space := get_viewport().get_world_3d().direct_space_state
-	var mask := Global.active_layers([&"trains"])
-	var box := BoxShape3D.new()
-	_wagon_vel.clear()
-	for v in _vehicles:
-		if not is_instance_valid(v) or v.is_held() or v.entity == null or not v.entity.is_inside_tree():
-			continue
-		var cf := v._config()
-		var f3 := v._heading()
-		var h := maxf(cf.height * 0.8, 0.5)
-		box.size = Vector3(v.body_width() * BODY_SHRINK, h, v.body_length() * BODY_SHRINK)
-		var params := PhysicsShapeQueryParameters3D.new()
-		params.shape = box
-		params.transform = Transform3D(Basis.looking_at(f3, Vector3.UP), v.entity.global_position + Vector3.UP * (h * 0.5 + 0.1))
-		params.collision_mask = mask
-		params.collide_with_bodies = true
-		params.collide_with_areas = false
-		# сначала широкая коробка: запоминаем вагоны рядом и их скорость по смещению за тик, затем точная: касание
-		var tight := box.size
-		box.size = tight + Vector3(TRAIN_NEAR * 2.0, 0.0, TRAIN_NEAR * 2.0)
-		for hit in space.intersect_shape(params, 32):
-			var near := wagon_of(hit.get("collider") as Node)
-			if near != null and not _wagon_vel.has(near.get_instance_id()):
-				var tv := near.get_comp(C_TrainVisual) as C_TrainVisual
-				_wagon_vel[near.get_instance_id()] = _wagon_velocity(near, tv.rb if tv != null else null)
-		box.size = tight
-		for hit in space.intersect_shape(params, 4):
-			var wagon := wagon_of(hit.get("collider") as Node)
-			if wagon == null:
-				continue
-			_train_contact(v, wagon, dt)
-			break
 
 
 ## Вагон (сущность с шасси), которому принадлежит тело; null, если это не вагон
@@ -545,104 +494,6 @@ func wagon_of(node: Node) -> Entity:
 		node = node.get_parent()
 	var e := node as Entity
 	return e if e != null and e.has_comp(C_Chassis) else null
-
-
-## Скорость вагона по плоскости, ю/с: по смещению тела с прошлого тика, если вагон тогда был рядом (не старше 12 физических кадров), иначе у шасси
-func _wagon_velocity(wagon: Entity, rb: RigidBody3D) -> Vector3:
-	var ch := wagon.get_comp(C_Chassis) as C_Chassis
-	var vel := Vector3(ch.current_velocity_3d.x, 0.0, ch.current_velocity_3d.z) if ch != null else Vector3.ZERO
-	if rb == null:
-		return vel
-	var id := wagon.get_instance_id()
-	var frame := Engine.get_physics_frames()
-	var prev: Array = _wagon_prev.get(id, [])
-	if not prev.is_empty():
-		var age: int = frame - int(prev[1])
-		if age > 0 and age <= 12:
-			var d: Vector3 = (rb.global_position - (prev[0] as Vector3)) * (float(Engine.physics_ticks_per_second) / float(age))
-			vel = Vector3(d.x, 0.0, d.z)
-	_wagon_prev[id] = [rb.global_position, frame]
-	return vel
-
-
-## Прямоугольник вагона по плоскости: {c центр, f курс, l полудлина, w полуширина} по первой коробке тела; пусто, если коробки нет
-func wagon_rect(rb: RigidBody3D) -> Dictionary:
-	if rb == null:
-		return {}
-	var stack: Array[Node] = [rb]
-	while not stack.is_empty():
-		var n: Node = stack.pop_back()
-		if n is CollisionShape3D and (n as CollisionShape3D).shape is BoxShape3D and not (n as CollisionShape3D).disabled:
-			var cs := n as CollisionShape3D
-			var sz := (cs.shape as BoxShape3D).size
-			var gt := cs.global_transform
-			var sx := gt.basis.x.length()
-			var sz_z := gt.basis.z.length()
-			return {"c": Vector2(gt.origin.x, gt.origin.z), "f": _flat(-gt.basis.z), "l": sz.z * sz_z * 0.5, "w": sz.x * sx * 0.5}
-		for ch in n.get_children():
-			stack.append(ch)
-	return {}
-
-
-func _train_contact(v: C_RoadVehicle, wagon: Entity, dt: float) -> void:
-	var tv := wagon.get_comp(C_TrainVisual) as C_TrainVisual
-	var rb := tv.rb if tv != null else null
-	var wv: Vector3 = _wagon_vel.get(wagon.get_instance_id(), Vector3.ZERO)
-	var wspeed := wv.length()
-	if v.mode == C_RoadVehicle.Mode.OFF_ROAD:
-		if wspeed >= TRAIN_MIN_SPEED:
-			_train_push(v, wv / wspeed, wspeed, rb, dt)   # стоит вне дороги: поезд просто сдвигает
-		return
-	if wspeed < TRAIN_MIN_SPEED:
-		# вагон стоит: едущая в него машина разбивается на месте
-		if v.mode == C_RoadVehicle.Mode.DRIVING and v.speed > TRAIN_MIN_SPEED and not v.train_hit:
-			v.train_hit = true
-			_train_record(v, wagon, v.speed, false)
-		return
-	var dir := wv / wspeed
-	if not v.train_hit:
-		v.train_hit = true
-		_train_record(v, wagon, v.speed + wspeed, true)
-		v.knock(dir, wspeed)
-	_train_push(v, dir, wspeed, rb, dt)
-
-
-## Поезд выталкивает машину перед собой и держит её скольжение не медленнее себя
-func _train_push(v: C_RoadVehicle, dir: Vector3, wspeed: float, rb: RigidBody3D, dt: float) -> void:
-	var push := wspeed * dt
-	var rect := wagon_rect(rb)
-	if not rect.is_empty():
-		var f3 := v._heading()
-		var ex := CarContact.exit_distance(Vector2(v.entity.global_position.x, v.entity.global_position.z), Vector2(f3.x, f3.z), v.body_length() * 0.5, v.body_width() * 0.5,
-				rect.c, rect.f, rect.l, rect.w, Vector2(dir.x, dir.z))
-		if ex > 0.0 and ex < INF:
-			push = ex
-	push = minf(push, TRAIN_PUSH_CAP)
-	if v.mode == C_RoadVehicle.Mode.OFF_ROAD:
-		v.shove(dir, push)
-		return
-	v.entity.global_position += dir * push
-	v.knock(dir, wspeed)   # продлевает скольжение и «поезд рядом»
-
-
-## Запись аварии «машина и вагон»: группа, журнал, сигнал, тост. knocked: машина сбита и едет дальше (иначе стоит разбитая на месте)
-func _train_record(v: C_RoadVehicle, wagon: Entity, rel: float, knocked: bool) -> void:
-	var idc := wagon.get_comp(C_Identity) as C_Identity
-	var train_name := idc.get_name_e() if idc != null else ""
-	var gid := _next_crash_group
-	_next_crash_group += 1
-	crash_groups[gid] = {"id": gid, "culprit": train_name, "victim": v.type_name(), "reason": &"train", "members": [v], "chain": 0}
-	if knocked:
-		v.mark_crash(&"train", &"victim", rel, gid)
-	else:
-		v.set_crashed(&"train", &"victim", null, rel, gid)
-	crash_count += 1
-	crash_log.append({"time": Time.get_ticks_msec(), "reason": &"train", "rel": rel, "culprit": {"name": train_name}, "victim": v.snapshot(), "group": gid, "chained": false})
-	while crash_log.size() > CRASH_LOG_MAX:
-		crash_log.pop_front()
-	print("[CSM авария группа %d] train %.1f ю/с | вагон «%s» | пострадавшая %s" % [gid, rel, train_name, C_RoadVehicle.snapshot_line(v.snapshot())])
-	crashed_by_train.emit(v, train_name, rel)
-	Toasts.say(C_RoadVehicle.crash_message(&"train", train_name, v.type_name(), rel), Toasts.BAD, Toasts.DEFAULT_SECONDS, StringName("crash:g%d" % gid))
 
 
 func _check_pair(a: C_RoadVehicle, b: C_RoadVehicle) -> void:
