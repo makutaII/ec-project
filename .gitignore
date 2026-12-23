@@ -16,7 +16,7 @@
 *.mp3
 *.ogg
 
-*.glb
+# *.glb
 
 # Python (tools/)
 __pycache__/
