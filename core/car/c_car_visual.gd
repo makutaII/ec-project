@@ -40,7 +40,7 @@ func _process(delta: float) -> void:
 		return
 	var veh := entity.get_comp(C_RoadVehicle) as C_RoadVehicle
 	if veh != null:
-		wheels.spin(delta, veh.wheel_speed(), veh.speed)
+		wheels.spin(delta, veh.wheel_speed(), veh.roll_speed())
 	wheels.apply()
 
 
@@ -50,6 +50,11 @@ func _physics_process(delta: float) -> void:
 		return
 	if entity.has_comp(C_Drag) or entity.has_comp(C_Ghost):
 		wheels.reset_steer()
+		_last_pos = Vector3.INF
+		return
+	var veh := entity.get_comp(C_RoadVehicle) as C_RoadVehicle
+	if veh != null and veh.mode == C_RoadVehicle.Mode.FREE:
+		wheels.relax_steer(delta)
 		_last_pos = Vector3.INF
 		return
 	var fwd := -entity.global_basis.z

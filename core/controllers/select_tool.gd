@@ -233,8 +233,8 @@ func handle_input(event: InputEvent):
 			selected_entity.send_event("on_roll_input", {"steps": 1})
 		elif Actions.pressed(event, &"flex_roll_down"):
 			selected_entity.send_event("on_roll_input", {"steps": -1})
-	# Пинок вагона PgUp (вперёд носом) и PgDn (назад). Нажатие короткое: сила 10 при отпускании, зажатие: сильнее (KickCharge)
-	if selected_entity and selected_entity.has_comp(C_Chassis):
+	# Пинок вагона или машины PgUp (вперёд носом) и PgDn (назад). Нажатие короткое: сила 10 при отпускании, зажатие: сильнее (KickCharge)
+	if selected_entity and (selected_entity.has_comp(C_Chassis) or selected_entity.has_comp(C_RoadVehicle)):
 		if Actions.pressed(event, &"wagon_kick_fwd"):
 			_kick_start(true)
 		elif Actions.pressed(event, &"wagon_kick_back"):

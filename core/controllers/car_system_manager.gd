@@ -468,7 +468,7 @@ func _check_crashes() -> void:
 	var grid := {}
 	var list: Array[C_RoadVehicle] = []
 	for v in _vehicles:
-		if v.mode == C_RoadVehicle.Mode.OFF_ROAD or v.is_held() or not v.entity.is_inside_tree():
+		if v.mode == C_RoadVehicle.Mode.OFF_ROAD or v.mode == C_RoadVehicle.Mode.FREE or v.is_held() or not v.entity.is_inside_tree():
 			continue
 		list.append(v)
 		var p := v.entity.global_position

@@ -59,7 +59,7 @@ func known_vehicles() -> Array[C_RoadVehicle]:
 	if not powered():
 		return res
 	for v in CSM.get_vehicles():
-		if v.mode != C_RoadVehicle.Mode.OFF_ROAD:
+		if v.mode != C_RoadVehicle.Mode.OFF_ROAD and v.mode != C_RoadVehicle.Mode.FREE:
 			res.append(v)
 	return res
 

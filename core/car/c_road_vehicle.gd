@@ -11,7 +11,8 @@ class_name C_RoadVehicle extends Component
 ## Дистанцию до машины впереди машина не держит (Р7): догнавшая машина врезается, это авария. Авария находится в тике CSM по
 ## перекрытию кузовов, обе машины встают (CRASHED), причина уходит тостом сверху (CSM, ATTN_28 P3), CSM.crashed даёт событие.
 ## Положение интегрируется каждый физический кадр, решения (целевая скорость, продолжить езду, потеря полосы) в тике CSM, 20 Гц.
-## Физики вне провода сейчас нет: старые толчки, сход и падение (D1, D7, F1) убраны, новые на RigidBody3D описаны в ATTN_28 §28.12.
+## Вне провода (FREE: конец дороги при COAST, пинок, бросок с высоты) машину ведёт физическое тело CarBody, сущность идёт за ним (ATTN_28 §28.12).
+## На проводе и в покое тело заморожено и едет за сущностью.
 
 ## Слой пути, по которому ходит машина
 ## C5: множитель половины ширины кузова в допуске, насколько ось машины на соседнем маршруте того же куска может быть сдвинута от моего маршрута, чтобы мешать (допуск ещё включает 0.6 длины кузова)
@@ -41,13 +42,22 @@ const CROSS_MARGIN := 0.15
 const LOAD_RAY_UP := 1.0
 const LOAD_RAY_DOWN := 2.0
 
-enum Mode { OFF_ROAD, DRIVING, HALTED, CRASHED }   # не на полосе, едет, стоит на конце дороги, авария
+enum Mode { OFF_ROAD, DRIVING, HALTED, CRASHED, FREE }   # не на полосе, едет, стоит на конце дороги, авария, вне провода на физике
+
+## Ниже этой высоты провалившуюся машину замораживаем
+const FALL_KILL_Y := -1000.0
+const DEFAULT_MOTOR_DRAG := 20.0
 
 ## Луч к опоре под брошенной машиной: от точки выше на SURFACE_PROBE_UP вниз на SURFACE_PROBE_DOWN, ю
 const SURFACE_PROBE_UP := 0.6
 const SURFACE_PROBE_DOWN := 400.0
 
 var mode := Mode.OFF_ROAD
+## Физическое тело (ребёнок сущности)
+var body: CarBody
+var _exit_speed := 0.0      # с какой скоростью дошли до края
+var _drop_pending := false   # бросить на физику, как только машину отпустят
+var _saved_free := false
 ## Состояние ходьбы {track, route, dist, dir}. Пусто, когда машина не на полосе
 var state: Dictionary = {}
 var speed := 0.0
@@ -95,6 +105,10 @@ func on_entity_ready() -> void:
 	_cfg = CarConfig.from_entity(entity)
 	_picker = Callable(self, "_pick_route")
 	_held = entity.has_comp(C_Drag) or entity.has_comp(C_Ghost)
+	body = CarBody.new()
+	body.setup(self, Vector3(body_width(), _config().height if _config() != null else 1.8, body_length()), _config().mass if _config() != null else 1.0)
+	entity.add_child(body)
+	body.set_solid(not _held)
 	CSM.register(self)
 
 
@@ -106,11 +120,17 @@ func _exit_tree() -> void:
 func on_component_added(t: Script) -> void:
 	if t == C_Drag or t == C_Ghost:
 		_held = true
+		_drop_pending = false
 		_reset_motor()
+		if body != null:
+			body.attach()
+			body.set_solid(false)
 
 
 func on_component_removed(t: Script) -> void:
 	_held = (t != C_Drag and entity.has_comp(C_Drag)) or (t != C_Ghost and entity.has_comp(C_Ghost))
+	if body != null:
+		body.set_solid(not _held)
 
 
 # ==========================================
@@ -142,6 +162,10 @@ func accel() -> float:
 
 func brake() -> float:
 	return _config().brake if _config() != null else DEFAULT_BRAKE
+
+
+func motor_drag() -> float:
+	return _config().motor_drag if _config() != null else DEFAULT_MOTOR_DRAG
 
 
 func lat_accel() -> float:
@@ -408,6 +432,9 @@ func _update_battery(delta: float) -> void:
 				factor = 0.3 + 0.7 * clampf(speed / vmax, 0.0, 1.0) if speed > 0.05 else 0.1
 			Mode.CRASHED:
 				factor = 1.0
+			Mode.FREE:
+				if body != null and body.drive:
+					factor = 1.0 if speed < 0.5 else 0.3 + 0.7 * clampf(speed / vmax, 0.0, 1.0)
 	if factor > 0.0:
 		c = maxf(c - b.drain * factor * delta / maxf(b.capacity, 1.0), 0.0)
 		_charge = c
@@ -552,6 +579,8 @@ func snap_to(track: Entity, route: int, dist: float, world_dir: Vector3) -> bool
 			st.dir = float(ld)
 	_clear_crash()
 	_reset_motor()
+	if body != null:
+		body.attach()
 	_mag_track = null   # D5: посадили заново, магниты считаем с этого места
 	_set_state(st)
 	hold_device = null
@@ -575,6 +604,8 @@ func on_car_unsnapped(_data: Dictionary) -> void:
 
 
 func _lose_road() -> void:
+	if body != null:
+		body.attach()
 	_clear_crash()
 	state = {}
 	_track = null
@@ -619,6 +650,12 @@ func _physics_process(delta: float) -> void:
 		_tick_magnets(delta)     # D5: остановка по магниту N, «смена полосы»
 	if mode == Mode.CRASHED and not _held:
 		_crashed_step(delta)
+	if _drop_pending and not _held:
+		_drop_pending = false
+		release(Vector3.ZERO, Vector3.ZERO, false)
+	if mode == Mode.FREE and not _held:
+		_free_step(delta)
+		return
 	if mode != Mode.DRIVING or _held:
 		return
 	var t0 := Time.get_ticks_usec()
@@ -642,7 +679,7 @@ func _physics_process(delta: float) -> void:
 		_scan_magnets(_len if _dir > 0.0 else 0.0)   # D5: магниты до края куска
 		var nxt := PathWalker.advance(state, speed * delta, ROAD_LAYER, _cross, _picker)
 		if nxt.is_empty():
-			_halt()
+			_leave_road_end()
 		else:
 			_set_state(nxt)
 			_apply_pose()
@@ -730,7 +767,7 @@ func plan_constraints(use_snapshot := false) -> ConstraintSet:
 			continue
 		d += seg.length - local
 		if si + 1 >= n:
-			if pa.ends:   # и при COAST тоже: съезда с провода пока нет (ATTN_28 §28.12)
+			if pa.ends and CSM.rules.end_of_road != CarRules.EndOfRoad.COAST:   # при уходе по инерции у края не тормозим
 				cs.add(Constraint.stop(d, br, &"end"))   # конец дороги: остановиться у самого края
 			break
 		si += 1
@@ -988,6 +1025,7 @@ func _resume() -> void:
 
 ## Встали на самом краю маршрута
 func _halt() -> void:
+	_exit_speed = speed
 	if _crv != null:
 		state.dist = _len if _dir > 0.0 else 0.0
 		_dist = float(state.dist)
@@ -998,6 +1036,74 @@ func _halt() -> void:
 	target_speed = 0.0
 
 
+# ==========================================
+# Вне провода (ATTN_28 §28.12)
+# ==========================================
+
+## Конец дороги: встать у края или, по правилу COAST, уехать с него на физике
+func _leave_road_end() -> void:
+	_halt()
+	if CSM.rules.end_of_road != CarRules.EndOfRoad.COAST or body == null:
+		return
+	release(-entity.global_basis.z * _exit_speed, Vector3.ZERO, true)
+
+
+## Снять машину с провода и отдать физике. motor_drives: мотор тянет дальше (съехала на ходу)
+func release(linear: Vector3, angular: Vector3, motor_drives: bool) -> void:
+	if _held or body == null:
+		return
+	_lose_road()
+	mode = Mode.FREE
+	body.release(linear, angular, motor_drives)
+
+
+## Кадр вне провода: сущность идёт за телом
+func _free_step(delta: float) -> void:
+	if body == null:
+		return
+	if body.drive:
+		_protect(delta)   # защита снимает мотор только у уехавшей на ходу
+	body.can_sleep = not (body.drive and motor_on())
+	if not body.sleeping:
+		entity.global_transform = body.global_transform
+		speed = absf(body.forward_speed)
+	else:
+		speed = 0.0
+	if entity.global_position.y < FALL_KILL_Y:
+		_lose_road()
+
+
+## ⚡ Пинок PgUp (вперёд) и PgDn (назад), как у вагона
+func on_train_kicked(data: Dictionary) -> void:
+	var power := float(data.get("power_kick", 0.0))
+	if _held or body == null or power == 0.0:
+		return
+	var fwd := -entity.global_basis.z
+	fwd.y = 0.0
+	if fwd.length_squared() < 0.0001:
+		return
+	var dir := fwd.normalized().rotated(Vector3.UP, float(data.get("angle", 0.0)))
+	if mode != Mode.FREE:
+		var moving := mode == Mode.DRIVING or mode == Mode.CRASHED
+		release(-entity.global_basis.z * speed, Vector3.ZERO, moving)
+	body.push(dir * power * RailPhysics.KICK_IMPULSE_K, float(data.get("height", 0.0)))
+
+
+## Точки колёс для бокового трения: x и z в машине, y угол поворота колеса, рад
+func wheel_points() -> PackedVector3Array:
+	var res := PackedVector3Array()
+	var vis := entity.get_comp(C_CarVisual) as C_CarVisual
+	if vis != null and vis.wheels != null:
+		for w in vis.wheels.wheels:
+			res.append(Vector3(w.x, vis.wheels.wheel_angle(w), w.z))
+	if res.size() < 3:   # у модели нет ролей wheel_<n>: четыре угла по габаритам
+		res.clear()
+		for sx: float in [-1.0, 1.0]:
+			for sz: float in [-1.0, 1.0]:
+				res.append(Vector3(sx * body_width() * 0.42, 0.0, sz * body_length() * 0.32))
+	return res
+
+
 ## D7: машину, оставшуюся вне дороги, ставим на высоту опоры под ней (стол: колёса на его высоте)
 func _snap_height() -> void:
 	var sy := _surface_y(entity.global_position)
@@ -1005,10 +1111,12 @@ func _snap_height() -> void:
 		entity.global_position.y = sy
 
 
-## ⚡ Машину бросили мимо дороги: колёса на опору под ней (в драге машина парит над столом)
+## ⚡ Машину бросили мимо дороги: на нулевом уровне колёса на опору под ней (в драге машина парит над столом), с высоты падает
 func on_car_dropped(data: Dictionary) -> void:
 	if int(data.get("lift_levels", 0)) == 0:
 		_snap_height()
+	else:
+		_drop_pending = true   # брошена с высоты: падает, как только драг снят
 
 
 ## D7: мотор тянет (не отключён автоматикой, защитой или разрядом)
@@ -1016,11 +1124,19 @@ func motor_on() -> bool:
 	return motor_cut == &""
 
 
-## D7: скорость вращения колёс, ю/с. Мотор тянет, а кузов не едет (авария): колёса крутятся на паспортной скорости
+## D7: скорость вращения колёс, ю/с. Мотор тянет, а кузов не едет (авария, упёрлась, в воздухе): колёса крутятся на паспортной скорости
 func wheel_speed() -> float:
+	if mode == Mode.FREE and body != null:
+		var spinning := body.drive and motor_on() and (not body.grounded or speed < max_speed() * 0.5)
+		return max_speed() if spinning else body.forward_speed
 	if not motor_on():
 		return speed
 	return max_speed() if mode == Mode.CRASHED else speed
+
+
+## Скорость колёс без привода, ю/с (вне провода со знаком: машина может катиться назад)
+func roll_speed() -> float:
+	return body.forward_speed if mode == Mode.FREE and body != null else speed
 
 
 ## B1 + D2: видит ли цифровая система эту машину. Система работает (виртуальный контроллер «Простого» или запитанный цифровой контроллер, `CSM.digital_active`)
@@ -1193,7 +1309,8 @@ func save_data() -> Dictionary:
 	return {
 		'comp_path': get_script().resource_path,
 		'comp_name': get_script().resource_path.get_file().get_basename(),
-		'on_road': mode != Mode.OFF_ROAD,
+		'on_road': mode != Mode.OFF_ROAD and mode != Mode.FREE,
+		'free': mode == Mode.FREE,
 		'flags_custom': _flags_custom,
 		'flags': ",".join(_flags),
 		'charge': _charge,
@@ -1206,6 +1323,7 @@ func save_data() -> Dictionary:
 
 func load_data(data: Dictionary) -> void:
 	_saved_on_road = bool(data.get("on_road", false))
+	_saved_free = bool(data.get("free", false))
 	if bool(data.get("flags_custom", false)):
 		set_custom_flags(C_RoadVehicle.parse_flags(String(data.get("flags", ""))))
 	_charge = float(data.get("charge", -1.0))
@@ -1225,6 +1343,9 @@ func load_data(data: Dictionary) -> void:
 ## сущностью, здесь только находим полосу под ней. false: машина была на полосе, но дороги под ней пока нет (коллизии не готовы),
 ## SaveManager повторит попытку через кадр. true: села или садиться не нужно
 func restore_after_load() -> bool:
+	if _saved_free:
+		_saved_free = false
+		_drop_pending = true   # сохранена вне провода: снова на физику, могла быть в воздухе
 	if not _saved_on_road:
 		return true
 	if not entity.is_inside_tree():

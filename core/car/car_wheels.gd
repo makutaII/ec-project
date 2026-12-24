@@ -12,6 +12,8 @@ const MAX_STEER := deg_to_rad(35.0)
 const STEER_RATE := 10.0
 ## Поворот кузова за один замер больше этого это перестановка, а не руление
 const JUMP_YAW := 0.5
+## Как быстро пружина возвращает руль в прямое положение вне провода, 1/с
+const STEER_RETURN := 4.0
 
 
 class Wheel extends RefCounted:
@@ -20,6 +22,7 @@ class Wheel extends RefCounted:
 	var axle: Vector3          # поперечная ось машины в системе родителя узла
 	var up: Vector3            # вертикаль в той же системе
 	var radius := 0.45         # ю в мире модели (с учётом масштаба родителей)
+	var x := 0.0               # положение поперёк машины
 	var z := 0.0               # положение по длине машины, -Z нос
 	var steer := false
 	var driven := true
@@ -51,7 +54,9 @@ static func build(parts: PartRegistry, model: Node3D, default_radius: float) -> 
 		var inv := parent_xf.basis.orthonormalized().inverse()
 		w.axle = (inv * Vector3.RIGHT).normalized()
 		w.up = (inv * Vector3.UP).normalized()
-		w.z = (parent_xf * node.position).z
+		var at := parent_xf * node.position
+		w.x = at.x
+		w.z = at.z
 		var props := _props(node)
 		var scale := parent_xf.basis.get_scale().y
 		if props.has("radius"):
@@ -93,6 +98,11 @@ func steer_sample(delta: float, yaw_delta: float, dist: float) -> void:
 		return
 	var curvature := yaw_delta / dist if dist > 0.001 else steer_angle   # стоит: колёса держат угол
 	steer_angle = lerpf(steer_angle, curvature, clampf(STEER_RATE * delta, 0.0, 1.0))
+
+
+## Вне провода: руль плавно возвращается прямо
+func relax_steer(delta: float) -> void:
+	steer_angle = lerpf(steer_angle, 0.0, clampf(STEER_RETURN * delta, 0.0, 1.0))
 
 
 func reset_steer() -> void:

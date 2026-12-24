@@ -20,6 +20,7 @@ script = ExtResource("21_dec")
 [sub_resource type="Resource" id="Resource_cfg"]
 script = ExtResource("2_cc")
 devices = Array[ExtResource("20_cdc")]([SubResource("Resource_decoder")])
+mass = 2.5
 length = 12.0
 width = 2.6
 height = 2.9

@@ -26,6 +26,13 @@ var _snap_route := -1
 func on_drag_started(data: Dictionary) -> void:
 	lift_levels = 0
 	_drag_offset = Vector3(0.0, 0.15, 0.0)
+	# Взяли лежащую или накренённую машину: ставим на колёса, курс сохраняем
+	var nose := -entity.global_basis.z
+	if entity.global_basis.y.y < 0.99:
+		if Vector2(nose.x, nose.z).length() < 0.1:
+			nose = entity.global_basis.y   # стояла на носу или корме
+		entity.global_basis = Basis(Vector3.UP, atan2(-nose.x, -nose.z))
+	rotation_euler = Vector3(0.0, entity.global_rotation.y, 0.0)
 	if not bool(data.get("build", false)) and data.has("position"):
 		# Захватили существующую машину: не центрируем курсор по её началу координат
 		var raw: Vector3 = entity.global_position - data.position

@@ -101,6 +101,8 @@ func refresh() -> void:
 	match v.mode:
 		C_RoadVehicle.Mode.OFF_ROAD:
 			mode_text = "не на дороге"
+		C_RoadVehicle.Mode.FREE:
+			mode_text = "вне провода"
 		C_RoadVehicle.Mode.HALTED:
 			mode_text = "стоит" + (" (держит навес)" if v.halt_reason == &"control" else " (конец дороги)")
 		C_RoadVehicle.Mode.CRASHED:

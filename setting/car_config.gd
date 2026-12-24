@@ -16,6 +16,8 @@ class_name CarConfig extends ObjectConfig
 @export var length := 5.0
 @export var width := 2.2
 @export var height := 1.8
+## Масса тела вне провода (вагоны 1..6)
+@export var mass := 1.0
 ## Радиус колеса, ю
 @export var wheel_radius := 0.45
 ## Цвет кузова
@@ -28,7 +30,7 @@ class_name CarConfig extends ObjectConfig
 ## Разгон и торможение, ю/с^2
 @export var accel := 6.0
 @export var brake := 12.0
-## XX claude-car CS6 D7: торможение редуктором при отключённом моторе, ю/с². Качения по инерции у машины нет: без тяги она быстро встаёт
+## XX claude-car CS6 D7: торможение редуктором без тяги вне провода, ю/с². Качения по инерции у машины нет: без тяги она быстро встаёт
 @export var motor_drag := 20.0
 ## XX claude-car CS6 D2: устройства машины по умолчанию (декодер, ИК-датчик, аккумулятор и так далее). Пусто: аналоговая машина без устройств.
 ## Игрок меняет список в инфопанели машины, паспорт при этом не меняется
