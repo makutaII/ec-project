@@ -57,8 +57,9 @@ const SURFACE_PROBE_UP := 0.6
 const SURFACE_PROBE_DOWN := 400.0
 
 var mode := Mode.OFF_ROAD
-## Физическое тело (ребёнок сущности)
-var body: CarBody
+## Физика вне провода: C_KinematicsCar (машина с телом в сцене) или CarBody (остальные, до этапа 4). У обоих
+## attach, release, set_solid, push, sync, drive, grounded, forward_speed
+var body
 var _exit_speed := 0.0      # с какой скоростью дошли до края
 var _drop_pending := false   # бросить на физику, как только машину отпустят
 var _saved_free := false
@@ -111,10 +112,16 @@ func on_entity_ready() -> void:
 	_cfg = CarConfig.from_entity(entity)
 	_picker = Callable(self, "_pick_route")
 	_held = entity.has_comp(C_Drag) or entity.has_comp(C_Ghost)
-	body = CarBody.new()
-	body.setup(self, Vector3(body_width(), _config().height if _config() != null else 1.8, body_length()), _config().mass if _config() != null else 1.0)
-	entity.add_child(body)
-	body.set_solid(not _held)
+	var kin := entity.get_comp(C_KinematicsCar) as C_KinematicsCar
+	if kin != null:
+		body = kin if kin.ensure_body() else null
+	else:
+		var cb := CarBody.new()
+		cb.setup(self, Vector3(body_width(), _config().height if _config() != null else 1.8, body_length()), _config().mass if _config() != null else 1.0)
+		entity.add_child(cb)
+		body = cb
+	if body != null:
+		body.set_solid(not _held)
 	CSM.register(self)
 
 
@@ -1122,12 +1129,7 @@ func _free_step(delta: float) -> void:
 		return
 	if body.drive:
 		_protect(delta)   # защита снимает мотор только у уехавшей на ходу
-	body.can_sleep = not (body.drive and motor_on())
-	if not body.sleeping:
-		entity.global_transform = body.global_transform
-		speed = absf(body.forward_speed)
-	else:
-		speed = 0.0
+	speed = body.sync(motor_on())
 	if entity.global_position.y < FALL_KILL_Y:
 		_lose_road()
 
@@ -1172,10 +1174,10 @@ func _snap_height() -> void:
 
 ## ⚡ Машину бросили мимо дороги: на нулевом уровне колёса на опору под ней (в драге машина парит над столом), с высоты падает
 func on_car_dropped(data: Dictionary) -> void:
-	if int(data.get("lift_levels", 0)) == 0:
+	if int(data.get("lift_levels", 0)) == 0 and not body is C_KinematicsCar:
 		_snap_height()
 	else:
-		_drop_pending = true   # брошена с высоты: падает, как только драг снят
+		_drop_pending = true   # на физику, как только драг снят (C_KinematicsCar: всегда, как вагон на столе)
 
 
 ## D7: мотор тянет (не отключён автоматикой, защитой или разрядом)
@@ -1188,7 +1190,7 @@ func wheel_speed() -> float:
 	if reverse_left > 0.0:
 		return -REVERSE_SPEED
 	if mode == Mode.FREE and body != null:
-		var spinning := body.drive and motor_on() and (not body.grounded or speed < max_speed() * 0.5)
+		var spinning: bool = body.drive and motor_on() and (not body.grounded or speed < max_speed() * 0.5)
 		return max_speed() if spinning else body.forward_speed
 	if not motor_on():
 		return speed

@@ -18,6 +18,14 @@ class_name CarConfig extends ObjectConfig
 @export var height := 1.8
 ## Масса тела вне провода (вагоны 1..6)
 @export var mass := 1.0
+## Физика вне провода для машин с C_KinematicsCar, как в WagonConfig: трение качения
+@export var roll_resistance := 0.05
+## μ бокового скольжения колёс и скольжения лежащим корпусом (резина; у вагона 0.1)
+@export var slide_friction := 0.8
+## Предел тяги по сцеплению, μ (толкание мотором, этап 2)
+@export var longitudinal_grip := 1.0
+## μ колёс, заблокированных редуктором без тяги (этап 2)
+@export var locked_wheel_friction := 1.0
 ## Радиус колеса, ю
 @export var wheel_radius := 0.45
 ## Цвет кузова

@@ -109,6 +109,15 @@ func attach() -> void:
 	forward_speed = 0.0
 
 
+## Сущность идёт за телом. Возвращает скорость, ю/с
+func sync(motor_pulls: bool) -> float:
+	can_sleep = not (drive and motor_pulls)
+	if sleeping:
+		return 0.0
+	vehicle.entity.global_transform = global_transform
+	return absf(forward_speed)
+
+
 ## Импульс J на высоте height над центром масс (height > 0 даёт кувырок)
 func push(impulse: Vector3, height: float) -> void:
 	sleeping = false
