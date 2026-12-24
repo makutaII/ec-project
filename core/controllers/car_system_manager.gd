@@ -496,7 +496,17 @@ func wagon_of(node: Node) -> Entity:
 	return e if e != null and e.has_comp(C_Chassis) else null
 
 
-func _check_pair(a: C_RoadVehicle, b: C_RoadVehicle) -> void:
+## Тела машин коснулись (полный ригид, ATTN_28 §28.12): авария по тем же правилам, что при перекрытии кузовов
+func report_contact(a: C_RoadVehicle, b: C_RoadVehicle) -> void:
+	if not rules.crashes:
+		return
+	for v in [a, b]:
+		if v.mode == C_RoadVehicle.Mode.OFF_ROAD or v.mode == C_RoadVehicle.Mode.FREE or v.is_held():
+			return
+	_check_pair(a, b, true)
+
+
+func _check_pair(a: C_RoadVehicle, b: C_RoadVehicle, touched := false) -> void:
 	var a_dead := a.mode == C_RoadVehicle.Mode.CRASHED
 	var b_dead := b.mode == C_RoadVehicle.Mode.CRASHED
 	if a_dead and b_dead:
@@ -507,7 +517,7 @@ func _check_pair(a: C_RoadVehicle, b: C_RoadVehicle) -> void:
 		return   # разные уровни (эстакада)
 	var fa := _flat(-a.entity.global_basis.z)
 	var fb := _flat(-b.entity.global_basis.z)
-	if not _boxes_overlap(pa, fa, a.body_length(), a.body_width(), pb, fb, b.body_length(), b.body_width()):
+	if not touched and not _boxes_overlap(pa, fa, a.body_length(), a.body_width(), pb, fb, b.body_length(), b.body_width()):
 		return
 	var same := fa.dot(fb)
 	var reason := &"side"

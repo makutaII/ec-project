@@ -30,6 +30,7 @@ lat_accel_max = 6.0
 length = 3.5
 width = 2.1
 height = 2.0
+longitudinal_grip = 1.5
 
 [sub_resource type="Resource" id="Resource_id"]
 script = ExtResource("8_ehir0")

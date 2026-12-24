@@ -12,7 +12,8 @@ class_name C_RoadVehicle extends Component
 ## перекрытию кузовов, обе машины встают (CRASHED), причина уходит тостом сверху (CSM, ATTN_28 P3), CSM.crashed даёт событие.
 ## Положение интегрируется каждый физический кадр, решения (целевая скорость, продолжить езду, потеря полосы) в тике CSM, 20 Гц.
 ## Вне провода (FREE: конец дороги при COAST, пинок, бросок с высоты) машину ведёт физическое тело CarBody, сущность идёт за ним (ATTN_28 §28.12).
-## На проводе и в покое тело заморожено и едет за сущностью.
+## На проводе и в покое тело заморожено и едет за сущностью. Исключение: C_KinematicsCar с CarConfig.rigid_wire едет по проводу на физике
+## (_wire_step): планировщик даёт скорость, передние колёса тянутся к точке на полосе, сущность идёт за телом (ATTN_28 §28.12, этап 3).
 
 ## Слой пути, по которому ходит машина
 ## C5: множитель половины ширины кузова в допуске, насколько ось машины на соседнем маршруте того же куска может быть сдвинута от моего маршрута, чтобы мешать (допуск ещё включает 0.6 длины кузова)
@@ -50,6 +51,15 @@ enum Mode { OFF_ROAD, DRIVING, HALTED, CRASHED, FREE }   # не на полос�
 
 ## Ниже этой высоты провалившуюся машину замораживаем
 const FALL_KILL_Y := -1000.0
+## Полный ригид (этап 3): насколько дальше передней оси целится руль, ю; предел угла колёс, °; увод передней оси от полосы,
+## после которого машина сходит с провода, ю; сколько секунд без опоры это тоже сход
+const WIRE_LOOKAHEAD := 0.9
+const WIRE_STEER_MAX := 50.0
+const WIRE_LOSE := 1.2
+const WIRE_AIR_TIME := 0.3
+## «Доехала» до точки остановки: ближе этого и медленнее этого
+const WIRE_STOP_DIST := 0.15
+const WIRE_STOP_SPEED := 0.2
 const DEFAULT_MOTOR_DRAG := 20.0
 
 ## Луч к опоре под брошенной машиной: от точки выше на SURFACE_PROBE_UP вниз на SURFACE_PROBE_DOWN, ю
@@ -64,6 +74,8 @@ var _exit_speed := 0.0      # с какой скоростью дошли до �
 var _drop_pending := false   # бросить на физику, как только машину отпустят
 var _saved_free := false
 var _saved_drive := false
+var _cmd := 0.0              # полный ригид: команда скорости (speed там фактическая)
+var _air_t := 0.0            # полный ригид: сколько без опоры, с
 ## Состояние ходьбы {track, route, dist, dir}. Пусто, когда машина не на полосе
 var state: Dictionary = {}
 var speed := 0.0
@@ -676,9 +688,14 @@ func _physics_process(delta: float) -> void:
 		return
 	if reverse_left > 0.0:
 		if mode == Mode.DRIVING and not _held and motor_on() and _road_valid():
+			if rigid_wire() and body.on_wire:
+				body.attach()   # задний ход по старому, замороженным телом
 			_reverse_step(delta)
 			return
 		reverse_left = 0.0
+	if rigid_wire() and mode != Mode.OFF_ROAD and not _held:
+		_wire_step(delta)
+		return
 	if mode != Mode.DRIVING or _held:
 		return
 	var t0 := Time.get_ticks_usec()
@@ -1123,6 +1140,111 @@ func release(linear: Vector3, angular: Vector3, motor_drives: bool) -> void:
 	_lose_road()
 	mode = Mode.FREE
 	body.release(linear, angular, motor_drives)
+
+
+# ---------- Провод на полном ригиде (этап 3) ----------
+
+func rigid_wire() -> bool:
+	return body is C_KinematicsCar and _config() != null and _config().rigid_wire
+
+
+## Кадр на проводе: сущность за телом, положение на полосе по пройденному пути, команда скорости и руль
+func _wire_step(delta: float) -> void:
+	if not body.on_wire:   # только что посадили, отпустили или кончился задний ход
+		body.follow_wire()
+		_cmd = 0.0
+		_air_t = 0.0
+	if not _road_valid():
+		_leave_wire()
+		return
+	body.set_wire_mask(CSM.rules.crashes)
+	body.sync(true)
+	if entity.global_position.y < FALL_KILL_Y:
+		_lose_road()
+		return
+	if _pc != null and _pc.curve != _crv and not _pc.parallel_routes and not _pc.per_vehicle_route():
+		_resync_curve()
+	if mode != Mode.DRIVING:   # стоит у навеса, в конце дороги или после аварии: держим тормозом там, где оказалась
+		_cmd = 0.0
+		speed = 0.0
+		body.wire_speed = 0.0
+		return
+	var along: float = body.rb.linear_velocity.dot(-entity.global_basis.z)
+	speed = maxf(along, 0.0)
+	_cmd = move_toward(_cmd, target_speed, (accel() if target_speed > _cmd else brake()) * delta)
+	body.wire_speed = _cmd
+	_air_t = 0.0 if body.grounded else _air_t + delta
+	if _air_t > WIRE_AIR_TIME or entity.global_basis.y.y < C_KinematicsCar.UPRIGHT_DOT:
+		_leave_wire()
+		return
+	# Положение на полосе: пройденный путь, с поправкой по проекции кузова (не копится ошибка)
+	var target := _dist + _dir * speed * delta
+	if target >= 0.0 and target <= _len:
+		_dist = target
+		state.dist = target
+		_scan_magnets()
+	else:
+		_hold_s = -1.0
+		_scan_magnets(_len if _dir > 0.0 else 0.0)
+		var nxt := PathWalker.advance(state, speed * delta, ROAD_LAYER, _cross, _picker)
+		if nxt.is_empty():
+			_leave_road_end()
+			return
+		_set_state(nxt)
+	var proj := _crv.get_closest_offset(_node.to_local(entity.global_position))
+	if absf(proj - _dist) < 1.0:
+		_dist = proj
+		state.dist = proj
+	if _hold_s >= 0.0 and ((_dir > 0.0 and _dist >= _hold_s) or (_dir < 0.0 and _dist <= _hold_s) \
+			or (absf(_hold_s - _dist) < WIRE_STOP_DIST and speed < WIRE_STOP_SPEED)):
+		_hold_stop()
+		return
+	_wire_steer()
+
+
+## «Магнит» под передней осью: колёса смотрят на точку полосы чуть впереди. Ось ушла далеко: провод потерян
+func _wire_steer() -> void:
+	var axle: float = body.front_axle()
+	var fwd := -entity.global_basis.z
+	var pin := entity.global_position + fwd * axle
+	var at := _wire_point(axle)
+	var off: Vector3 = pin - at.p
+	off.y = 0.0
+	if off.slide(at.t).length() > WIRE_LOSE:
+		_leave_wire()
+		return
+	var up := entity.global_basis.y.normalized()
+	var to: Vector3 = (_wire_point(axle + WIRE_LOOKAHEAD).p - pin).slide(up)
+	if to.length_squared() > 0.0001:
+		var lim := deg_to_rad(WIRE_STEER_MAX)
+		body.wire_steer = clampf(fwd.signed_angle_to(to.normalized(), up), -lim, lim)
+
+
+## Точка полосы на d впереди центра кузова и направление хода в ней: {p, t}. За концом дороги продолжается по касательной
+func _wire_point(d: float) -> Dictionary:
+	var st := PathWalker.advance(state, d, ROAD_LAYER, _cross, _picker)
+	if not st.is_empty():
+		return {"p": PathWalker.body_point(st), "t": PathWalker.heading(st)}
+	var end := state.duplicate()
+	end.dist = _len if _dir > 0.0 else 0.0
+	var t := PathWalker.heading(end)
+	return {"p": PathWalker.body_point(end) + t * (d - PathWalker.dist_to_end(state)), "t": t}
+
+
+## Сошла с провода: дальше обычная физика, скорости тела сохраняются, мотор тянет
+func _leave_wire() -> void:
+	body.sync(true)
+	var linear: Vector3 = body.rb.linear_velocity
+	var angular: Vector3 = body.rb.angular_velocity
+	release(linear, angular, true)
+
+
+## Тело на проводе коснулось другой машины (C_KinematicsCar)
+func on_body_contact(other: C_RoadVehicle) -> void:
+	for v: C_RoadVehicle in [self, other]:
+		if v.mode == Mode.DRIVING:
+			v.speed = maxf(v.speed, v._cmd)   # удар уже погасил скорость тела: для журнала берём команду
+	CSM.report_contact(self, other)
 
 
 ## Есть ли выключатель мотора вне дороги (машины с C_KinematicsCar)
