@@ -695,6 +695,13 @@ func _test_wall() -> void:
 	var mpath: String = MaterialLibrary.entries()[0].path
 	tp.stamp(Vector3(5, 2, 2), Vector3(0, 0, 1), 1.0, Color.WHITE, 1.0, false, mpath, 3.0)
 	check("краска листа: пиксель помнит материал", tp.mats.size() == 2 and (tp.indices[SheetPaint.PZ] as Image).get_pixel(40, 16).r8 == 1)
+	var mix_ := SheetPaint.new()
+	mix_.reset("c", AABB(Vector3.ZERO, Vector3(10, 4, 2)))
+	mix_.stamp(Vector3(5, 2, 2), Vector3(0, 0, 1), 3.0, Color.RED, 1.0, false)
+	mix_.stamp(Vector3(5, 2, 2), Vector3(0, 0, 1), 1.0, Color.WHITE, 1.0, false, mpath, 3.0)
+	var mimg := mix_.images[SheetPaint.PZ] as Image
+	var edge := mimg.get_pixel(47, 16)   # мягкий край второго пятна
+	check("краска листа: на краю поверх краски два слоя с переходом", edge.a > 0.05 and edge.a < 0.95 and mimg.get_pixel(47 + mimg.get_width() / 2, 16).a > 0.95, str(edge.a))
 	var tp2 := SheetPaint.new()
 	tp2.load_from(tp.save())
 	check("краска листа: материал переживает сейв", tp2.mats.size() == 2 and (tp2.indices[SheetPaint.PZ] as Image).get_pixel(40, 16).r8 == 1)

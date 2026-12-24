@@ -31,39 +31,63 @@ void vertex() {
 	VERTEX += NORMAL * 0.003;
 }
 
+// Картинка проекции двойной ширины: слева верхний слой краски, справа нижний
+void pick(sampler2D t, sampler2D i, vec2 q, out vec4 top, out vec4 low, out vec2 ids) {
+	float half_texel = 1.0 / float(textureSize(t, 0).x); // половина пикселя в долях одной половины картинки
+	float x = clamp(q.x, half_texel, 1.0 - half_texel) * 0.5;
+	top = texture(t, vec2(x, q.y));
+	low = texture(t, vec2(x + 0.5, q.y));
+	ids = texture(i, q).rg;
+}
+
 void fragment() {
 	vec3 q = (v_p - lo) / size;
 	vec3 n = normalize(v_n);
-	vec4 c = vec4(0.0);
-	float index = 0.0;
+	vec4 top = vec4(0.0);
+	vec4 low = vec4(0.0);
+	vec2 ids = vec2(0.0);
 	// проекция в ю и оси мира для u и v текстуры (v вниз по картинке: на стенках это -Y)
 	vec2 uv = v_p.xz;
 	vec3 du = vec3(1.0, 0.0, 0.0);
 	vec3 dv = vec3(0.0, 0.0, 1.0);
 	if (n.y > 0.75) {
-		c = texture(t0, q.xz);
-		index = texture(i0, q.xz).r;
+		pick(t0, i0, q.xz, top, low, ids);
 	} else if (n.y > -0.75) {
 		if (abs(n.x) > abs(n.z)) {
-			c = n.x > 0.0 ? texture(t1, q.zy) : texture(t2, q.zy);
-			index = n.x > 0.0 ? texture(i1, q.zy).r : texture(i2, q.zy).r;
+			if (n.x > 0.0) {
+				pick(t1, i1, q.zy, top, low, ids);
+			} else {
+				pick(t2, i2, q.zy, top, low, ids);
+			}
 			uv = vec2(v_p.z, -v_p.y);
 			du = vec3(0.0, 0.0, 1.0);
 		} else {
-			c = n.z > 0.0 ? texture(t3, q.xy) : texture(t4, q.xy);
-			index = n.z > 0.0 ? texture(i3, q.xy).r : texture(i4, q.xy).r;
+			if (n.z > 0.0) {
+				pick(t3, i3, q.xy, top, low, ids);
+			} else {
+				pick(t4, i4, q.xy, top, low, ids);
+			}
 			uv = vec2(v_p.x, -v_p.y);
 		}
 		dv = vec3(0.0, -1.0, 0.0);
 	}
-	int m = clamp(int(index * 255.0 + 0.5), 0, 7);
-	float layer = float(mat_layer[m]);
-	vec2 st = uv / mat_tile[m];
-	vec2 t = texture(nrms, vec3(st, layer)).rg * 2.0 - 1.0;
+	int mt = clamp(int(ids.r * 255.0 + 0.5), 0, 7);
+	int mu = clamp(int(ids.g * 255.0 + 0.5), 0, 7);
+	vec3 st_top = vec3(uv / mat_tile[mt], float(mat_layer[mt]));
+	vec3 st_low = vec3(uv / mat_tile[mu], float(mat_layer[mu]));
+	// верхний слой поверх нижнего поверх листа
+	float wt = top.a;
+	float wl = low.a * (1.0 - top.a);
+	float a = wt + wl;
+	float ft = a > 0.0001 ? wt / a : 1.0;
+	vec3 col = mix(low.rgb * texture(mats, st_low).rgb, top.rgb * texture(mats, st_top).rgb, ft);
+	vec2 t_top = (texture(nrms, st_top).rg * 2.0 - 1.0) * (mt > 0 ? 1.0 : 0.0);
+	vec2 t_low = (texture(nrms, st_low).rg * 2.0 - 1.0) * (mu > 0 ? 1.0 : 0.0);
+	vec2 t = mix(t_low, t_top, ft) * normal_strength;
 	// зелёный канал карты смотрит против v
-	vec3 nn = normalize(n + (du * t.x - dv * t.y) * (m > 0 ? normal_strength : 0.0));
+	vec3 nn = normalize(n + du * t.x - dv * t.y);
 	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(nn, 0.0)).xyz);
-	ALBEDO = c.rgb * texture(mats, vec3(st, layer)).rgb;
-	ALPHA = c.a;
-	ROUGHNESS = roughs[mat_layer[m]];
+	ALBEDO = col;
+	ALPHA = a;
+	ROUGHNESS = mix(roughs[mat_layer[mu]], roughs[mat_layer[mt]], ft);
 }

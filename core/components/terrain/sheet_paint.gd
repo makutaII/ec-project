@@ -5,7 +5,9 @@ class_name SheetPaint extends RefCounted
 ## Мазки краски по листу (ATTN_31 TM7a). У листа нет развёртки, краска лежит в пяти проекциях местных координат:
 ## верх (x, z), стороны ±X (z, y) и ±Z (x, y). Грань берёт проекцию по своей нормали; параллельные грани одного
 ## направления делят краску. Краска привязана к форме (sig): после смены формы не показывается.
-## TM7b: у пикселя есть цвет (RGB оттенок, A покрытие) и номер материала листа (mats); 0 это чистый цвет. Текстуры
+## TM7b: у пикселя два слоя краски, верхний и нижний: цвет (RGB оттенок, A покрытие) и номер материала листа (mats);
+## 0 это чистый цвет. Картинка проекции двойной ширины: слева верхний слой, справа нижний; номера в RG (верх, низ).
+## Мазок другим материалом нарастает над нижним слоем, поэтому граница между материалами мягкая. Текстуры
 ## накладывает шейдер с повтором, поэтому чёткость текстуры не зависит от RES.
 ###################################
 
@@ -29,9 +31,9 @@ static var _built := 0
 var sig := ""
 var lo := Vector3.ZERO
 var size := Vector3.ONE
-var images := {}        # проекция -> Image RGBA8
+var images := {}        # проекция -> Image RGBA8 двойной ширины
 var textures := {}      # проекция -> ImageTexture
-var indices := {}       # проекция -> Image R8: номер материала в mats
+var indices := {}       # проекция -> Image RG8: номера материалов верхнего и нижнего слоя в mats
 var index_textures := {}
 var mats: Array = [["", 1.0]]   # [путь, повтор ю]
 var full := false       # последний мазок не нашёл места для материала
@@ -95,13 +97,13 @@ func stamp(p: Vector3, n: Vector3, r: float, color: Color, opacity: float, erase
 	if img == null:
 		if erase:
 			return false
-		img = Image.create(clampi(ceili(ext.x * RES), PX_MIN, PX_MAX), clampi(ceili(ext.y * RES), PX_MIN, PX_MAX), false, Image.FORMAT_RGBA8)
+		img = Image.create(clampi(ceili(ext.x * RES), PX_MIN, PX_MAX) * 2, clampi(ceili(ext.y * RES), PX_MIN, PX_MAX), false, Image.FORMAT_RGBA8)
 		images[plane] = img
 	var idx := indices.get(plane) as Image
 	if idx == null:
-		idx = Image.create(img.get_width(), img.get_height(), false, Image.FORMAT_R8)
+		idx = Image.create(img.get_width() / 2, img.get_height(), false, Image.FORMAT_RG8)
 		indices[plane] = idx
-	var w := img.get_width()
+	var w := img.get_width() / 2
 	var h := img.get_height()
 	var scale_ := Vector2(float(w) / ext.x, float(h) / ext.y)
 	var c := _uv(p - lo, plane)
@@ -112,35 +114,59 @@ func stamp(p: Vector3, n: Vector3, r: float, color: Color, opacity: float, erase
 		for x in range(maxi(floori((c.x - reach) * scale_.x), 0), mini(ceili((c.x + reach) * scale_.x), w)):
 			var d := Vector2((float(x) + 0.5) / scale_.x, (float(y) + 0.5) / scale_.y).distance_to(c)
 			var a := clampf((r - d) / feather, 0.0, 1.0) * clampf(opacity, 0.0, 1.0)
+			var top := img.get_pixel(x, y)
+			var low := img.get_pixel(x + w, y)
+			var ids := idx.get_pixel(x, y)
+			var mt := ids.r8
+			var mu := ids.g8
 			if a <= 0.0:
-				if not erase and d < reach and img.get_pixel(x, y).a <= 0.0:
+				if not erase and d < reach and top.a <= 0.0 and low.a <= 0.0:
 					img.set_pixel(x, y, Color(color.r, color.g, color.b, 0.0))
-					idx.set_pixel(x, y, Color8(mat, 0, 0))
+					img.set_pixel(x + w, y, Color(color.r, color.g, color.b, 0.0))
+					idx.set_pixel(x, y, Color8(mat, mat, 0))
 				continue
-			var old := img.get_pixel(x, y)
-			var res := old
-			var was := idx.get_pixel(x, y).r8
-			var now := was
+			var was_top := top
+			var was_low := low
 			if erase:
-				res.a = old.a * (1.0 - a)
-			else:
-				var out_a := a + old.a * (1.0 - a)
-				if old.a < 0.05:
-					res = color
-					now = mat
-				elif was == mat:
-					res = old.lerp(color, a / out_a)
-				elif a >= 0.5:   # между двумя материалами граница чёткая, по середине мягкого края пятна
-					res = color
-					now = mat
-				res.a = out_a
-			if res != old or now != was:
-				img.set_pixel(x, y, res)
-				idx.set_pixel(x, y, Color8(now, 0, 0))
+				top.a *= 1.0 - a
+				low.a *= 1.0 - a
+			elif top.a <= 0.0 and (low.a <= 0.0 or mu != mat):
+				top = Color(color.r, color.g, color.b, a)
+				mt = mat
+			elif mt == mat and top.a > 0.0:
+				top = _over(top, color, a)
+			elif mu == mat and low.a > 0.0:   # возвращаемся к нижнему материалу: верхний тает
+				top.a *= 1.0 - a
+				low = _over(low, color, a)
+				if top.a < 0.02:
+					top = low
+					mt = mat
+					low.a = 0.0
+			else:   # новый материал: прежняя краска уходит вниз (из двух слоёв остаётся заметный)
+				if top.a >= 0.5 or low.a <= 0.0:
+					low = Color(top.r, top.g, top.b, top.a + low.a * (1.0 - top.a))
+					mu = mt
+				top = Color(color.r, color.g, color.b, a)
+				mt = mat
+			if low.a <= 0.0:   # пустой низ повторяет цвет верха: фильтрация не темнит край
+				low = Color(top.r, top.g, top.b, 0.0)
+				mu = mt
+			if top != was_top or low != was_low or mt != ids.r8 or mu != ids.g8:
+				img.set_pixel(x, y, top)
+				img.set_pixel(x + w, y, low)
+				idx.set_pixel(x, y, Color8(mt, mu, 0))
 				changed = true
 	if changed:
 		_upload(plane)
 	return changed
+
+
+## Цвет color с покрытием a поверх слоя old того же материала
+static func _over(old: Color, color: Color, a: float) -> Color:
+	var out_a := a + old.a * (1.0 - a)
+	var res := old.lerp(color, a / maxf(out_a, 0.0001))
+	res.a = out_a
+	return res
 
 
 func _upload(plane: int) -> void:
@@ -255,10 +281,9 @@ func save() -> Dictionary:
 	for k: int in images:
 		png[k] = (images[k] as Image).save_png_to_buffer()
 		if indices.has(k):
-			idx[k] = (indices[k] as Image).get_data()   # по байту на пиксель, размер как у картинки цвета
-	var res := {"sig": sig, "lo": lo, "size": size, "p": png}
+			idx[k] = (indices[k] as Image).get_data()   # по два байта на пиксель одной половины
+	var res := {"sig": sig, "lo": lo, "size": size, "p": png, "v": 2, "i": idx}
 	if mats.size() > 1:
-		res["i"] = idx
 		res["m"] = mats.duplicate(true)
 	return res
 
@@ -279,10 +304,22 @@ func load_from(d: Dictionary) -> void:
 		if img.load_png_from_buffer(png[k]) != OK:
 			continue
 		img.convert(Image.FORMAT_RGBA8)
-		images[k] = img
 		var data: PackedByteArray = idx.get(k, PackedByteArray())
-		if data.size() == img.get_width() * img.get_height():
-			indices[k] = Image.create_from_data(img.get_width(), img.get_height(), false, Image.FORMAT_R8, data)
-		else:   # краска TM7a: весь лист чистым цветом
-			indices[k] = Image.create(img.get_width(), img.get_height(), false, Image.FORMAT_R8)
+		if int(d.get("v", 1)) < 2:
+			# краска прежнего вида: один слой одинарной ширины, номера по байту
+			var wide := Image.create(img.get_width() * 2, img.get_height(), false, Image.FORMAT_RGBA8)
+			wide.blit_rect(img, Rect2i(Vector2i.ZERO, img.get_size()), Vector2i.ZERO)
+			var two := PackedByteArray()
+			two.resize(img.get_width() * img.get_height() * 2)
+			if data.size() * 2 == two.size():
+				for n in data.size():
+					two[n * 2] = data[n]
+			img = wide
+			data = two
+		images[k] = img
+		var half := img.get_width() / 2
+		if data.size() == half * img.get_height() * 2:
+			indices[k] = Image.create_from_data(half, img.get_height(), false, Image.FORMAT_RG8, data)
+		else:
+			indices[k] = Image.create(half, img.get_height(), false, Image.FORMAT_RG8)
 		_upload(k)
