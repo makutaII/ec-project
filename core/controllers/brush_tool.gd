@@ -103,6 +103,8 @@ func exit(_to_drag: bool = false) -> void:
 static var sheet_radius := 1.0
 static var sheet_color := Color(0.75, 0.25, 0.18)
 static var sheet_erase := false
+static var sheet_path := ""      # TM7b: материал мазка по листу, "" чистый цвет
+static var sheet_tile := 3.0
 ## Насколько шторка коллизии поля отстоит от боковой грани листа по горизонтали, с запасом, ю
 const CURTAIN_REACH := 0.75
 
@@ -136,8 +138,10 @@ func _stamp_sheet() -> void:
 	if _hover_layer != _sheet or _hover.distance_to(_sheet_last) < sheet_radius * 0.25:
 		return
 	_sheet_last = _hover
-	if _sheet.paint_stamp(_hover, _hover_normal, sheet_radius, sheet_color, _get_opacity(), sheet_erase):
+	if _sheet.paint_stamp(_hover, _hover_normal, sheet_radius, sheet_color, _get_opacity(), sheet_erase, sheet_path, sheet_tile):
 		_sheet_changed = true
+	elif _sheet.paint != null and _sheet.paint.full:
+		_say("На листе уже %d материалов: сотрите мазки или выберите прежний" % (SheetPaint.MATS_MAX - 1))
 
 
 func _finish_sheet() -> void:
@@ -209,6 +213,34 @@ func _get_sheet_erase() -> bool:
 
 func _set_sheet_erase(on: bool) -> void:
 	sheet_erase = on
+
+
+func _get_sheet_path() -> Variant:
+	return sheet_path
+
+
+func _set_sheet_path(v: Variant) -> void:
+	if not String(v).is_empty() and String(v) != sheet_path:
+		sheet_color = Color.WHITE   # текстура в своих цветах; оттенок задаётся после выбора
+	sheet_path = String(v)
+
+
+func _get_sheet_tile() -> float:
+	return sheet_tile
+
+
+func _set_sheet_tile(v: float) -> void:
+	sheet_tile = v
+
+
+## Взять для листа то, чем сейчас красится поле
+func _sheet_from_brush() -> void:
+	var s := _shown_surface()
+	if s == null:
+		return
+	sheet_path = s.source_path()
+	sheet_color = s.tint
+	sheet_tile = s.tile
 
 
 ## TM6. Пресеты кисти (форма, крутизна, поверхности) и общие для них переключатели; на сессию
@@ -316,6 +348,13 @@ func get_info_sections() -> Array[InfoSection]:
 		preset_ids.append(path)
 		preset_titles.append(es.name.trim_prefix("Кисть рельефа: "))
 		preset_icons.append(MaterialLibrary.thumb(pb.surfaces[0].source_path()) if pb != null and not pb.surfaces.is_empty() else null)
+	var sheet_ids: Array = [""]
+	var sheet_titles: Array = ["Чистый цвет"]
+	var sheet_icons: Array = [null]
+	for e in MaterialLibrary.entries():
+		sheet_ids.append(e.path)
+		sheet_titles.append(e.title)
+		sheet_icons.append(MaterialLibrary.thumb(e.path))
 	var form := InfoSection.make("Форма кисти", [
 		InfoSection.list("Режим", [MODE_BOTH, MODE_RELIEF, MODE_PAINT], ["Рельеф и краска", "Только рельеф", "Только краска"], Callable(self, "_get_mode"), Callable(self, "_set_mode")),
 		InfoSection.pick("Пресет", preset_ids, preset_titles, preset_icons, Callable(self, "_get_preset"), Callable(self, "_set_preset")),
@@ -340,6 +379,9 @@ func get_info_sections() -> Array[InfoSection]:
 		InfoSection.note(_palette_note, &"warn"),
 		InfoSection.toggle("На склонах цвет кисти", Callable(self, "_get_slope_own"), Callable(self, "_set_slope_own")),
 		InfoSection.note("По листу мажет режим «Только краска»"),
+		InfoSection.button("Лист: как для поля", Callable(self, "_sheet_from_brush")),
+		InfoSection.pick("Материал по листу", sheet_ids, sheet_titles, sheet_icons, Callable(self, "_get_sheet_path"), Callable(self, "_set_sheet_path")),
+		InfoSection.slider("Повтор по листу, ю", 0.5, 20.0, 0.5, Callable(self, "_get_sheet_tile"), Callable(self, "_set_sheet_tile")),
 		InfoSection.color("Цвет по листу", Callable(self, "_get_sheet_color"), Callable(self, "_set_sheet_color")),
 		InfoSection.slider("Пятно по листу, ю", 0.25, 8.0, 0.25, Callable(self, "_get_sheet_radius"), Callable(self, "_set_sheet_radius")),
 		InfoSection.toggle("Стирать краску листа", Callable(self, "_get_sheet_erase"), Callable(self, "_set_sheet_erase")),

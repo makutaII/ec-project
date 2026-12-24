@@ -689,6 +689,18 @@ func _test_wall() -> void:
 	back.load_from(sp.save())
 	check("краска листа: переживает сейв", back.sig == "a" and (back.images[SheetPaint.PZ] as Image).get_pixel(40, 16).a > 0.9)
 	check("краска листа: ластик снимает", sp.stamp(Vector3(5, 2, 2), Vector3(0, 0, 1), 1.0, Color.RED, 1.0, true) and (sp.images[SheetPaint.PZ] as Image).get_pixel(40, 16).a < 0.01)
+	# TM7b: материалы мазка
+	var tp := SheetPaint.new()
+	tp.reset("b", AABB(Vector3.ZERO, Vector3(10, 4, 2)))
+	var mpath: String = MaterialLibrary.entries()[0].path
+	tp.stamp(Vector3(5, 2, 2), Vector3(0, 0, 1), 1.0, Color.WHITE, 1.0, false, mpath, 3.0)
+	check("краска листа: пиксель помнит материал", tp.mats.size() == 2 and (tp.indices[SheetPaint.PZ] as Image).get_pixel(40, 16).r8 == 1)
+	var tp2 := SheetPaint.new()
+	tp2.load_from(tp.save())
+	check("краска листа: материал переживает сейв", tp2.mats.size() == 2 and (tp2.indices[SheetPaint.PZ] as Image).get_pixel(40, 16).r8 == 1)
+	for i in SheetPaint.MATS_MAX:
+		tp.stamp(Vector3(5, 2, 2), Vector3(0, 0, 1), 1.0, Color.WHITE, 1.0, false, mpath, 4.0 + i)
+	check("краска листа: лишний материал отклоняется", tp.full and tp.mats.size() == SheetPaint.MATS_MAX)
 
 
 func _test_floor() -> void:

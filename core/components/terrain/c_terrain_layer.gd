@@ -1178,7 +1178,8 @@ func _paint_box() -> AABB:
 
 
 ## Пятно краски в мировой точке с нормалью грани. true, если краска изменилась
-func paint_stamp(world_p: Vector3, world_n: Vector3, r: float, color: Color, opacity: float, erase: bool) -> bool:
+func paint_stamp(world_p: Vector3, world_n: Vector3, r: float, color: Color, opacity: float, erase: bool,
+		path := "", tile := 3.0) -> bool:
 	if entity == null or entity.has_comp(C_Ghost):
 		return false
 	var sig := shape_sig()
@@ -1189,7 +1190,7 @@ func paint_stamp(world_p: Vector3, world_n: Vector3, r: float, color: Color, opa
 			return false
 		paint.reset(sig, _paint_box())
 	var xf := entity.global_transform.affine_inverse()
-	if not paint.stamp(xf * world_p, (xf.basis * world_n).normalized(), r, color, opacity, erase):
+	if not paint.stamp(xf * world_p, (xf.basis * world_n).normalized(), r, color, opacity, erase, path, tile):
 		return false
 	_update_paint_view()
 	return true
@@ -1234,6 +1235,15 @@ func _update_paint_view() -> void:
 	mat.set_shader_parameter("size", paint.size)
 	for k in 5:
 		mat.set_shader_parameter("t%d" % k, paint.textures.get(k))
+		mat.set_shader_parameter("i%d" % k, paint.index_textures.get(k))
+	var layer := paint.layers()   # сначала: новый материал добавляет слой в массивы
+	var shared := SheetPaint.arrays()
+	mat.set_shader_parameter("mats", shared[0])
+	mat.set_shader_parameter("nrms", shared[1])
+	mat.set_shader_parameter("roughs", shared[2])
+	mat.set_shader_parameter("mat_layer", layer)
+	mat.set_shader_parameter("mat_tile", paint.tiles())
+	mat.set_shader_parameter("normal_strength", FieldView.normal_strength)
 
 
 ## ATTN_31 TM4. Залить часть листа ("top" или "side"). Пустая запись возвращает материал стадии
