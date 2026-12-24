@@ -98,6 +98,92 @@ func exit(_to_drag: bool = false) -> void:
 	controller.select_build_object(null)   # снять нажатие с кнопки каталога
 
 
+## --- TM7a. Краска по листу: режим «Только краска», курсор на листе ---
+
+static var sheet_radius := 1.0
+static var sheet_color := Color(0.75, 0.25, 0.18)
+static var sheet_erase := false
+
+var _hover_layer: C_TerrainLayer   # лист под курсором (не поле)
+var _sheet: C_TerrainLayer         # лист, который сейчас красят
+var _sheet_before := {}
+var _sheet_changed := false
+var _sheet_last := Vector3.INF
+var _field_changed := false
+var _done: Array = []              # что отменять по Ctrl+Z, по порядку: null это правка поля, иначе [лист, краска до мазка]
+
+
+static func _layer_of(node: Object) -> C_TerrainLayer:
+	var n := node as Node
+	while n != null:
+		if n is Entity:
+			return (n as Entity).get_comp(C_TerrainLayer) as C_TerrainLayer
+		n = n.get_parent()
+	return null
+
+
+func _start_sheet() -> void:
+	_sheet = _hover_layer
+	_sheet_before = _sheet.paint_snapshot()
+	_sheet_changed = false
+	_sheet_last = Vector3.INF
+	_stamp_sheet()
+
+
+func _stamp_sheet() -> void:
+	if _hover_layer != _sheet or _hover.distance_to(_sheet_last) < sheet_radius * 0.25:
+		return
+	_sheet_last = _hover
+	if _sheet.paint_stamp(_hover, _hover_normal, sheet_radius, sheet_color, _get_opacity(), sheet_erase):
+		_sheet_changed = true
+
+
+func _finish_sheet() -> void:
+	if _sheet != null and _sheet_changed:
+		_done.append([_sheet, _sheet_before])
+	_sheet = null
+
+
+## Кольцо пятна в плоскости грани под курсором
+func _draw_sheet_ring() -> void:
+	_ensure_preview()
+	_imm.clear_surfaces()
+	_prev_key = ""   # кольца поля перерисуются, когда курсор вернётся на поле
+	var n := _hover_normal.normalized()
+	var u := n.cross(Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT).normalized()
+	var v := n.cross(u)
+	_imm.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
+	for k in RING_POINTS + 1:
+		var a := TAU * float(k) / float(RING_POINTS)
+		_imm.surface_set_color(COL_RADIUS)
+		_imm.surface_add_vertex(_hover + n * 0.05 + (u * cos(a) + v * sin(a)) * sheet_radius)
+	_imm.surface_end()
+
+
+func _get_sheet_radius() -> float:
+	return sheet_radius
+
+
+func _set_sheet_radius(v: float) -> void:
+	sheet_radius = v
+
+
+func _get_sheet_color() -> Color:
+	return sheet_color
+
+
+func _set_sheet_color(c: Color) -> void:
+	sheet_color = c
+
+
+func _get_sheet_erase() -> bool:
+	return sheet_erase
+
+
+func _set_sheet_erase(on: bool) -> void:
+	sheet_erase = on
+
+
 ## TM6. Пресеты кисти (форма, крутизна, поверхности) и общие для них переключатели; на сессию
 const CARD_PATH := "res://data/terrain/objects/brush.tres"
 const PRESET_DIR := "res://data/terrain/brushes/"
@@ -226,6 +312,10 @@ func get_info_sections() -> Array[InfoSection]:
 		InfoSection.slider("Сила рельефа текстуры (все)", -4.0, 4.0, 0.25, Callable(self, "_get_bump"), Callable(self, "_set_bump")),
 		InfoSection.note(_palette_note, &"warn"),
 		InfoSection.toggle("На склонах цвет кисти", Callable(self, "_get_slope_own"), Callable(self, "_set_slope_own")),
+		InfoSection.note("По листу мажет режим «Только краска»"),
+		InfoSection.color("Цвет по листу", Callable(self, "_get_sheet_color"), Callable(self, "_set_sheet_color")),
+		InfoSection.slider("Пятно по листу, ю", 0.25, 8.0, 0.25, Callable(self, "_get_sheet_radius"), Callable(self, "_set_sheet_radius")),
+		InfoSection.toggle("Стирать краску листа", Callable(self, "_get_sheet_erase"), Callable(self, "_set_sheet_erase")),
 		InfoSection.slider("Непрозрачность", 0.0, 1.0, 0.05, Callable(self, "_get_opacity"), Callable(self, "_set_opacity")),
 		InfoSection.slider("Перо, ю", 0.0, 3.0, 0.1, Callable(self, "_get_feather"), Callable(self, "_set_feather")),
 		InfoSection.slider("Переход, ю", 0.0, FieldSurface.BLEND_MAX, 0.05, Callable(self, "_get_blend"), Callable(self, "_set_blend")),
@@ -591,8 +681,16 @@ func _change_radius(dir_: float) -> void:
 
 
 func _undo() -> void:
-	if _leveling:
+	if _leveling or _sheet != null:
 		return
+	# TM7a: сначала то, что сделано последним этой кистью
+	var last: Variant = _done.pop_back() if not _done.is_empty() else null
+	if last != null:
+		var layer: Variant = last[0]
+		if is_instance_valid(layer):
+			(layer as C_TerrainLayer).paint_restore(last[1])
+			_say("Мазок по листу отменён")
+			return
 	if TGM.field.undo():
 		TGM.field_reclip()
 		_prev_key = ""
@@ -626,6 +724,8 @@ func _raise(dir_: float, whole: bool) -> void:
 	var changed := _stroke(c, ht, int(dir_), 1.0)
 	_commit_lift()
 	f.end_edit()
+	if changed:
+		_done.append(null)
 	_plan = _fb.last_plan
 	if not changed:
 		_say("Здесь нечего менять")
@@ -735,8 +835,12 @@ func _undo_lift(moved: Dictionary) -> void:
 ## --- Выравнивание ЛКМ ---
 
 func _start_level() -> void:
-	if not _hover_ok or _leveling:
+	if not _hover_ok or _leveling or _sheet != null:
 		return
+	if _fb.paint_only and _hover_layer != null:
+		_start_sheet()
+		return
+	_field_changed = false
 	var f := TGM.field
 	f.layer_height = float(Global.settings.layer_height)
 	_anchor = f.sample(_hover.x, _hover.z)
@@ -748,12 +852,15 @@ func _start_level() -> void:
 
 
 func _finish_level() -> void:
+	_finish_sheet()
 	if not _leveling:
 		return
 	_leveling = false
 	_fb.side = Vector2.INF
 	_commit_lift()
 	TGM.field.end_edit()
+	if _field_changed:
+		_done.append(null)
 	_prev_key = ""
 
 
@@ -782,10 +889,17 @@ func process_tick(delta: float) -> void:
 		_clip = TGM.field_table_polygons()
 		_refresh_objects()
 	_update_hover()
+	if _sheet != null:
+		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or not is_instance_valid(_sheet):
+			_finish_sheet()
+		elif _hover_ok:
+			_stamp_sheet()
+			_draw_sheet_ring()
+		return
 	if _leveling and _hover_ok:
 		var kk := 1.0 - exp(-FieldBrush.PULL_RATE * _fb.strength * delta)
 		TGM.field.layer_height = float(Global.settings.layer_height)
-		_stroke(Vector2(_hover.x, _hover.z), _anchor, 0, kk)
+		_field_changed = _stroke(Vector2(_hover.x, _hover.z), _anchor, 0, kk) or _field_changed
 		_plan = _fb.last_plan
 		_redraw()
 		return
@@ -812,12 +926,17 @@ func _update_hover() -> void:
 		return
 	_hover = hit.position
 	_hover_normal = hit.get("normal", Vector3.UP)
+	_hover_layer = _layer_of(hit.get("collider"))
 	_hover_ok = true
 
 
 ## План для колец: следующий щелчок вверх в точке под курсором. Пересчёт только когда сменилась ячейка, радиус, угол или поле
 func _update_preview() -> void:
 	if not _hover_ok:
+		return
+	if _fb.paint_only and _hover_layer != null:   # TM7a
+		InfoTips.clear(self)
+		_draw_sheet_ring()
 		return
 	var f := TGM.field
 	var c := Vector2(_hover.x, _hover.z)

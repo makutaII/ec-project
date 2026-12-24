@@ -679,6 +679,16 @@ func _test_wall() -> void:
 	var moved := PackedVector2Array([Vector2(10, 3), Vector2(0, 3), Vector2(0, 0), Vector2(10, 0)])
 	var back := C_TerrainLayer.remap_batter(rect2, PackedFloat32Array([45.0, 0.0, 0.0, 0.0]), moved)
 	check("наклонная стена: уклон переходит на то же ребро после смены толщины", back == PackedFloat32Array([0.0, 0.0, 45.0, 0.0]), str(back))
+	# TM7a: краска листа в проекциях
+	var sp := SheetPaint.new()
+	sp.reset("a", AABB(Vector3.ZERO, Vector3(10, 4, 2)))
+	check("краска листа: мазок по стенке ложится в свою проекцию", sp.stamp(Vector3(5, 2, 2), Vector3(0, 0, 1), 1.0, Color.RED, 1.0, false) and sp.images.has(SheetPaint.PZ) and not sp.images.has(SheetPaint.NZ))
+	var img := sp.images[SheetPaint.PZ] as Image
+	check("краска листа: в центре пятна цвет, вдали пусто", img.get_pixel(40, 16).a > 0.9 and img.get_pixel(0, 0).a == 0.0)
+	var back := SheetPaint.new()
+	back.load_from(sp.save())
+	check("краска листа: переживает сейв", back.sig == "a" and (back.images[SheetPaint.PZ] as Image).get_pixel(40, 16).a > 0.9)
+	check("краска листа: ластик снимает", sp.stamp(Vector3(5, 2, 2), Vector3(0, 0, 1), 1.0, Color.RED, 1.0, true) and (sp.images[SheetPaint.PZ] as Image).get_pixel(40, 16).a < 0.01)
 
 
 func _test_floor() -> void:

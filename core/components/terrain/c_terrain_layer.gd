@@ -43,6 +43,9 @@ var look := {}
 var wall := false
 ## ATTN_31 TM9. Уклон граней стены от вертикали, градусы, по рёбрам нормализованного контура. Контур это верх, низ шире
 var batter := PackedFloat32Array()
+## ATTN_31 TM7a. Мазки краски; null, пока лист не красили
+var paint: SheetPaint
+var _paint_node: MeshInstance3D
 
 var mesh_node: MeshInstance3D
 var body: StaticBody3D
@@ -523,11 +526,13 @@ func _rebuild() -> void:
 		_blocks.clear()
 		mesh_node.mesh = null
 		_clear_shapes()
+		_update_paint_view()
 		return
 
 	_blocks = _compute_blocks(pts)
 	mesh_node.mesh = _build_mesh()
 	_build_collision()
+	_update_paint_view()
 	_notify()
 	if entity:   # XX claude-terra 13.2 B3: ручки контура (C_ContourHandle) встают на новые места
 		entity.send_event("on_terrain_rebuilt", {})
@@ -1148,6 +1153,89 @@ func flash_edges(ids: PackedInt32Array) -> void:
 			mi.queue_free())
 
 
+## --- ATTN_31 TM7a. Краска мазками ---
+
+const PAINT_SHADER := preload("res://core/components/terrain/sheet_paint.gdshader")
+
+
+## Ключ формы: краска показывается только на той форме, на которой её клали
+func shape_sig() -> String:
+	var c := get_comp(C_Contour) as C_Contour
+	if c == null:
+		return ""
+	var s := str(levels)
+	for p in c.points:
+		s += "|%.2f,%.2f" % [p.x, p.y]
+	if slanted():
+		s += "|" + str(batter)
+	return s
+
+
+func _paint_box() -> AABB:
+	var top := (get_comp(C_Contour) as C_Contour).normalized_points()
+	var bb := C_Contour.bounds_of(base_polygon(top, batter, height()) if slanted() else top)
+	return AABB(Vector3(bb.position.x, 0.0, bb.position.y), Vector3(bb.size.x, height(), bb.size.y))
+
+
+## Пятно краски в мировой точке с нормалью грани. true, если краска изменилась
+func paint_stamp(world_p: Vector3, world_n: Vector3, r: float, color: Color, opacity: float, erase: bool) -> bool:
+	if entity == null or entity.has_comp(C_Ghost):
+		return false
+	var sig := shape_sig()
+	if paint == null:
+		paint = SheetPaint.new()
+	if paint.sig != sig:
+		if erase:
+			return false
+		paint.reset(sig, _paint_box())
+	var xf := entity.global_transform.affine_inverse()
+	if not paint.stamp(xf * world_p, (xf.basis * world_n).normalized(), r, color, opacity, erase):
+		return false
+	_update_paint_view()
+	return true
+
+
+func paint_snapshot() -> Dictionary:
+	return paint.snapshot() if paint != null else {}
+
+
+func paint_restore(s: Dictionary) -> void:
+	if s.is_empty():
+		paint = null
+	else:
+		if paint == null:
+			paint = SheetPaint.new()
+		paint.restore(s)
+	_update_paint_view()
+
+
+func clear_paint() -> void:
+	paint_restore({})
+
+
+func _update_paint_view() -> void:
+	var show := mesh_node != null and mesh_node.mesh != null and paint != null and not paint.is_empty() and paint.sig == shape_sig()
+	if not show:
+		if is_instance_valid(_paint_node):
+			_paint_node.visible = false
+		return
+	if not is_instance_valid(_paint_node):
+		_paint_node = MeshInstance3D.new()
+		_paint_node.name = "Paint"
+		_paint_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var m := ShaderMaterial.new()
+		m.shader = PAINT_SHADER
+		_paint_node.material_override = m
+		mesh_node.add_child(_paint_node)
+	_paint_node.visible = true
+	_paint_node.mesh = mesh_node.mesh
+	var mat := _paint_node.material_override as ShaderMaterial
+	mat.set_shader_parameter("lo", paint.lo)
+	mat.set_shader_parameter("size", paint.size)
+	for k in 5:
+		mat.set_shader_parameter("t%d" % k, paint.textures.get(k))
+
+
 ## ATTN_31 TM4. Залить часть листа ("top" или "side"). Пустая запись возвращает материал стадии
 func set_look(part: String, rec: Array) -> void:
 	if rec.is_empty():
@@ -1185,6 +1273,7 @@ func get_info_sections() -> Array[InfoSection]:
 		InfoSection.color("Цвет боков", _look_tint.bind("side"), _set_look_tint.bind("side")),
 		InfoSection.slider("Повтор текстуры, ю", 0.5, 20.0, 0.5, _look_tile, _set_look_tile),
 		InfoSection.button("Бока как верх", _copy_top_to_side),
+		InfoSection.button("Стереть мазки", clear_paint),
 	]))
 	return res
 
@@ -1424,6 +1513,8 @@ func save_data() -> Dictionary:
 		res["wall"] = true
 	if slanted():
 		res["batter"] = Array(batter)
+	if paint != null and not paint.is_empty():
+		res["paint"] = paint.save()
 	return res
 
 
@@ -1433,6 +1524,10 @@ func load_data(data: Dictionary) -> void:
 	look = (data.get("look", {}) as Dictionary).duplicate(true)
 	wall = bool(data.get("wall", wall))
 	batter = PackedFloat32Array(data.get("batter", []))
+	paint = null
+	if data.has("paint"):
+		paint = SheetPaint.new()
+		paint.load_from(data["paint"])
 	cuts.clear()
 	for d in data.get("cuts", []):
 		cuts.append(FoamCut.from_dict(d))
