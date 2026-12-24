@@ -61,7 +61,10 @@ func _physics_process(delta: float) -> void:
 	var yaw := atan2(-fwd.x, -fwd.z)   # растёт при повороте влево
 	var pos := entity.global_position
 	if _last_pos != Vector3.INF:
-		wheels.steer_sample(delta, angle_difference(_last_yaw, yaw), Vector2(pos.x - _last_pos.x, pos.z - _last_pos.z).length())
+		var turned := angle_difference(_last_yaw, yaw)
+		if veh != null and veh.is_reversing():
+			turned = -turned   # задом кузов поворачивает в другую сторону при том же руле
+		wheels.steer_sample(delta, turned, Vector2(pos.x - _last_pos.x, pos.z - _last_pos.z).length())
 	_last_pos = pos
 	_last_yaw = yaw
 

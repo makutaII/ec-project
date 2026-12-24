@@ -32,6 +32,8 @@ func _ready() -> void:
 	check("маяки спецмашины мигают по очереди", em[&"beacon_1"] != em[&"beacon_2"])
 	check("нет питания: темно", CarLights.levels(roles, {"power": false, "braking": true}, 0.0)[&"taillight_l"] == 0.0)
 	check("группы переключателей", CarLights.groups_of(roles) == [&"head", &"high", &"beacon", &"hazard"])
+	check("задний ход: белый фонарь", CarLights.levels(["reverse_1"], {"reversing": true}, 0.0)[&"reverse_1"] == 1.0
+			and CarLights.levels(["reverse_1"], {}, 0.0)[&"reverse_1"] == 0.0)
 	check("роль не света не семейство", CarLights.family("wheel_1") == "" and CarLights.family("marker_f_12") == "marker_f")
 
 	print("== 2. Машина из каталога")
@@ -41,7 +43,7 @@ func _ready() -> void:
 	var mech := e.get_comp(C_Mechanisms) as C_Mechanisms
 	var sig := e.get_comp(C_CarSignals) as C_CarSignals
 	check("есть механизмы и автоматика света", mech != null and sig != null)
-	check("восемь ламп по габаритам", mech.get_light_list().size() == 8 and mech.get_light_list().all(func(i: Dictionary) -> bool: return i.found))
+	check("девять ламп по габаритам", mech.get_light_list().size() == 9 and mech.get_light_list().all(func(i: Dictionary) -> bool: return i.found))
 	sig.set_mode(&"head", CarLights.Mode.ON)
 	check("режим «Вкл»: ближний горит", _target(mech, &"headlight_l") > 0.5)
 	sig.set_mode(&"head", CarLights.Mode.OFF)

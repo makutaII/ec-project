@@ -65,8 +65,9 @@ func _state() -> Dictionary:
 	var halted := v.mode == C_RoadVehicle.Mode.HALTED
 	s["power"] = v.motor_cut != &"battery"
 	s["on_road"] = driving or halted or v.mode == C_RoadVehicle.Mode.CRASHED
-	s["standing"] = (driving or halted) and v.speed < 0.05
-	s["braking"] = s["standing"] or (driving and v.target_speed < v.speed - BRAKE_EPS)
+	s["reversing"] = v.is_reversing()
+	s["standing"] = (driving or halted) and v.speed < 0.05 and not v.is_reversing()
+	s["braking"] = s["standing"] or (driving and v.target_speed < v.speed - BRAKE_EPS and not v.is_reversing())
 	s["crashed"] = v.mode == C_RoadVehicle.Mode.CRASHED
 	s["magnet"] = v.lights_on
 	s["emergency"] = v.has_flag(&"emergency")
@@ -82,7 +83,7 @@ func _state() -> Dictionary:
 ## Поворот впереди: только на развилках, перекрёстках и развороте, чтобы поворотник не мигал в каждой дуге
 func _find_turn() -> int:
 	var v := entity.get_comp(C_RoadVehicle) as C_RoadVehicle
-	if v == null or v.mode != C_RoadVehicle.Mode.DRIVING or v.state.is_empty():
+	if v == null or v.mode != C_RoadVehicle.Mode.DRIVING or v.state.is_empty() or v.is_reversing():
 		return 0
 	for seg in v.path_ahead(TURN_LOOK).segments:
 		var track: Entity = seg.track

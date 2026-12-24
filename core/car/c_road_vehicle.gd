@@ -42,6 +42,10 @@ const CROSS_MARGIN := 0.15
 const LOAD_RAY_UP := 1.0
 const LOAD_RAY_DOWN := 2.0
 
+## Короткий задний ход (как у CarMotion): сколько проехать назад, ю, и с какой скоростью, ю/с
+const REVERSE_DIST := 6.0
+const REVERSE_SPEED := 3.0
+
 enum Mode { OFF_ROAD, DRIVING, HALTED, CRASHED, FREE }   # не на полосе, едет, стоит на конце дороги, авария, вне провода на физике
 
 ## Ниже этой высоты провалившуюся машину замораживаем
@@ -61,6 +65,8 @@ var _saved_free := false
 ## Состояние ходьбы {track, route, dist, dir}. Пусто, когда машина не на полосе
 var state: Dictionary = {}
 var speed := 0.0
+## Сколько ещё ехать задним ходом, ю; 0: не сдаёт. `speed` при этом 0: для идущих сзади машина стоит
+var reverse_left := 0.0
 ## Скорость, к которой машина стремится (обновляется в тике CSM)
 var target_speed := 0.0
 ## Описание аварии {reason, role, other, speed}, пока mode == CRASHED
@@ -121,6 +127,7 @@ func on_component_added(t: Script) -> void:
 	if t == C_Drag or t == C_Ghost:
 		_held = true
 		_drop_pending = false
+		reverse_left = 0.0
 		_reset_motor()
 		if body != null:
 			body.attach()
@@ -568,6 +575,7 @@ func body_width() -> float:
 ## Посадка на полосу. world_dir: в какую сторону смотрит машина, по нему выбирается направление ходьбы. false: полосы нет
 func snap_to(track: Entity, route: int, dist: float, world_dir: Vector3) -> bool:
 	_plan_stamp = -1   # C3: переставили, кэш плана пути недействителен
+	reverse_left = 0.0
 	var st := PathWalker.from_snap(track, route, dist, world_dir)
 	if st.is_empty():
 		return false
@@ -604,6 +612,7 @@ func on_car_unsnapped(_data: Dictionary) -> void:
 
 
 func _lose_road() -> void:
+	reverse_left = 0.0
 	if body != null:
 		body.attach()
 	_clear_crash()
@@ -656,6 +665,11 @@ func _physics_process(delta: float) -> void:
 	if mode == Mode.FREE and not _held:
 		_free_step(delta)
 		return
+	if reverse_left > 0.0:
+		if mode == Mode.DRIVING and not _held and motor_on() and _road_valid():
+			_reverse_step(delta)
+			return
+		reverse_left = 0.0
 	if mode != Mode.DRIVING or _held:
 		return
 	var t0 := Time.get_ticks_usec()
@@ -688,6 +702,8 @@ func _physics_process(delta: float) -> void:
 
 ## Решения 20 Гц (вызывает CSM)
 func decide(_dt: float) -> void:
+	if reverse_left > 0.0:
+		return   # сдаёт назад: план пути смотрит вперёд и не нужен
 	match mode:
 		Mode.DRIVING:
 			if not _road_valid():
@@ -1015,6 +1031,49 @@ func _hold_stop() -> void:
 
 
 ## Трогаемся после остановки
+# ---------- Задний ход ----------
+
+func is_reversing() -> bool:
+	return reverse_left > 0.0
+
+
+## Сдать назад на dist ю по той же полосе и поехать дальше вперёд. Только на проводе, с тянущим мотором. Того, что сзади, машина не видит
+func start_reverse(dist := REVERSE_DIST) -> bool:
+	if _held or not motor_on() or not _road_valid() or (mode != Mode.DRIVING and mode != Mode.HALTED):
+		return false
+	mode = Mode.DRIVING
+	halt_reason = &""
+	hold_device = null
+	_hold_s = -1.0
+	speed = 0.0
+	target_speed = 0.0
+	reverse_left = dist
+	return true
+
+
+## Шаг назад: ходьба в обратную сторону, нос машины (dir) не меняется. Дальше конца дороги не сдаёт
+func _reverse_step(delta: float) -> void:
+	var step := minf(REVERSE_SPEED * delta, reverse_left)
+	var back := state.duplicate()
+	back.dir = -_dir
+	var nxt := PathWalker.advance(back, step, ROAD_LAYER, _cross)
+	if nxt.is_empty():
+		_end_reverse()
+		return
+	nxt.dir = -float(nxt.dir)
+	_set_state(nxt)
+	_apply_pose()
+	reverse_left -= step
+	if reverse_left <= 0.0001:
+		_end_reverse()
+
+
+func _end_reverse() -> void:
+	reverse_left = 0.0
+	_plan_stamp = -1
+	_mag_track = null   # магниты считаем заново с этого места
+
+
 func _resume() -> void:
 	mode = Mode.DRIVING
 	halt_reason = &""
@@ -1126,6 +1185,8 @@ func motor_on() -> bool:
 
 ## D7: скорость вращения колёс, ю/с. Мотор тянет, а кузов не едет (авария, упёрлась, в воздухе): колёса крутятся на паспортной скорости
 func wheel_speed() -> float:
+	if reverse_left > 0.0:
+		return -REVERSE_SPEED
 	if mode == Mode.FREE and body != null:
 		var spinning := body.drive and motor_on() and (not body.grounded or speed < max_speed() * 0.5)
 		return max_speed() if spinning else body.forward_speed
@@ -1136,6 +1197,8 @@ func wheel_speed() -> float:
 
 ## Скорость колёс без привода, ю/с (вне провода со знаком: машина может катиться назад)
 func roll_speed() -> float:
+	if reverse_left > 0.0:
+		return -REVERSE_SPEED
 	return body.forward_speed if mode == Mode.FREE and body != null else speed
 
 

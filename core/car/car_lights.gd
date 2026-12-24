@@ -29,7 +29,7 @@ static var _role_re: RegEx
 ## Семейство роли или "" для роли не света
 static func family(role: String) -> String:
 	if _role_re == null:
-		_role_re = RegEx.create_from_string("^(headlight|highbeam|taillight)_[lr]$|^(turn)_(fl|fr|rl|rr)$|^(brake|marker_f|marker_r|marker_s|fog_f|fog_r|beacon|work|interior)_[1-9][0-9]*$")
+		_role_re = RegEx.create_from_string("^(headlight|highbeam|taillight)_[lr]$|^(turn)_(fl|fr|rl|rr)$|^(brake|reverse|marker_f|marker_r|marker_s|fog_f|fog_r|beacon|work|interior)_[1-9][0-9]*$")
 	var m := _role_re.search(role)
 	if m == null:
 		return ""
@@ -64,7 +64,7 @@ static func groups_of(roles: Array) -> Array[StringName]:
 	return res
 
 
-## Яркости ламп. s: power, on_road, standing, braking, night, magnet (свет по магниту), turn (-1 влево, 0, 1 вправо), crashed,
+## Яркости ламп. s: power, on_road, standing, braking, reversing, night, magnet (свет по магниту), turn (-1 влево, 0, 1 вправо), crashed,
 ## emergency, bus, headlights, brake_lights, turn_signals (устройство «Свет»), modes {группа: Mode}. t: время, с (мигание)
 static func levels(roles: Array, s: Dictionary, t: float) -> Dictionary:
 	var res := {}
@@ -99,6 +99,8 @@ static func levels(roles: Array, s: Dictionary, t: float) -> Dictionary:
 				v = 1.0 if braking else (TAIL if head else 0.0)
 			"brake":
 				v = 1.0 if braking else 0.0
+			"reverse":
+				v = 1.0 if s.get("reversing", false) else 0.0
 			"marker_f", "marker_r", "marker_s":
 				v = MARKER if head else 0.0
 			"fog_f", "fog_r":
@@ -267,7 +269,8 @@ static func _defaults(cfg: CarConfig) -> Array[LightConfig]:
 	var side := cfg.width * 0.47
 	var z := cfg.length * 0.5 + 0.02
 	var places := {"headlight_l": Vector3(-x, y, -z), "headlight_r": Vector3(x, y, -z), "taillight_l": Vector3(-x, y, z), "taillight_r": Vector3(x, y, z),
-			"turn_fl": Vector3(-side, y, -z), "turn_fr": Vector3(side, y, -z), "turn_rl": Vector3(-side, y, z), "turn_rr": Vector3(side, y, z)}
+			"turn_fl": Vector3(-side, y, -z), "turn_fr": Vector3(side, y, -z), "turn_rl": Vector3(-side, y, z), "turn_rr": Vector3(side, y, z),
+			"reverse_1": Vector3(0.0, y, z)}
 	var res: Array[LightConfig] = []
 	for role in places:
 		var c := _make(role)

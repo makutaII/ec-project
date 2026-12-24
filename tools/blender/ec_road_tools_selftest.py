@@ -121,6 +121,7 @@ check("плафон мешем с origin в нуле: без предупреж�
 s[-1]["role"] = "marker_r_1"
 check("задний габарит спереди: предупреждение", counts(s)[3] == 1)
 check("номера маяков идут по свободным", m.next_roles("beacon_1", {"beacon_1", "beacon_3"}, 3) == ["beacon_2", "beacon_4", "beacon_5"])
+check("задний ход сзади", m.sign_for("reverse_1") == (0, -1) and m.next_roles("reverse_1", set(), 2) == ["reverse_1", "reverse_2"])
 check("обычная роль не нумеруется", m.next_roles("body", set(), 2) == ["body", "body"])
 check("подпись роли", "beacon_2" in m.role_text("car", "Lamp", "beacon_2") and "роли нет" in m.role_text("car", "Cube", None))
 

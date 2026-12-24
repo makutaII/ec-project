@@ -230,6 +230,7 @@ class CarKind(RoadKind):
         Role("taillight_l", "taillight_l: задний фонарь левый (габарит и стоп)", "any", False, group="light"),
         Role("taillight_r", "taillight_r: задний фонарь правый (габарит и стоп)", "any", False, group="light"),
         Role("brake_1", "brake_<n>: отдельный стоп-сигнал (верхний и т. п.)", "any", False, r"^brake_[1-9][0-9]*$", group="light"),
+        Role("reverse_1", "reverse_<n>: фонарь заднего хода (белый)", "any", False, r"^reverse_[1-9][0-9]*$", group="light"),
         Role("turn_fl", "turn_fl: поворотник передний левый", "any", False, group="light"),
         Role("turn_fr", "turn_fr: поворотник передний правый", "any", False, group="light"),
         Role("turn_rl", "turn_rl: поворотник задний левый", "any", False, group="light"),
@@ -442,7 +443,7 @@ def check_indicator(snap, opts):
 
 
 # ================================================================ роли: имя, номер, ожидаемая сторона
-NUMBERED_RE = re.compile(r"^(wheel|brake|marker_[frs]|fog_[fr]|beacon|work|interior)_[1-9][0-9]*$")
+NUMBERED_RE = re.compile(r"^(wheel|brake|reverse|marker_[frs]|fog_[fr]|beacon|work|interior)_[1-9][0-9]*$")
 MIRROR_ROLES = ("mirror_l", "mirror_r")
 
 
@@ -466,7 +467,7 @@ def sign_for(role):
         return CarKind.SIGNS[role]
     if role.startswith(("marker_f_", "fog_f_")):
         return (0, 1)
-    if role.startswith(("marker_r_", "fog_r_", "brake_")):
+    if role.startswith(("marker_r_", "fog_r_", "brake_", "reverse_")):
         return (0, -1)
     return None
 

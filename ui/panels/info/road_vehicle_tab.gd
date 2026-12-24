@@ -52,6 +52,14 @@ func _setup() -> void:
 		if vv != null:
 			vv.set_charge(1.0))
 	box.add_child(_charge_btn)
+	var back := Button.new()
+	back.text = "Сдать назад"
+	back.tooltip_text = "Короткий задний ход по той же полосе, потом машина едет дальше. Того, что сзади, она не видит"
+	back.pressed.connect(func() -> void:
+		var vv := _veh()
+		if vv != null and not vv.start_reverse():
+			Toasts.say("Задний ход: машина должна быть на дороге с тянущим мотором", Toasts.WARN))
+	box.add_child(back)
 	_light_box = VBoxContainer.new()
 	box.add_child(_light_box)
 	# XX claude-car CS6 D2: устройства машины
