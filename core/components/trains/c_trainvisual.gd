@@ -193,10 +193,10 @@ func on_select_layer(_data) -> void:
 	if _data.enabled:
 		rb.collision_layer = Global.active_layers(['ghost'])
 		# XX claude-terra 13.1.7: выбранный вагон лежит на слое ghost, и пинок вагона (он выбран) шел мимо опор
-		rb.collision_mask = Global.active_layers(['ground','tracks','trains','room','supports'])
+		rb.collision_mask = Global.active_layers(['ground','tracks','trains','room','supports','cars'])   # ATTN_28: машина толкает вагон и получает отпор
 	else:
 		rb.collision_layer = Global.active_layers(['trains'])
-		rb.collision_mask = Global.active_layers(['ground','tracks','trains','ghost','room','supports'])   # XX claude-terra 13.1.5: опоры эстакады
+		rb.collision_mask = Global.active_layers(['ground','tracks','trains','ghost','room','supports','cars'])   # XX claude-terra 13.1.5: опоры эстакады
 		
 
 

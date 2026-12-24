@@ -1,11 +1,11 @@
 class_name C_KinematicsCar extends ICapability
 
 ###########################
-## Физика машины вне провода, этап 1 (ATTN_28 §28.12): то же поведение, что у вагона на столе (C_Kinematics)
+## Физика машины вне провода, этапы 1 и 2 (ATTN_28 §28.12): как вагон на столе (C_Kinematics), плюс толкание мотором
 ###########################
 ## Тело это корень сцены машины (RigidBody3D, инстанс C_CarVisual), коллизия из сцены. Начало координат тела на поверхности дороги
 ## между колёсами, поэтому пинок и центр масс считаются от центра коллизии, а не от начала координат.
-## Без подвески: коробка с трением в точках колёс. Мотора пока нет: пинаемая и брошенная машина катится свободно.
+## Без подвески: коробка с трением в точках колёс. Мотор тянет кузов (drive и C_RoadVehicle.motor_on), без тяги колёса заблокированы редуктором.
 ## На проводе и в руках тело заморожено и едет за сущностью. Переходами управляет C_RoadVehicle (release, attach, set_solid, push, sync).
 
 ## Крен больше этого (косинус к опоре): лежит на боку или крыше, как у вагона
@@ -22,19 +22,20 @@ const WHEEL_Z := 0.36
 var mass := 1.0
 var roll_resistance := 0.05
 var slide_friction := 0.8
-var longitudinal_grip := 1.0        # предел тяги, этап 2
-var locked_wheel_friction := 1.0    # мотор без тяги, этап 2
+var longitudinal_grip := 1.0        # предел тяги мотора по сцеплению
+var locked_wheel_friction := 1.0    # мотор без тяги
 
 var rb: RigidBody3D
 ## Есть опора под телом
 var grounded := false
 ## Скорость вдоль носа со знаком, ю/с
 var forward_speed := 0.0
-## Мотор тянет после схода с провода. На этапе 1 не читается
+## Мотор включён вне провода: машина съехала на ходу или его включили в инфопанели
 var drive := false
 
 var _size := Vector3(2.1, 2.0, 3.5)
 var _wheels: Array[Vector3] = []
+var _veh: C_RoadVehicle
 
 
 func on_entity_ready() -> void:
@@ -129,8 +130,13 @@ func push(impulse: Vector3, height: float) -> void:
 
 
 ## Сущность идёт за телом. Возвращает скорость, ю/с
-func sync(_motor_pulls: bool) -> float:
-	if rb == null or rb.sleeping:
+func sync(motor_pulls: bool) -> float:
+	if rb == null:
+		return 0.0
+	rb.can_sleep = not (drive and motor_pulls)
+	if drive and motor_pulls and rb.sleeping:
+		rb.sleeping = false   # мотор включили у уснувшей
+	if rb.sleeping:
 		return 0.0
 	entity.global_transform = rb.global_transform
 	return rb.linear_velocity.length()
@@ -148,23 +154,26 @@ func _physics_process(delta: float) -> void:
 	grounded = normal != Vector3.ZERO
 	var support := normal.normalized() if grounded else Vector3.UP
 	forward_speed = rb.linear_velocity.dot(-rb.global_basis.z)
-	_assist_vertical(support)
+	if _veh == null:
+		_veh = get_comp(C_RoadVehicle) as C_RoadVehicle
+	var pulling := drive and _veh != null and _veh.motor_on()
+	_assist_vertical(support, pulling)
 	if grounded:
-		_assist_ground_friction(delta, support)
+		_assist_ground_friction(delta, support, pulling)
 
 
 ## Добавка гравитации до масштаба вагона: в воздухе вниз, на опоре по её нормали (вдоль уклона остаётся стандартная)
-func _assist_vertical(support: Vector3) -> void:
-	if rb.linear_velocity.length() <= 0.01:
+func _assist_vertical(support: Vector3, pulling: bool) -> void:
+	if rb.linear_velocity.length() <= 0.01 and not pulling:
 		return   # стоящую не трогаем, как вагон
 	rb.apply_central_force(-support * rb.mass * RailPhysics.G_ROLL * (RailPhysics.VERTICAL_SCALE - 1.0))
 
 
-## Как у вагона: вдоль оси качение, поперёк скольжение в точках колёс; на боку скользит корпусом
-func _assist_ground_friction(delta: float, support: Vector3) -> void:
+## Поперёк скольжение в точках колёс; вдоль оси тяга мотора или заблокированные колёса (как локо). На боку скользит корпусом
+func _assist_ground_friction(delta: float, support: Vector3, pulling: bool) -> void:
 	var v := rb.linear_velocity
 	var v_h := v.slide(support)
-	if v_h.length() < 0.01 and rb.angular_velocity.length() < 0.01:
+	if not pulling and v_h.length() < 0.01 and rb.angular_velocity.length() < 0.01:
 		return   # даём телу уснуть
 	var b := rb.global_basis
 	if b.y.dot(support) < UPRIGHT_DOT:
@@ -177,12 +186,21 @@ func _assist_ground_friction(delta: float, support: Vector3) -> void:
 	if fwd.length_squared() < 0.0001:
 		return
 	fwd = fwd.normalized()
+	if pulling:
+		_assist_motor(delta, fwd)
 	var side := support.cross(fwd)
 	var com := b * rb.center_of_mass
 	var share := rb.mass / float(_wheels.size())
 	for p in _wheels:
 		var rel := b * p
 		var v_p := v + rb.angular_velocity.cross(rel - com)
-		var a_long := RailPhysics.friction_dv(v_p.dot(fwd), roll_resistance, RailPhysics.G_ROLL, delta) / delta
+		var a_long := 0.0 if pulling else RailPhysics.friction_dv(v_p.dot(fwd), locked_wheel_friction, RailPhysics.G_ROLL, delta) / delta
 		var a_lat := RailPhysics.friction_dv(v_p.dot(side), slide_friction, RailPhysics.G_SLIDE, delta) / delta
 		rb.apply_force((fwd * a_long + side * a_lat) * share, rel)
+
+
+## Мотор держит паспортную скорость вдоль носа. Разгон и торможение передачей не сильнее сцепления (longitudinal_grip)
+func _assist_motor(delta: float, fwd: Vector3) -> void:
+	var limit := longitudinal_grip * RailPhysics.G_ROLL
+	var a := clampf((_veh.max_speed() - rb.linear_velocity.dot(fwd)) / delta, -minf(_veh.brake(), limit), minf(_veh.accel(), limit))
+	rb.apply_central_force(fwd * (a * rb.mass))

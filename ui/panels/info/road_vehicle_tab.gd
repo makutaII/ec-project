@@ -11,6 +11,7 @@ var _info: Label
 var _flags: LineEdit
 var _syncing := false
 var _charge_btn: Button   # XX claude-car CS6 D4: ручная зарядка
+var _motor_btn: Button    # ATTN_28: выключатель мотора вне дороги
 ## XX claude-car CS6 D2: блок «Устройства» (карточки по списку C_RoadVehicle.devices, перестраиваются по devices_version)
 var _dev_list: VBoxContainer
 var _dev_add: OptionButton
@@ -52,6 +53,14 @@ func _setup() -> void:
 		if vv != null:
 			vv.set_charge(1.0))
 	box.add_child(_charge_btn)
+	_motor_btn = Button.new()
+	_motor_btn.tooltip_text = "Мотор машины вне дороги: включённый толкает её по столу"
+	_motor_btn.pressed.connect(func() -> void:
+		var vv := _veh()
+		if vv != null:
+			vv.set_table_motor(not vv.table_motor_running())
+			refresh())
+	box.add_child(_motor_btn)
 	var back := Button.new()
 	back.text = "Сдать назад"
 	back.tooltip_text = "Короткий задний ход по той же полосе, потом машина едет дальше. Того, что сзади, она не видит"
@@ -142,6 +151,8 @@ func refresh() -> void:
 	else:
 		text += "\nАккумулятор: не расходуется"
 	_charge_btn.visible = v.battery_on()
+	_motor_btn.visible = v.has_table_motor()
+	_motor_btn.text = "Выключить мотор" if v.table_motor_running() else "Включить мотор"
 	match v.distance_mode():
 		&"help":
 			text += "\nДистанция: по помощи или цифровой системе"

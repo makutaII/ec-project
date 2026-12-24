@@ -63,6 +63,7 @@ var body
 var _exit_speed := 0.0      # с какой скоростью дошли до края
 var _drop_pending := false   # бросить на физику, как только машину отпустят
 var _saved_free := false
+var _saved_drive := false
 ## Состояние ходьбы {track, route, dist, dir}. Пусто, когда машина не на полосе
 var state: Dictionary = {}
 var speed := 0.0
@@ -668,7 +669,8 @@ func _physics_process(delta: float) -> void:
 		_crashed_step(delta)
 	if _drop_pending and not _held:
 		_drop_pending = false
-		release(Vector3.ZERO, Vector3.ZERO, false)
+		release(Vector3.ZERO, Vector3.ZERO, _saved_drive)
+		_saved_drive = false
 	if mode == Mode.FREE and not _held:
 		_free_step(delta)
 		return
@@ -1123,6 +1125,30 @@ func release(linear: Vector3, angular: Vector3, motor_drives: bool) -> void:
 	body.release(linear, angular, motor_drives)
 
 
+## Есть ли выключатель мотора вне дороги (машины с C_KinematicsCar)
+func has_table_motor() -> bool:
+	return body is C_KinematicsCar and (mode == Mode.OFF_ROAD or mode == Mode.FREE)
+
+
+func table_motor_running() -> bool:
+	return mode == Mode.FREE and body != null and body.drive and motor_on()
+
+
+## Мотор на столе: включение снимает защиту и пускает машину, выключение блокирует колёса редуктором
+func set_table_motor(on: bool) -> void:
+	if _held or not has_table_motor():
+		return
+	if not on:
+		if mode == Mode.FREE:
+			body.drive = false
+		return
+	_reset_motor()
+	if mode == Mode.FREE:
+		body.drive = true
+	else:
+		release(Vector3.ZERO, Vector3.ZERO, true)
+
+
 ## Кадр вне провода: сущность идёт за телом
 func _free_step(delta: float) -> void:
 	if body == null:
@@ -1376,6 +1402,7 @@ func save_data() -> Dictionary:
 		'comp_name': get_script().resource_path.get_file().get_basename(),
 		'on_road': mode != Mode.OFF_ROAD and mode != Mode.FREE,
 		'free': mode == Mode.FREE,
+		'free_drive': mode == Mode.FREE and body != null and body.drive,
 		'flags_custom': _flags_custom,
 		'flags': ",".join(_flags),
 		'charge': _charge,
@@ -1389,6 +1416,7 @@ func save_data() -> Dictionary:
 func load_data(data: Dictionary) -> void:
 	_saved_on_road = bool(data.get("on_road", false))
 	_saved_free = bool(data.get("free", false))
+	_saved_drive = bool(data.get("free_drive", false))
 	if bool(data.get("flags_custom", false)):
 		set_custom_flags(C_RoadVehicle.parse_flags(String(data.get("flags", ""))))
 	_charge = float(data.get("charge", -1.0))
