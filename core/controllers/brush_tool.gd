@@ -103,6 +103,8 @@ func exit(_to_drag: bool = false) -> void:
 static var sheet_radius := 1.0
 static var sheet_color := Color(0.75, 0.25, 0.18)
 static var sheet_erase := false
+## Насколько шторка коллизии поля отстоит от боковой грани листа по горизонтали, с запасом, ю
+const CURTAIN_REACH := 0.75
 
 var _hover_layer: C_TerrainLayer   # лист под курсором (не поле)
 var _sheet: C_TerrainLayer         # лист, который сейчас красят
@@ -142,6 +144,31 @@ func _finish_sheet() -> void:
 	if _sheet != null and _sheet_changed:
 		_done.append([_sheet, _sheet_before])
 	_sheet = null
+
+
+## Коллизия поля это карта высот: на краю листа она спускается к земле невидимой «шторкой» перед боковой гранью и ловит луч.
+## Ищем лист за ней. Пусто, если листа рядом нет или поле там на самом деле закрывает грань
+func _sheet_behind_field(field_hit: Vector3) -> Dictionary:
+	var ray := controller.get_mouse_ray_vec()
+	var from: Vector3 = ray["from"]
+	var query := PhysicsRayQueryParameters3D.create(from, from + (ray["dir"] as Vector3) * 1000.0, Global.active_layers(["ground"]))
+	var skipped: Array[RID] = []
+	var space := controller.get_world_3d().direct_space_state
+	var hit := space.intersect_ray(query)
+	while not hit.is_empty() and _layer_of(hit.collider) == null and skipped.size() < 16:
+		skipped.append(hit.rid)
+		query.exclude = skipped
+		hit = space.intersect_ray(query)
+	if hit.is_empty() or _layer_of(hit.collider) == null:
+		return {}
+	var p: Vector3 = hit.position
+	if Vector2(p.x - field_hit.x, p.z - field_hit.z).length() > CURTAIN_REACH:
+		return {}   # поле далеко от грани: это настоящий холм перед листом
+	var n: Vector3 = hit.normal
+	var look_at_p := p if n.y > 0.75 else p + n * CURTAIN_REACH   # у боковой грани смотрим поле перед ней, за шторкой
+	if TGM.field.ground_top(look_at_p.x, look_at_p.z) > p.y + 0.02:
+		return {}
+	return hit
 
 
 ## Кольцо пятна в плоскости грани под курсором
@@ -917,7 +944,8 @@ func _update_hover() -> void:
 		_hover = ph.position
 		_hover_ok = true
 		return
-	var hit := controller.get_mouse_ray(Global.active_layers(["ground"]))
+	# TM7a: красить листы можно и по бокам, поэтому в «только краске» боковые грани не отбрасываются
+	var hit := controller.get_mouse_ray(Global.active_layers(["ground"]), _fb.paint_only)
 	if hit.is_empty():
 		if _hover_ok:
 			_hover_ok = false
@@ -928,6 +956,12 @@ func _update_hover() -> void:
 	_hover_normal = hit.get("normal", Vector3.UP)
 	_hover_layer = _layer_of(hit.get("collider"))
 	_hover_ok = true
+	if _fb.paint_only and _hover_layer == null:
+		var side := _sheet_behind_field(hit.position)
+		if not side.is_empty():
+			_hover = side.position
+			_hover_normal = side.normal
+			_hover_layer = _layer_of(side.collider)
 
 
 ## План для колец: следующий щелчок вверх в точке под курсором. Пересчёт только когда сменилась ячейка, радиус, угол или поле
