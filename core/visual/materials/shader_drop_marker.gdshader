@@ -8,6 +8,7 @@ uniform vec2 body_half = vec2(1.7, 6.0);        // половина самой �
 uniform float corner = 0.9; 			//отвечает за скругление
 uniform float rim = 0.09;				//за толщину линии
 uniform float snap : hint_range(0.0, 1.0) = 0.0;
+uniform float chevron_back = 2.2;		//шеврон на столько позади носа
 
 float sd_round_box(vec2 p, vec2 b, float r) {
 	vec2 q = abs(p) - b;
@@ -43,7 +44,7 @@ void fragment() {
 
 	// шеврон на носу Если шеврон не нужен, убери chev * 0.8 из итоговой суммы.
 	float k = 0.9;
-	float cy = -body_half.y + 2.2;
+	float cy = -body_half.y + chevron_back;
 	float cd = abs(p.y - cy - abs(p.x) * k) / sqrt(1.0 + k * k);
 	float chev = (1.0 - smoothstep(rim * 0.5 - aa, rim * 0.5 + aa, cd)) * step(abs(p.x), body_half.x * 0.6);
 

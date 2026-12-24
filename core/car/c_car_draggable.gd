@@ -22,8 +22,83 @@ var lift_levels := 0
 var _drag_offset := Vector3.ZERO
 var _snap_route := -1
 
+## Метка позиции под машиной, как у вагона (C_TrainDraggable): контур на столе или дороге, шеврон на носу,
+## цвет меняется, когда машина притянута к полосе
+const MARK_SHADER := preload("res://core/visual/materials/shader_drop_marker.gdshader")
+const MARK_PAD := 0.3          # контур шире и длиннее кузова
+const MARK_DEPTH := 1.2        # толщина объёма проекции
+const MARK_TOP := 0.08         # верх объёма над поверхностью, не выше низа колёс
+
+var _mark: MeshInstance3D
+var _mark_mat: ShaderMaterial
+var _mark_k := 0.0             # 0 над столом, 1 притянута к полосе
+
+
+func _init() -> void:
+	set_process(false)
+
+
+func _mark_start() -> void:
+	if _mark != null:
+		return
+	var cfg := CarConfig.from_entity(entity)
+	var body_size := Vector2(cfg.width if cfg != null else 2.2, cfg.length if cfg != null else 5.0) + Vector2.ONE * MARK_PAD
+	var size := Vector3(body_size.x + 2.0, MARK_DEPTH, body_size.y + 2.0)   # запас под ореол
+	_mark_mat = ShaderMaterial.new()
+	_mark_mat.shader = MARK_SHADER
+	_mark_mat.set_shader_parameter("half_size", size * 0.5)
+	_mark_mat.set_shader_parameter("body_half", body_size * 0.5)
+	_mark_mat.set_shader_parameter("corner", minf(0.9, body_size.x * 0.3))
+	_mark_mat.set_shader_parameter("chevron_back", body_size.y * 0.25)
+	var box := BoxMesh.new()
+	box.size = size
+	_mark = MeshInstance3D.new()
+	_mark.name = "DropMarker"
+	_mark.mesh = box
+	_mark.material_override = _mark_mat
+	_mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_mark.top_level = true
+	_mark.visible = false
+	entity.add_child(_mark)
+	_mark_k = 0.0
+	set_process(true)
+
+
+func _mark_stop() -> void:
+	set_process(false)
+	if _mark != null:
+		_mark.queue_free()
+		_mark = null
+
+
+func _process(delta: float) -> void:
+	if _mark == null or not entity.is_inside_tree():
+		return
+	var from := entity.global_position + Vector3.UP * 3.0
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 500.0,
+			Global.active_layers([&"ground", &"roads", &"tracks"]))
+	var hit := entity.get_world_3d().direct_space_state.intersect_ray(q)
+	var fwd := -entity.global_basis.z
+	fwd.y = 0.0
+	_mark.visible = not hit.is_empty() and fwd.length_squared() > 0.0001
+	if not _mark.visible:
+		return
+	var top := clampf(entity.global_position.y - hit.position.y - 0.02, 0.03, MARK_TOP)
+	_mark.global_transform = Transform3D(Basis.looking_at(fwd.normalized(), Vector3.UP), hit.position + Vector3.UP * (top - MARK_DEPTH * 0.5))
+	_mark_k = move_toward(_mark_k, 1.0 if is_snapped_to_road else 0.0, delta * 6.0)
+	var c0: Color = Outline.STYLE[Outline.S.HOVER].color
+	var c1: Color = Outline.STYLE[Outline.S.GHOST].color
+	_mark_mat.set_shader_parameter("col", c0.lerp(c1, _mark_k))
+	_mark_mat.set_shader_parameter("snap", _mark_k)
+
+
+func on_component_removed(t: Script) -> void:
+	if t == C_Drag:
+		_mark_stop()   # драг отменён без on_drag_ended
+
 
 func on_drag_started(data: Dictionary) -> void:
+	_mark_start()
 	lift_levels = 0
 	_drag_offset = Vector3(0.0, 0.15, 0.0)
 	# Взяли лежащую или накренённую машину: ставим на колёса, курс сохраняем
@@ -57,6 +132,7 @@ func on_drag_moved(data: Dictionary) -> void:
 
 
 func on_drag_ended(_data: Dictionary) -> void:
+	_mark_stop()
 	_emit_snap(entity)
 	if not is_snapped_to_road:
 		entity.send_event("on_car_dropped", {"lift_levels": lift_levels})   # D7: брошена мимо дороги: колёса на стол, а не в воздухе (в драге она парит на 0.15)
