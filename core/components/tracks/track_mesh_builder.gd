@@ -436,7 +436,8 @@ static func collision_cuts(curve: Curve3D, L: float, preview: bool, single_if_st
 ## Размеры это контракт трака (collision_width, base_height, rail_*), а не косметика.
 ## Возвращает: ballast_size, ballast_xf, rail_size, rail_l_xf, rail_r_xf
 static func segment_boxes(style: TrackStyle, curve: Curve3D, L: float, s0: float, s1: float, width := -1.0) -> Dictionary:   # width > 0: своя ширина основания (штаны)
-	var base_h := style.base_height()
+	# У дороги верх основания это поверхность катания (head_height): по base_height коробка торчала над асфальтом
+	var base_h := style.head_height() if style.has_road_zones() else style.base_height()
 	var rail_h := style.rail_height()
 	var rail_w := style.rail_width()
 	var rail_y := base_h + rail_h * 0.5   # середина бокса рельса по высоте над origin
