@@ -1,0 +1,62 @@
+[gd_resource type="Resource" script_class="EntitySetting" format=3 uid="uid://dr0nakrcd07px"]
+
+[ext_resource type="Script" uid="uid://m4g5jbfwmaa0" path="res://core/component_setting.gd" id="1_05jn7"]
+[ext_resource type="Script" uid="uid://b8eddpri1ackn" path="res://core/car/car_device_config.gd" id="2_wavs7"]
+[ext_resource type="Script" uid="uid://cnagewrr7eu08" path="res://core/car/car_decoder_config.gd" id="3_5jyby"]
+[ext_resource type="Script" uid="uid://daeylhso0elsx" path="res://setting/light_config.gd" id="4_lefbs"]
+[ext_resource type="Script" uid="uid://gv2lrhu17dtf" path="res://setting/mechanism_config.gd" id="5_hm75l"]
+[ext_resource type="PackedScene" uid="uid://bge2oykjgy046" path="res://data/models/cars/car_test.tscn" id="6_05jn7"]
+[ext_resource type="Script" uid="uid://dclx8ggot671d" path="res://setting/car_config.gd" id="7_h2rxh"]
+[ext_resource type="Script" uid="uid://mpakwrr6lum8" path="res://core/components/comp_settings/identity_setting.gd" id="8_ehir0"]
+[ext_resource type="Script" uid="uid://nl6k72huwysw" path="res://core/car/car_visual_setting.gd" id="9_1ag4j"]
+[ext_resource type="Script" uid="uid://b5llymks2a62p" path="res://core/car/car_signals_setting.gd" id="10_mp7k3"]
+[ext_resource type="Script" uid="uid://dt1cmwnylmxpe" path="res://core/car/car_draggable_setting.gd" id="11_jpw2f"]
+[ext_resource type="Script" uid="uid://2jd7muuq6v0h" path="res://core/car/road_vehicle_setting.gd" id="12_jvxqf"]
+[ext_resource type="Script" uid="uid://cuumo0qj7r7gb" path="res://core/components/comp_settings/hoverable_setting.gd" id="13_7f52d"]
+[ext_resource type="Script" uid="uid://deljgsmo4bpow" path="res://core/components/comp_settings/selectable_setting.gd" id="14_kp3v5"]
+[ext_resource type="Texture2D" uid="uid://b84xfah1iwf43" path="res://ui/icons/transport/mine-truck.svg" id="15_i4nho"]
+[ext_resource type="Script" uid="uid://do5hjkm3r2pdg" path="res://core/entity_setting.gd" id="16_p1n40"]
+
+[sub_resource type="Resource" id="Resource_decoder"]
+script = ExtResource("3_5jyby")
+
+[sub_resource type="Resource" id="Resource_cfg"]
+script = ExtResource("7_h2rxh")
+scene = ExtResource("6_05jn7")
+devices = Array[ExtResource("2_wavs7")]([SubResource("Resource_decoder")])
+lat_accel_max = 6.0
+
+[sub_resource type="Resource" id="Resource_id"]
+script = ExtResource("8_ehir0")
+object_config = SubResource("Resource_cfg")
+
+[sub_resource type="Resource" id="Resource_vis"]
+script = ExtResource("9_1ag4j")
+
+[sub_resource type="Resource" id="Resource_sig"]
+script = ExtResource("10_mp7k3")
+
+[sub_resource type="Resource" id="Resource_drag"]
+script = ExtResource("11_jpw2f")
+
+[sub_resource type="Resource" id="Resource_veh"]
+script = ExtResource("12_jvxqf")
+
+[sub_resource type="Resource" id="Resource_hov"]
+script = ExtResource("13_7f52d")
+
+[sub_resource type="Resource" id="Resource_sel"]
+script = ExtResource("14_kp3v5")
+
+[resource]
+script = ExtResource("16_p1n40")
+key = &"road.passenger.car_test"
+sort_order = 10
+name = "Test Rigid"
+description = "Test Rigid"
+category = &"road"
+tag = &"passenger car"
+icon = ExtResource("15_i4nho")
+components = Array[ExtResource("1_05jn7")]([SubResource("Resource_id"), SubResource("Resource_vis"), SubResource("Resource_sig"), SubResource("Resource_drag"), SubResource("Resource_veh"), SubResource("Resource_hov"), SubResource("Resource_sel")])
+pick_layers = Array[StringName]([&"ground", &"roads"])
+metadata/_custom_type_script = "uid://do5hjkm3r2pdg"

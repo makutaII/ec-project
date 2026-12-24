@@ -1,0 +1,15 @@
+[gd_scene format=3 uid="uid://bge2oykjgy046"]
+
+[ext_resource type="PackedScene" uid="uid://bo6s3jnbcgfau" path="res://data/models/cars/vehicle-suv.glb" id="1_edye3"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_1l2rq"]
+size = Vector3(2.1012945, 2.0435708, 3.511476)
+
+[node name="CarRigidBody3D" type="RigidBody3D" unique_id=994244073]
+
+[node name="vehicle-suv2" parent="." unique_id=825195713 instance=ExtResource("1_edye3")]
+
+[node name="CarCollisionShape3D" type="CollisionShape3D" parent="." unique_id=816151352]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0252, 0)
+shape = SubResource("BoxShape3D_1l2rq")
+debug_color = Color(0, 0.6, 0.69803923, 1)
