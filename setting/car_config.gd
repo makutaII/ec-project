@@ -26,8 +26,6 @@ class_name CarConfig extends ObjectConfig
 @export var longitudinal_grip := 1.0
 ## μ колёс, заблокированных редуктором без тяги (этап 2)
 @export var locked_wheel_friction := 1.0
-## Машина с C_KinematicsCar едет по проводу на физике (этап 3). false: по сплайну замороженным телом
-@export var rigid_wire := true
 ## Радиус колеса, ю
 @export var wheel_radius := 0.45
 ## Цвет кузова

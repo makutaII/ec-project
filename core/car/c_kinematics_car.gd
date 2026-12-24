@@ -6,9 +6,7 @@ class_name C_KinematicsCar extends ICapability
 ## Тело это корень сцены машины (RigidBody3D, инстанс C_CarVisual), коллизия из сцены. Начало координат тела на поверхности дороги
 ## между колёсами, поэтому пинок и центр масс считаются от центра коллизии, а не от начала координат.
 ## Без подвески: коробка с трением в точках колёс. Мотор тянет кузов (drive и C_RoadVehicle.motor_on), без тяги колёса заблокированы редуктором.
-## В руках (и на проводе у CarConfig.rigid_wire = false) тело заморожено и едет за сущностью. Переходами управляет C_RoadVehicle
-## (release, attach, set_solid, push, sync). На полном ригиде (этап 3, follow_wire) тело всегда динамическое: скорость wire_speed и угол
-## передних колёс wire_steer задаёт C_RoadVehicle, а контакты с машинами уходят ему же: по ним считается авария.
+## На проводе и в руках тело заморожено и едет за сущностью. Переходами управляет C_RoadVehicle (release, attach, set_solid, push, sync).
 
 ## Крен больше этого (косинус к опоре): лежит на боку или крыше, как у вагона
 const UPRIGHT_DOT := 0.7
@@ -34,11 +32,6 @@ var grounded := false
 var forward_speed := 0.0
 ## Мотор включён вне провода: машина съехала на ходу или его включили в инфопанели
 var drive := false
-## Едет по проводу на физике
-var on_wire := false
-## Команда скорости, ю/с, и угол передних колёс, рад (плюс влево), на проводе
-var wire_speed := 0.0
-var wire_steer := 0.0
 
 var _size := Vector3(2.1, 2.0, 3.5)
 var _wheels: Array[Vector3] = []
@@ -97,29 +90,6 @@ func set_solid(on: bool) -> void:
 	rb.collision_mask = Global.active_layers([&"ground", &"roads", &"tracks", &"supports", &"room", &"trains", &"cars"]) if on else 0
 
 
-## Ехать по проводу на физике. На проводе не мешают рельсы переездов и опоры; машины друг другу только по правилу crashes
-func follow_wire() -> void:
-	release(Vector3.ZERO, Vector3.ZERO, true)
-	on_wire = true
-	wire_speed = 0.0
-	wire_steer = 0.0
-	rb.can_sleep = false
-
-
-func set_wire_mask(cars_collide: bool) -> void:
-	var names: Array[StringName] = [&"ground", &"roads", &"room", &"trains"]
-	if cars_collide:
-		names.append(&"cars")
-	var mask := Global.active_layers(names)
-	if rb.collision_mask != mask:
-		rb.collision_mask = mask
-
-
-## Расстояние от начала координат до передней оси, ю (там «магнит»)
-func front_axle() -> float:
-	return _size.z * WHEEL_Z
-
-
 ## Разморозить: тело начинает там, где стоит сущность
 func release(linear: Vector3, angular: Vector3, motor_drives: bool) -> void:
 	if rb == null:
@@ -129,8 +99,6 @@ func release(linear: Vector3, angular: Vector3, motor_drives: bool) -> void:
 		rb.top_level = true
 		rb.global_transform = at
 	drive = motor_drives
-	on_wire = false
-	set_solid(true)
 	grounded = false
 	forward_speed = linear.dot(-rb.global_basis.z)
 	rb.freeze = false
@@ -141,7 +109,6 @@ func release(linear: Vector3, angular: Vector3, motor_drives: bool) -> void:
 
 ## Заморозить и вернуть под сущность
 func attach() -> void:
-	on_wire = false
 	grounded = false
 	drive = false
 	forward_speed = 0.0
@@ -189,28 +156,10 @@ func _physics_process(delta: float) -> void:
 	forward_speed = rb.linear_velocity.dot(-rb.global_basis.z)
 	if _veh == null:
 		_veh = get_comp(C_RoadVehicle) as C_RoadVehicle
-	var pulling := drive and _veh != null and (on_wire or _veh.motor_on())   # на проводе мотор и держит, и тормозит
+	var pulling := drive and _veh != null and _veh.motor_on()
 	_assist_vertical(support, pulling)
 	if grounded:
 		_assist_ground_friction(delta, support, pulling)
-	if on_wire:
-		_report_contacts(state)
-
-
-## Касания других машин на проводе: C_RoadVehicle решает, авария ли это
-func _report_contacts(state: PhysicsDirectBodyState3D) -> void:
-	if _veh == null:
-		return
-	for i in state.get_contact_count():
-		var node := state.get_contact_collider_object(i) as Node
-		while node != null and not node is Entity:
-			node = node.get_parent()
-		var other := node as Entity
-		if other == null or other == entity:
-			continue
-		var v := other.get_comp(C_RoadVehicle) as C_RoadVehicle
-		if v != null:
-			_veh.on_body_contact(v)
 
 
 ## Добавка гравитации до масштаба вагона: в воздухе вниз, на опоре по её нормали (вдоль уклона остаётся стандартная)
@@ -244,19 +193,14 @@ func _assist_ground_friction(delta: float, support: Vector3, pulling: bool) -> v
 	var share := rb.mass / float(_wheels.size())
 	for p in _wheels:
 		var rel := b * p
-		var p_side := side
-		if on_wire and p.z < 0.0:   # передние рулят
-			p_side = support.cross(fwd.rotated(support, wire_steer))
 		var v_p := v + rb.angular_velocity.cross(rel - com)
 		var a_long := 0.0 if pulling else RailPhysics.friction_dv(v_p.dot(fwd), locked_wheel_friction, RailPhysics.G_ROLL, delta) / delta
-		var a_lat := RailPhysics.friction_dv(v_p.dot(p_side), slide_friction, RailPhysics.G_SLIDE, delta) / delta
-		rb.apply_force((fwd * a_long + p_side * a_lat) * share, rel)
+		var a_lat := RailPhysics.friction_dv(v_p.dot(side), slide_friction, RailPhysics.G_SLIDE, delta) / delta
+		rb.apply_force((fwd * a_long + side * a_lat) * share, rel)
 
 
 ## Мотор держит паспортную скорость вдоль носа. Разгон и торможение передачей не сильнее сцепления (longitudinal_grip)
 func _assist_motor(delta: float, fwd: Vector3) -> void:
 	var limit := longitudinal_grip * RailPhysics.G_ROLL
-	var target := wire_speed if on_wire else _veh.max_speed()
-	var braking := _veh.brake() if on_wire else minf(_veh.brake(), limit)   # на проводе тормоз паспортный: от него считаются остановки
-	var a := clampf((target - rb.linear_velocity.dot(fwd)) / delta, -braking, minf(_veh.accel(), limit))
+	var a := clampf((_veh.max_speed() - rb.linear_velocity.dot(fwd)) / delta, -minf(_veh.brake(), limit), minf(_veh.accel(), limit))
 	rb.apply_central_force(fwd * (a * rb.mass))
