@@ -65,7 +65,8 @@ func ensure_body() -> bool:
 	rb.mass = maxf(mass, 0.05)
 	rb.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	rb.center_of_mass = com
-	rb.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+	# Статическая, как у вагона: в KINEMATIC физика сама переписывает позицию узла, и тело отстаёт от сущности (драг, поворот, посадка)
+	rb.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 	rb.freeze = true
 	rb.contact_monitor = true
 	rb.max_contacts_reported = 8
