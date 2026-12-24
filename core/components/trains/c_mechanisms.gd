@@ -109,6 +109,7 @@ class Lamp extends RefCounted:
 	var light: Light3D          # null - Light3D не создан (kind EMISSIVE)
 	var glow: Node3D            # светящиеся элементы (LightConfig.glow_*), null - нет
 	var glow_mat: StandardMaterial3D
+	var mesh: MeshInstance3D    # GlowShape.MESH: плафон модели, светится сам
 	var gizmo: Node3D           # отладочная метка точки и направления
 	var t := 0.0                # текущая яркость 0..1
 	var target := 0.0
@@ -140,7 +141,7 @@ class Lamp extends RefCounted:
 		return light != null and level() > 0.001 and not ghost
 
 	func has_output() -> bool:
-		return light != null or glow != null
+		return light != null or glow != null or mesh != null
 
 	## Возвращает true, если дошли до цели в этом шаге
 	func step(dt: float) -> bool:
@@ -163,6 +164,13 @@ class Lamp extends RefCounted:
 			glow.visible = on
 			if on and glow_mat:
 				glow_mat.emission_energy_multiplier = cfg.glow_energy * gain * level()
+		if mesh != null and is_instance_valid(mesh):
+			var e := 0.0 if ghost else cfg.glow_energy * gain * level()
+			# материал берём с меша каждый раз: покраска (VariantApplier) могла поставить свою копию
+			for i in mesh.get_surface_override_material_count():
+				var m := mesh.get_surface_override_material(i) as BaseMaterial3D
+				if m != null and m.emission_enabled:
+					m.emission_energy_multiplier = e
 
 
 var _mechs: Dictionary = {}          # StringName -> Mech
@@ -273,6 +281,9 @@ func _clear_lamps() -> void:
 		for n in [l.light, l.glow, l.gizmo]:
 			if n != null and is_instance_valid(n):
 				(n as Node).queue_free()
+		if l.mesh != null and is_instance_valid(l.mesh):
+			for i in l.mesh.get_surface_override_material_count():
+				l.mesh.set_surface_override_material(i, null)
 	_lamps.clear()
 	_lamp_order.clear()
 	if is_instance_valid(PGM):
@@ -851,6 +862,8 @@ func _build_glow(l: Lamp, parent: Node3D) -> void:
 				continue
 		rects.append(gr)
 	var has_point := cfg.glow_shape != LightConfig.GlowShape.NONE
+	if cfg.glow_shape == LightConfig.GlowShape.MESH and _glow_mesh(l, parent as MeshInstance3D):
+		has_point = false
 	if not has_point and rects.is_empty():
 		return
 
@@ -901,6 +914,28 @@ func _build_glow(l: Lamp, parent: Node3D) -> void:
 	parent.add_child(holder)
 	l.glow = holder
 	l.glow_mat = mat
+
+
+## Плафон модели: копия материала каждой поверхности с эмиссией (энергия 0, пока лампа не горит). false: это не меш
+func _glow_mesh(l: Lamp, mi: MeshInstance3D) -> bool:
+	if mi == null or mi.mesh == null:
+		return false
+	for i in mi.mesh.get_surface_count():
+		var src := mi.get_active_material(i) as BaseMaterial3D
+		var m: BaseMaterial3D = src.duplicate() as BaseMaterial3D if src != null else StandardMaterial3D.new()
+		m.emission_enabled = true
+		m.emission_energy_multiplier = 0.0
+		if l.cfg.glow_from_model and m.albedo_texture != null:
+			m.emission = Color.WHITE
+			m.emission_texture = m.albedo_texture
+			m.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+		else:
+			m.emission = m.albedo_color if l.cfg.glow_from_model else l.cfg.color
+			m.emission_texture = null
+			m.emission_operator = BaseMaterial3D.EMISSION_OP_ADD
+		mi.set_surface_override_material(i, m)
+	l.mesh = mi
+	return true
 
 
 func _apply_all_lamps() -> void:

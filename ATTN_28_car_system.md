@@ -40,6 +40,8 @@
 | `core/road/`, `core/consist/path_walker.gd` | паспорта сегментов, ходьба по пути (общая с рельсами) |
 | `core/car/c_road_vehicle.gd`, `c_car_visual.gd`, `c_car_draggable.gd` | машина: состояние, вид, перетаскивание |
 | `core/car/c_road_devices.gd`, `road_device.gd`, `road_device_config.gd` | навесы и их паспорта |
+| `core/car/car_wheels.gd` | вращение и руление колёс |
+| `core/car/car_lights.gd`, `c_car_signals.gd`, `car_signals_setting.gd` | лампы машины и правила света |
 | `core/car/road_indicator_factory.gd`, `road_indicator_visual.gd` | индикаторы навесов |
 | `core/car/c_road_controller.gd`, `programs/`, `c_digital_controller.gd` | контроллеры |
 | `core/car/traffic/` | индекс движения, план пути, ограничения, зоны конфликта |
@@ -115,7 +117,10 @@
 - **Мотор** тянет, пока не отключён защитой, разрядом или автоматикой дороги; качения по инерции нет. Машина после аварии, упёршаяся или в воздухе буксует.
 - **Вне провода** (конец дороги при `COAST`, пинок PgUp и PgDn, бросок с уровня выше нулевого) машину ведёт `CarBody` (`RigidBody3D`), сущность идёт за ним (§28.12). Брошенная на нулевом уровне просто встаёт колёсами на опору.
 - **Устройства** (паспорт `devices`, правка в инфопанели): декодер, ИК-датчик дистанции (2–18 ю), датчик Холла, аккумулятор, приёмник зарядки, свет (хранит настройки), ограничитель скорости.
-- **Модель из сцены**: начало на поверхности дороги между колёсами, вперёд −Z. Колёса крутятся только у машины из примитивов.
+- **Модель из сцены**: начало на поверхности дороги между колёсами, вперёд −Z.
+- **Колёса** это узлы с ролями `wheel_<n>` (`CarWheels`): `radius`, `steer`, `driven` из модели, origin в центре оси. Ведущие крутятся от мотора и буксуют, остальные катятся; рулевые поворачиваются по кривизне пути, не больше 35°, вне провода возвращаются прямо.
+- **Свет и механизмы** держит общий с вагонами `C_Mechanisms` (`CarConfig.mechanisms`, `lights`). Лампы строятся по ролям модели, без ролей по габаритам паспорта. Плафон-меш светится сам: цветное стекло своим цветом, прозрачное цветом роли; `light_color` на объекте главнее.
+- **Правила света** (`C_CarSignals`): фары и габариты ночью на дороге или по магниту; стоп при торможении и стоянке; поворотник перед уходом в сторону на развилке, перекрёстке и развороте; аварийка после аварии; маяки на ходу у машины с флагом `emergency`; салон автобуса на ночной стоянке. Дальний, противотуманки и рабочий свет включает игрок. Режимы «Авто, Вкл, Выкл» по группам в инфопанели.
 
 ## 28.5. Навесы и контроллеры
 
@@ -232,7 +237,7 @@
 ### Для разработчика
 
 - **Сегмент:** `.tres` в `data/roads/objects` с паспортом из §28.2, для двустороннего добавить `RoadLanesSettings`; прогнать `tests/catalog_lint`.
-- **Машина:** `.tres` в `data/cars/objects` с `CarConfig`. Модель готовится по `tools/blender/CHEATSHEET_ROAD.md`.
+- **Машина:** `.tres` в `data/cars/objects` с `CarConfig` и компонентом `CarSignalsSetting` после `CarVisualSettings`; `length`, `width`, `height`, `wheel_radius` по модели. Модель готовится по `tools/blender/CHEATSHEET_ROAD.md`.
 - **Навес:** наследник `RoadDeviceConfig`; вид индикатора в `visual`.
 - **Программа контроллера:** наследник `RoadProgram` в паспорте контроллера.
 - Не нарушать инварианты §28.2; общий с рельсами код (`PathWalker`, `C_Path`) менять так, чтобы рельсовое поведение не менялось.
@@ -252,7 +257,7 @@
 
 ## 28.9. Отладка и проверка
 
-Тесты в `tests/`: сеть и каталог (`road_network_test`, `road_set_test`, `road2_catalog_test`), полосы и формы (`road_lane_test`, `road_hand_test`, `road_fork_test`, `road_uturn_test`, `road_trousers_test`, `road_zone_test`, `road_panel_test`), машина (`road_vehicle_test`, `car_*_test`), навесы и контроллеры (`road_devices_test`, `road_controller_test`, `road_program_test`, `road_indicator_test`, `digital_controller_test`), движение (`traffic_*`, `constraint_test`, `conflict_zone_test`, `road_merge_test`, `crash_*_test`). Бенч `road_vehicle_bench`.
+Тесты в `tests/`: сеть и каталог (`road_network_test`, `road_set_test`, `road2_catalog_test`), полосы и формы (`road_lane_test`, `road_hand_test`, `road_fork_test`, `road_uturn_test`, `road_trousers_test`, `road_zone_test`, `road_panel_test`), машина (`road_vehicle_test`, `car_*_test`, в том числе `car_lights_test`, `car_wheels_test`), навесы и контроллеры (`road_devices_test`, `road_controller_test`, `road_program_test`, `road_indicator_test`, `digital_controller_test`), движение (`traffic_*`, `constraint_test`, `conflict_zone_test`, `road_merge_test`, `crash_*_test`). Бенч `road_vehicle_bench`.
 
 Числа падения, переворота и трения лежат в F3, вкладка «Car»; читает их `CarBody`.
 
@@ -362,8 +367,7 @@
 | Работа | Что входит | Объём | Патчей | Зависит от |
 |---|---|---|---|---|
 | Ширина дороги | стили, радиус дуги, разворот и «штаны» от шага стиля | M | 1 | решение |
-| Колёса из `.glb` | узлы `wheel_<n>` (`radius`, `steer`, `driven`), вращение и руление | M | 1 | — |
-| Механизмы и свет машины | `mechanisms` и `lights` в `CarConfig`, `C_Mechanisms`; источники по ролям из `CHEATSHEET_ROAD.md` (фары, дальний, стоп, поворот, габариты, противотуманки, маяки, рабочие, салон); вкладка инфопанели | L–XL | 2–3 | колёса |
+| Свет и механизмы: остаток | эталон механизмов машины (двери, аутригеры) с паспортом; поворотник при смене полосы по магниту; луч дальнего и противотуманок | M | 1 | модели |
 | Аналоговые программы | контроль дистанции катушкой, парковочная гарпа, старт-стоп по датчику, входы-кнопки | M | 1 | — |
 | Переезд, простая версия | дорога поверх трака без блокировки, стоп по датчику рельсовой сети, ложе на пересечении, неровность для машины вне провода | M | 1 | — |
 | Шлагбаум и настил переезда | готовый кусок | M | 1 | переезд, ATTN_10 |
@@ -380,6 +384,7 @@
 - [ ] Машина: устройства, ИК, аккумулятор, магниты (`car_devices_test`, `car_ir_test`, `car_battery_test`, `car_magnet_test`).
 - [ ] Дорога: разворот и «штаны» (`road_uturn_test`, `road_trousers_test`).
 - [ ] Индикаторы навесов (`road_indicator_test`).
+- [ ] Свет и колёса машины (`car_lights_test`, `car_wheels_test`).
 
 ### Мелкие недочёты (S, можно одним патчем)
 

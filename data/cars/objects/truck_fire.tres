@@ -23,6 +23,11 @@ script = ExtResource("3_tx4wi")
 [sub_resource type="Resource" id="Resource_cfg"]
 script = ExtResource("7_lvq6i")
 scene = ExtResource("6_nj542")
+length = 8.3
+width = 2.6
+height = 3.9
+wheel_radius = 0.5
+flags = Array[StringName]([&"emergency"])
 max_speed = 15.0
 accel = 10.0
 devices = Array[ExtResource("2_3nmj0")]([SubResource("Resource_decoder")])

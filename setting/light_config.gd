@@ -17,8 +17,9 @@ class_name LightConfig extends Resource
 
 ## EMISSIVE: без Light3D, только светящийся элемент (glow_*)
 enum Kind { SPOT, OMNI, EMISSIVE }
-## Форма светящегося элемента в точке источника. DISC: плоский диск, ось вдоль оси источника (линза фары)
-enum GlowShape { NONE, DISC, SPHERE }
+## Форма светящегося элемента в точке источника. DISC: плоский диск, ось вдоль оси источника (линза фары).
+## MESH: светится сам узел-родитель (anchor_role это меш плафона), ничего не создаётся
+enum GlowShape { NONE, DISC, SPHERE, MESH }
 ## Кто выставляет состояние. COMMAND: только игрок. NIGHT: по времени суток. DIRECTION: по направлению движения.
 ## ALWAYS: горит с создания. POWERED: горит, пока есть источник питания (см. power_source, LightSupply). SPEED, ROUTE пока заготовки.
 ## Команда игрока (InfoPanel, I) ставит manual и перекрывает правило до события-сброса:
@@ -84,6 +85,8 @@ const GAIN_MAX := 2.0
 @export var glow_shape: GlowShape = GlowShape.NONE
 ## Диаметр элемента
 @export var glow_size: float = 0.5
+## MESH: true: плафон светится своим цветом и текстурой из модели; false: цветом color
+@export var glow_from_model := false
 ## Смещение элемента от position (в системе родителя)
 @export var glow_offset: Vector3 = Vector3.ZERO
 ## Яркость свечения материала (больше 1 даёт HDR и bloom, если он включён в Look)

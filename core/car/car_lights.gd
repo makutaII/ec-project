@@ -192,7 +192,15 @@ static func _from_node(role: String, node: Node3D, model: Node3D, emergency: boo
 	if mi != null and mi.mesh != null:
 		var box := mi.mesh.get_aabb()
 		c.position = box.get_center()   # у плафона-меша origin может быть не на лампе
-		c.glow_size = clampf(box.get_longest_axis_size(), 0.15, 0.4)
+		c.glow_shape = LightConfig.GlowShape.MESH   # светится сам плафон, шарик не создаётся
+		var lens := lens_color(mi)
+		if lens.s > 0.35 and lens.v > 0.15:   # цветное стекло: цвет модели. Прозрачное или белое: цвет по роли
+			c.color = lens
+			c.glow_from_model = true
+	var own: Variant = _extra(node, "light_color")   # свой цвет из Blender главнее модели
+	if own != null:
+		c.color = parse_color(own, c.color)
+		c.glow_from_model = false
 	# Лампа смотрит по ходу машины (фары чуть вниз), как бы ни был повёрнут узел в модели
 	var basis := Basis.IDENTITY
 	var n: Node = node
@@ -203,6 +211,54 @@ static func _from_node(role: String, node: Node3D, model: Node3D, emergency: boo
 	var tilt := Basis(Vector3.RIGHT, deg_to_rad(-6.0 if c.kind == LightConfig.Kind.SPOT else 0.0))
 	c.rotation_deg = (basis.inverse() * tilt).get_euler() * (180.0 / PI)
 	return c
+
+
+## Средний цвет плафона: текстура в серединах треугольников (UV), умноженная на цвет материала
+static func lens_color(mi: MeshInstance3D) -> Color:
+	var sum := Vector3.ZERO
+	var count := 0
+	for i in mi.mesh.get_surface_count():
+		var m := mi.get_active_material(i) as BaseMaterial3D
+		if m == null:
+			continue
+		var tint := m.albedo_color
+		var img: Image = m.albedo_texture.get_image() if m.albedo_texture != null else null
+		if img == null or img.is_empty() or (img.is_compressed() and img.decompress() != OK):
+			sum += Vector3(tint.r, tint.g, tint.b)
+			count += 1
+			continue
+		var arrays := mi.mesh.surface_get_arrays(i)
+		if arrays[Mesh.ARRAY_TEX_UV] == null:
+			continue
+		var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		var idx := PackedInt32Array()
+		if arrays[Mesh.ARRAY_INDEX] != null:
+			idx = arrays[Mesh.ARRAY_INDEX]
+		var corners := idx.size() if not idx.is_empty() else uv.size()
+		for t in range(0, corners - 2, 3):
+			var p := Vector2.ZERO
+			for k in 3:
+				p += uv[idx[t + k] if not idx.is_empty() else t + k] / 3.0
+			var px := img.get_pixel(int(fposmod(p.x, 1.0) * (img.get_width() - 1)), int(fposmod(p.y, 1.0) * (img.get_height() - 1)))
+			sum += Vector3(px.r * tint.r, px.g * tint.g, px.b * tint.b)
+			count += 1
+	if count == 0:
+		return Color.WHITE
+	sum /= count
+	return Color(sum.x, sum.y, sum.z)
+
+
+## Custom Property узла (glTF extras) или null
+static func _extra(node: Node, key: String) -> Variant:
+	var ex: Variant = node.get_meta(&"extras", {})
+	return ex.get(key) if ex is Dictionary else null
+
+
+## Цвет из строки «#ff0000», «red» или списка [r, g, b] (свойство цвета Blender)
+static func parse_color(v: Variant, fallback: Color) -> Color:
+	if v is Array and v.size() >= 3:
+		return Color(float(v[0]), float(v[1]), float(v[2]))
+	return Color.from_string(str(v), fallback)
 
 
 static func _defaults(cfg: CarConfig) -> Array[LightConfig]:

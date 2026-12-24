@@ -51,7 +51,34 @@ func _ready() -> void:
 	sig.load_data(data)
 	check("режимы сохраняются", sig.mode_of(&"head") == CarLights.Mode.OFF)
 
+	print("== 3. Плафоны модели")
+	var model := Node3D.new()
+	add_child(model)
+	_plafon(model, "beacon_1", Color(0.9, 0.05, 0.05))
+	_plafon(model, "turn_fl", Color(0.9, 0.9, 0.9))
+	var by_id := {}
+	for c in CarLights.build(CarConfig.new(), PartRegistry.build(model), model):
+		by_id[c.id] = c
+	var red: LightConfig = by_id[&"beacon_1"]
+	check("светится сам плафон", red.glow_shape == LightConfig.GlowShape.MESH)
+	check("красное стекло даёт красный свет", red.glow_from_model and red.color.r > 0.8 and red.color.g < 0.2)
+	var clear: LightConfig = by_id[&"turn_fl"]
+	check("прозрачный поворотник остаётся оранжевым", not clear.glow_from_model and clear.color.is_equal_approx(CarLights.ORANGE))
+	check("цвет из Blender списком и строкой", CarLights.parse_color([0.0, 1.0, 0.0], Color.RED) == Color.GREEN
+			and CarLights.parse_color("#0000ff", Color.RED) == Color.BLUE)
+
 	print("== Итого: %s" % ("всё прошло" if _fails == 0 else "провалено проверок: %d" % _fails))
+
+
+func _plafon(model: Node3D, role: String, color: Color) -> void:
+	var mi := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	box.material = mat
+	mi.mesh = box
+	mi.set_meta(&"extras", {"role": role})
+	model.add_child(mi)
 
 
 func _target(mech: C_Mechanisms, id: StringName) -> float:
