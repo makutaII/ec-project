@@ -18,6 +18,9 @@ const TICK := 1.0 / TICK_HZ
 const CELL := 6.0
 ## Кузова считаются чуть меньше, чтобы касание без перекрытия не было аварией
 const BODY_SHRINK := 0.95
+## Удар при аварии: упругость разлёта и на сколько самое большее раздвигаем сбитые машины перед передачей физике, ю
+const CRASH_BOUNCE := 0.3
+const CRASH_SEPARATE_MAX := 1.0
 ## Разница высот, выше которой машины на разных уровнях (эстакада над дорогой) не сталкиваются, ю
 const LEVEL_GAP := 1.5
 
@@ -497,6 +500,9 @@ func wagon_of(node: Node) -> Entity:
 
 
 func _check_pair(a: C_RoadVehicle, b: C_RoadVehicle) -> void:
+	for v: C_RoadVehicle in [a, b]:   # могла сойти с провода на этом же тике
+		if v.mode == C_RoadVehicle.Mode.FREE or v.mode == C_RoadVehicle.Mode.OFF_ROAD:
+			return
 	var a_dead := a.mode == C_RoadVehicle.Mode.CRASHED
 	var b_dead := b.mode == C_RoadVehicle.Mode.CRASHED
 	if a_dead and b_dead:
@@ -544,6 +550,9 @@ func _check_pair(a: C_RoadVehicle, b: C_RoadVehicle) -> void:
 					culprit = _faster(a, b)
 				victim = b if culprit == a else a
 				rel = sqrt(a.speed * a.speed + b.speed * b.speed)
+	# Скорости до удара: set_crashed их обнулит
+	var vc := -culprit.entity.global_basis.z * culprit.speed
+	var vv := -victim.entity.global_basis.z * victim.speed
 	# C4: цепочка. Удар в обломок идущей аварии входит в её группу: новой аварии нет, тост один на группу
 	var gid := int(victim.crash.get("group", 0)) if victim.mode == C_RoadVehicle.Mode.CRASHED else 0
 	if gid > 0 and crash_groups.has(gid):
@@ -554,6 +563,7 @@ func _check_pair(a: C_RoadVehicle, b: C_RoadVehicle) -> void:
 		_log_crash(culprit, victim, reason, rel, gid, true)
 		crash_joined.emit(culprit, victim, gid)
 		_toast_crash(culprit, victim, reason, rel, g)
+		_derail_crashed(culprit, victim, vc, vv, rel)
 		return
 	gid = _next_crash_group
 	_next_crash_group += 1
@@ -565,6 +575,40 @@ func _check_pair(a: C_RoadVehicle, b: C_RoadVehicle) -> void:
 	_log_crash(culprit, victim, reason, rel, gid, false)
 	crashed.emit(culprit, victim, reason)
 	_toast_crash(culprit, victim, reason, rel, group)
+	_derail_crashed(culprit, victim, vc, vv, rel)
+
+
+## Сильный удар (rel не меньше CarConfig.crash_derail_speed машины): она сходит с провода и получает скорость по обмену импульсом
+## вдоль линии центров. Слабый удар или 0 в паспорте: машина стоит на проводе, как раньше
+func _derail_crashed(a: C_RoadVehicle, b: C_RoadVehicle, va: Vector3, vb: Vector3, rel: float) -> void:
+	var off_a := a.crash_derail_speed() > 0.0 and rel >= a.crash_derail_speed()
+	var off_b := b.crash_derail_speed() > 0.0 and rel >= b.crash_derail_speed()
+	if not off_a and not off_b:
+		return
+	var n := b.entity.global_position - a.entity.global_position
+	n.y = 0.0
+	n = n.normalized() if n.length_squared() > 0.0001 else -a.entity.global_basis.z
+	var ma := a.body_mass()
+	var mb := b.body_mass()
+	var closing := maxf((va - vb).dot(n), 0.0)
+	var j := (1.0 + CRASH_BOUNCE) * closing / (1.0 / ma + 1.0 / mb)
+	# Кузова уже перекрылись: раздвигаем, иначе физика разбросает их взрывом
+	var pen := clampf(_half_extent(a, n) + _half_extent(b, n) - absf((b.entity.global_position - a.entity.global_position).dot(n)), 0.0, CRASH_SEPARATE_MAX)
+	var share := 0.5 if off_a and off_b else 1.0
+	if off_a:
+		a.entity.global_position -= n * pen * share
+		a.derail(va - n * (j / ma), false)
+	if off_b:
+		b.entity.global_position += n * pen * share
+		b.derail(vb + n * (j / mb), false)
+
+
+## Полуразмер кузова вдоль горизонтального направления n
+static func _half_extent(v: C_RoadVehicle, n: Vector3) -> float:
+	var f := -v.entity.global_basis.z
+	f.y = 0.0
+	f = f.normalized()
+	return absf(n.dot(f)) * v.body_length() * 0.5 + absf(n.dot(f.cross(Vector3.UP))) * v.body_width() * 0.5
 
 
 ## Из двух машин более быстрая, при равенстве меньший номер (чтобы выбор не зависел от порядка пары)

@@ -121,11 +121,11 @@ func _ready() -> void:
 
 	print("== 5. дорогу удалили")
 	r3.free()
-	var lost := await wait_until(func(): return veh.mode == C_RoadVehicle.Mode.OFF_ROAD)
-	check("дорогу под машиной удалили: машина потеряла полосу", lost)
-	var zl := car.global_position.z
+	var lost := await wait_until(func(): return veh.mode == C_RoadVehicle.Mode.FREE)
+	check("дорогу под машиной удалили: машина сошла с провода на физику", lost)
+	var yl := car.global_position.y
 	await frames(20)
-	check("и стоит", is_equal_approx(car.global_position.z, zl))
+	check("и падает", car.global_position.y < yl - 0.1)
 
 	print("== 6. драг")
 	await clear()

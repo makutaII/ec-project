@@ -26,6 +26,8 @@ class_name CarConfig extends ObjectConfig
 @export var longitudinal_grip := 1.0
 ## μ колёс, заблокированных редуктором без тяги (этап 2)
 @export var locked_wheel_friction := 1.0
+## Скорость удара при аварии, с которой машину сбивает с провода на физику, ю/с. 0: не сбивает, стоит на проводе
+@export var crash_derail_speed := 0.0
 ## Радиус колеса, ю
 @export var wheel_radius := 0.45
 ## Цвет кузова

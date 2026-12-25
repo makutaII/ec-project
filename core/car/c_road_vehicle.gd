@@ -683,7 +683,7 @@ func _physics_process(delta: float) -> void:
 		return
 	var t0 := Time.get_ticks_usec()
 	if not _road_valid():
-		_lose_road()
+		_road_lost()
 		return
 	if _pc != null and _pc.curve != _crv and not _pc.parallel_routes and not _pc.per_vehicle_route():
 		_resync_curve()   # развилку переключили под машиной: другой активный маршрут
@@ -716,12 +716,12 @@ func decide(_dt: float) -> void:
 	match mode:
 		Mode.DRIVING:
 			if not _road_valid():
-				_lose_road()
+				_road_lost()
 			elif not _held:
 				target_speed = _plan_speed(true)   # C2: решения тика читают общий снимок индекса движения
 		Mode.HALTED:
 			if not _road_valid():
-				_lose_road()
+				_road_lost()
 			elif halt_reason == &"control":
 				if hold_device == null or hold_device.host == null or not hold_device.holds_for(self):
 					_resume()   # катушку выключили, вышло время стопа, на парковке дали «поехали» или пропало питание
@@ -729,7 +729,7 @@ func decide(_dt: float) -> void:
 				_resume()   # дорогу достроили
 		Mode.CRASHED:
 			if not _road_valid():
-				_lose_road()
+				_road_lost()
 
 
 ## B1: сколько секунд машина стоит без движения (едет режимом, скорость нуль, устройство её не держит) и застряла ли она по тайм-ауту цифровой системы
@@ -1125,6 +1125,35 @@ func release(linear: Vector3, angular: Vector3, motor_drives: bool) -> void:
 	body.release(linear, angular, motor_drives)
 
 
+# ---------- Сход с провода, как on_derailed у вагона ----------
+
+## Сойти с провода с заданной скоростью тела. motor_drives: мотор тянет дальше. Данные аварии остаются для инфопанели
+func derail(linear: Vector3, motor_drives: bool) -> void:
+	if _held or body == null:
+		return
+	var info := crash
+	release(linear, Vector3.ZERO, motor_drives)
+	crash = info
+
+
+## Дорогу под машиной убрали: падает, сохраняя ход
+func _road_lost() -> void:
+	if _held or body == null or mode == Mode.OFF_ROAD:
+		_lose_road()
+		return
+	var back := -1.0 if reverse_left > 0.0 else 1.0
+	derail(-entity.global_basis.z * speed * back, mode == Mode.DRIVING)
+
+
+## Скорость удара, с которой авария сбивает эту машину с провода, ю/с; 0: не сбивает
+func crash_derail_speed() -> float:
+	return _config().crash_derail_speed if _config() != null else 0.0
+
+
+func body_mass() -> float:
+	return _config().mass if _config() != null else 1.0
+
+
 ## Есть ли выключатель мотора вне дороги (машины с C_KinematicsCar)
 func has_table_motor() -> bool:
 	return body is C_KinematicsCar and (mode == Mode.OFF_ROAD or mode == Mode.FREE)
@@ -1285,7 +1314,7 @@ func _resync_curve() -> void:
 	_crv = _pc.curve
 	_node = _pc.path_node
 	if _crv == null or _node == null:
-		_lose_road()
+		_road_lost()
 		return
 	_len = _crv.get_baked_length()
 	_dist = clampf(_crv.get_closest_offset(_node.to_local(entity.global_position)), 0.0, _len)

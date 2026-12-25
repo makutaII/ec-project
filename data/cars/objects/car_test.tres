@@ -27,6 +27,7 @@ scene = ExtResource("6_05jn7")
 length = 3.5
 width = 2.1
 height = 2.0
+crash_derail_speed = 6.0
 devices = Array[ExtResource("2_wavs7")]([SubResource("Resource_decoder")])
 lat_accel_max = 6.0
 
