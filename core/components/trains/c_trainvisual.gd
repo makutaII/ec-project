@@ -192,12 +192,22 @@ func on_select_layer(_data) -> void:
 	if not rb: return
 	if _data.enabled:
 		rb.collision_layer = Global.active_layers(['ghost'])
+		# Выбранный, но не в руках и не призрак, остаётся вагоном: иначе поезд на рельсах его не видит (проба без слоя ghost),
+		# а спящее тело статический вагон не будит и проезжает насквозь
+		if not has_comp(C_Drag) and not has_comp(C_Ghost):
+			rb.collision_layer |= Global.active_layers(['trains'])
 		# XX claude-terra 13.1.7: выбранный вагон лежит на слое ghost, и пинок вагона (он выбран) шел мимо опор
 		rb.collision_mask = Global.active_layers(['ground','tracks','trains','room','supports','cars','roads'])   # ATTN_28: машина толкает вагон и получает отпор
 	else:
 		rb.collision_layer = Global.active_layers(['trains'])
 		rb.collision_mask = Global.active_layers(['ground','tracks','trains','ghost','room','supports','cars','roads'])   # XX claude-terra 13.1.5: опоры эстакады
 		
+
+
+## Дроп: вагон остаётся выбранным, но уже не в руках, слой пересчитываем
+func on_drag_ended(_data: Dictionary) -> void:
+	if rb and (rb.collision_layer & Global.active_layers(['ghost'])) != 0:
+		on_select_layer({"enabled": true})
 
 
 ## -----Сбор нод с коллизиями (Area3D, StaticBody3D, RigidBody3D)-------
