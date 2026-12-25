@@ -99,6 +99,8 @@ func on_component_removed(t: Script) -> void:
 
 func on_drag_started(data: Dictionary) -> void:
 	_mark_start()
+	is_snapped_to_road = false   # сторону берём по носу, а не из прошлого драга
+	current_track = null
 	lift_levels = 0
 	_drag_offset = Vector3(0.0, 0.15, 0.0)
 	# Взяли лежащую или накренённую машину: ставим на колёса, курс сохраняем
@@ -120,8 +122,6 @@ func on_drag_started(data: Dictionary) -> void:
 func on_drag_moved(data: Dictionary) -> void:
 	var mouse_pos: Vector3 = data.position
 	var collider = data.get("collider")
-	is_snapped_to_road = false
-	current_track = null
 	if collider != null and collider is CollisionObject3D \
 			and collider.collision_layer == Global.active_layers([&"roads"]):
 		var road := _find_entity(collider)
@@ -215,6 +215,8 @@ func _snap_to_road(road: Entity, world_mouse: Vector3) -> void:
 
 
 func _free_move(world_mouse: Vector3) -> void:
+	is_snapped_to_road = false
+	current_track = null
 	var T: float = Global.settings.layer_height
 	entity.transform.origin = world_mouse + _drag_offset + Vector3(0.0, lift_levels * T, 0.0)
 	is_snapped_to_road = false

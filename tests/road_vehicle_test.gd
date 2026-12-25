@@ -120,7 +120,9 @@ func _ready() -> void:
 	check("на новом куске она едет (DRIVING)", veh.mode == C_RoadVehicle.Mode.DRIVING)
 
 	print("== 5. дорогу удалили")
-	r3.free()
+	# Убираем все куски: в начале r3 корма машины ещё лежит на r2, и она законно остаётся на нём
+	for r in [r0, r1, r2, r3]:
+		r.free()
 	var lost := await wait_until(func(): return veh.mode == C_RoadVehicle.Mode.FREE)
 	check("дорогу под машиной удалили: машина сошла с провода на физику", lost)
 	var yl := car.global_position.y
