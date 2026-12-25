@@ -1154,6 +1154,16 @@ func body_mass() -> float:
 	return _config().mass if _config() != null else 1.0
 
 
+func body_height() -> float:
+	return _config().height if _config() != null else 1.8
+
+
+## Скорость тела вне провода, ю/с; у замороженного нуль
+func body_velocity() -> Vector3:
+	var rigid: RigidBody3D = body.rb if body is C_KinematicsCar else body
+	return Vector3.ZERO if rigid == null or rigid.freeze else rigid.linear_velocity
+
+
 ## Есть ли выключатель мотора вне дороги (машины с C_KinematicsCar)
 func has_table_motor() -> bool:
 	return body is C_KinematicsCar and (mode == Mode.OFF_ROAD or mode == Mode.FREE)
@@ -1384,6 +1394,8 @@ func crash_text() -> String:
 			return "Авария: догнала машину впереди (%s)" % v if crash.role == &"culprit" else "Авария: в машину врезалась другая сзади (%s)" % v
 		&"head_on":
 			return "Авария: встречная машина на той же полосе (%s)" % v
+		&"train":
+			return "Авария: столкновение с поездом (%s)" % v
 	return "Авария: машины пересеклись (%s)" % v
 
 
@@ -1407,6 +1419,8 @@ static func crash_message(reason: StringName, culprit_name: String, victim_name:
 			return "Авария: машина «%s» догнала машину «%s» (%s)" % [culprit_name, victim_name, v]
 		&"head_on":
 			return "Авария: встречные машины «%s» и «%s» на одной полосе (%s)" % [culprit_name, victim_name, v]
+		&"train":
+			return "Авария: машина «%s» и вагон «%s» столкнулись (%s)" % [victim_name, culprit_name, v]
 	return "Авария: машины «%s» и «%s» пересеклись (%s)" % [culprit_name, victim_name, v]
 
 
