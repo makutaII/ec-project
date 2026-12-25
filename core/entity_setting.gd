@@ -77,6 +77,8 @@ func _base_pick_layers() -> Array:
 		return [&'ground']   # трак ставится на уровень над землей, а не на другие траки
 	if category == &'terrain':
 		return [&'ground']   # лист пенопласта ставится на стол или на верх другого листа
+	if category == &'train':   # сошедший вагон ставится и на автодорогу
+		return [&'ground', &'tracks', &'trains', &'plaster', &'roads']
 	return [&'ground', &'tracks', &'trains', &'plaster']   # слой plaster пуст после TM1; поле высот здания и декор видят через ground
 
 

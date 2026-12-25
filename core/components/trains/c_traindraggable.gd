@@ -76,7 +76,7 @@ func _process(delta: float) -> void:
 		return
 	var from := entity.global_position + Vector3.UP * 3.0
 	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 500.0,
-			Global.active_layers(['ground', 'tracks']))
+			Global.active_layers(['ground', 'tracks', 'roads']))
 	q.collide_with_areas = true   # балласт - Area3D
 	var hit := entity.get_world_3d().direct_space_state.intersect_ray(q)
 	_mark.visible = not hit.is_empty()
