@@ -11,6 +11,7 @@ enum Source { COMMAND, WHEEL_PHASE, SPEED, POWERED, DIRECTION }
 ## ANIM добавлен в конец списка: числа остальных значений в .tres не меняются
 enum Actuator { SLIDE, ROTATE, SPIN, CLIP, LIGHT, PARTICLES, ANIM }
 
+## Сюда писать имя анимации из glb
 @export var id: StringName = &"door_left"
 ## Подпись для InfoPanel
 @export var title: String = "Дверь"
@@ -32,7 +33,7 @@ enum Actuator { SLIDE, ROTATE, SPIN, CLIP, LIGHT, PARTICLES, ANIM }
 @export var part_aliases: PackedStringArray = []
 
 @export_category("Движение")
-## Только ANIM: имя анимации в .glb (Action из Blender). Пусто: "mech_" + id
+## Только ANIM: имя анимации в .glb (Action из Blender). Переписыает анимацию glb по параметрам категории "движение", надо поменять актуатор на любой не anim.  Пусто: "mech_" + id
 @export var anim_name: StringName = &""
 ## Ось в ЛОКАЛЬНЫХ координатах родителя узла (оси Godot, не Blender). Для двери - вдоль борта
 @export var axis: Vector3 = Vector3.RIGHT

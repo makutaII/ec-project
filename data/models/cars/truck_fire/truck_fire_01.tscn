@@ -2,6 +2,13 @@
 
 [ext_resource type="PackedScene" uid="uid://dn4heu3r8nmkn" path="res://data/models/cars/truck_fire/truck_fire.glb" id="1_k7x7b"]
 
-[node name="Car" type="Node3D" unique_id=305327543]
+[sub_resource type="BoxShape3D" id="BoxShape3D_k7x7b"]
+size = Vector3(3.091156, 3.6269531, 11.374695)
+
+[node name="RigidBody3D" type="RigidBody3D" unique_id=453437254]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=537914688]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0033111572, 1.8095703, -0.016326904)
+shape = SubResource("BoxShape3D_k7x7b")
 
 [node name="truck_fire" parent="." unique_id=1242614132 instance=ExtResource("1_k7x7b")]
