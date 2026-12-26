@@ -20,7 +20,6 @@ const WHEEL_Z := 0.36
 
 ## Паспортные значения задаёт CarKinematicsSetting до add_component
 var mass := 1.0
-var roll_resistance := 0.05
 var slide_friction := 0.8
 var longitudinal_grip := 1.0        # предел тяги мотора по сцеплению
 var locked_wheel_friction := 1.0    # мотор без тяги

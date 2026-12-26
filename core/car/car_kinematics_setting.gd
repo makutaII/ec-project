@@ -9,7 +9,6 @@ func create_component(entity: Entity) -> Component:
 		push_error("CarKinematicsSetting: в паспорте (C_Identity.object_config) нет CarConfig, параметры по умолчанию")
 	else:
 		comp.mass = cfg.mass
-		comp.roll_resistance = cfg.roll_resistance
 		comp.slide_friction = cfg.slide_friction
 		comp.longitudinal_grip = cfg.longitudinal_grip
 		comp.locked_wheel_friction = cfg.locked_wheel_friction

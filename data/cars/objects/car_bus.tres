@@ -13,19 +13,17 @@
 [ext_resource type="Script" path="res://core/car/car_signals_setting.gd" id="30_sig"]
 [ext_resource type="Script" path="res://core/car/car_device_config.gd" id="20_cdc"]
 [ext_resource type="Script" path="res://core/car/car_decoder_config.gd" id="21_dec"]
+[ext_resource type="PackedScene" uid="uid://bge2oykjgy046" path="res://data/models/cars/car_test.tscn" id="40_scene"]
+[ext_resource type="Script" uid="uid://cubpfycwbtull" path="res://core/car/car_kinematics_setting.gd" id="41_kin"]
 
 [sub_resource type="Resource" id="Resource_decoder"]
 script = ExtResource("21_dec")
 
 [sub_resource type="Resource" id="Resource_cfg"]
 script = ExtResource("2_cc")
+scene = ExtResource("40_scene")
 devices = Array[ExtResource("20_cdc")]([SubResource("Resource_decoder")])
 mass = 2.5
-length = 12.0
-width = 2.6
-height = 2.9
-wheel_radius = 0.6
-body_color = Color(0.95, 0.75, 0.1, 1)
 flags = Array[StringName]([&"bus"])
 
 [sub_resource type="Resource" id="Resource_id"]
@@ -44,6 +42,9 @@ script = ExtResource("5_cd")
 [sub_resource type="Resource" id="Resource_veh"]
 script = ExtResource("6_rv")
 
+[sub_resource type="Resource" id="Resource_kin"]
+script = ExtResource("41_kin")
+
 [sub_resource type="Resource" id="Resource_hov"]
 script = ExtResource("7_hv")
 
@@ -59,6 +60,6 @@ description = "Автобус 12 x 2.6 ю с флагом-магнитом bus: 
 category = &"road"
 tag = &"bus"
 icon = ExtResource("9_ic")
-components = Array[ExtResource("1_cs")]([SubResource("Resource_id"), SubResource("Resource_vis"), SubResource("Resource_sig"), SubResource("Resource_drag"), SubResource("Resource_veh"), SubResource("Resource_hov"), SubResource("Resource_sel")])
+components = Array[ExtResource("1_cs")]([SubResource("Resource_id"), SubResource("Resource_vis"), SubResource("Resource_sig"), SubResource("Resource_drag"), SubResource("Resource_veh"), SubResource("Resource_kin"), SubResource("Resource_hov"), SubResource("Resource_sel")])
 pick_layers = Array[StringName]([&"ground", &"roads"])
 metadata/_custom_type_script = "uid://do5hjkm3r2pdg"

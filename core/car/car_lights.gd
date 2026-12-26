@@ -143,7 +143,7 @@ static func build(cfg: CarConfig, parts: PartRegistry, model: Node3D) -> Array[L
 		if family(String(role)) != "":
 			res.append(_from_node(String(role), nodes[role], model, emergency))
 	if res.is_empty():
-		res = _defaults(cfg)
+		res = _defaults(C_CarVisual.size_of(model))
 	for extra in cfg.lights:
 		if extra == null:
 			continue
@@ -263,11 +263,11 @@ static func parse_color(v: Variant, fallback: Color) -> Color:
 	return Color.from_string(str(v), fallback)
 
 
-static func _defaults(cfg: CarConfig) -> Array[LightConfig]:
-	var y := cfg.wheel_radius + (cfg.height - cfg.wheel_radius) * 0.3
-	var x := cfg.width * 0.34
-	var side := cfg.width * 0.47
-	var z := cfg.length * 0.5 + 0.02
+static func _defaults(size: Vector3) -> Array[LightConfig]:
+	var y := size.y * 0.45
+	var x := size.x * 0.34
+	var side := size.x * 0.47
+	var z := size.z * 0.5 + 0.02
 	var places := {"headlight_l": Vector3(-x, y, -z), "headlight_r": Vector3(x, y, -z), "taillight_l": Vector3(-x, y, z), "taillight_r": Vector3(x, y, z),
 			"turn_fl": Vector3(-side, y, -z), "turn_fr": Vector3(side, y, -z), "turn_rl": Vector3(-side, y, z), "turn_rr": Vector3(side, y, z),
 			"reverse_1": Vector3(0.0, y, z)}

@@ -11,7 +11,7 @@ class_name C_RoadVehicle extends Component
 ## Дистанцию до машины впереди машина не держит (Р7): догнавшая машина врезается, это авария. Авария находится в тике CSM по
 ## перекрытию кузовов, обе машины встают (CRASHED), причина уходит тостом сверху (CSM, ATTN_28 P3), CSM.crashed даёт событие.
 ## Положение интегрируется каждый физический кадр, решения (целевая скорость, продолжить езду, потеря полосы) в тике CSM, 20 Гц.
-## Вне провода (FREE: конец дороги при COAST, пинок, бросок с высоты) машину ведёт физическое тело CarBody, сущность идёт за ним (ATTN_28 §28.12).
+## Вне провода (FREE: конец дороги при COAST, пинок, бросок с высоты) машину ведёт физическое тело (C_KinematicsCar), сущность идёт за ним (ATTN_28 §28.12).
 ## На проводе и в покое тело заморожено и едет за сущностью.
 
 ## Слой пути, по которому ходит машина
@@ -50,16 +50,14 @@ enum Mode { OFF_ROAD, DRIVING, HALTED, CRASHED, FREE }   # не на полос�
 
 ## Ниже этой высоты провалившуюся машину замораживаем
 const FALL_KILL_Y := -1000.0
-const DEFAULT_MOTOR_DRAG := 20.0
 
 ## Луч к опоре под брошенной машиной: от точки выше на SURFACE_PROBE_UP вниз на SURFACE_PROBE_DOWN, ю
 const SURFACE_PROBE_UP := 0.6
 const SURFACE_PROBE_DOWN := 400.0
 
 var mode := Mode.OFF_ROAD
-## Физика вне провода: C_KinematicsCar (машина с телом в сцене) или CarBody (остальные, до этапа 4). У обоих
-## attach, release, set_solid, push, sync, drive, grounded, forward_speed
-var body
+## Физика вне провода: тело из сцены машины. null: у сущности нет C_KinematicsCar, машина живёт только на проводе
+var body: C_KinematicsCar
 var _exit_speed := 0.0      # с какой скоростью дошли до края
 var _drop_pending := false   # бросить на физику, как только машину отпустят
 var _saved_free := false
@@ -114,13 +112,8 @@ func on_entity_ready() -> void:
 	_picker = Callable(self, "_pick_route")
 	_held = entity.has_comp(C_Drag) or entity.has_comp(C_Ghost)
 	var kin := entity.get_comp(C_KinematicsCar) as C_KinematicsCar
-	if kin != null:
-		body = kin if kin.ensure_body() else null
-	else:
-		var cb := CarBody.new()
-		cb.setup(self, Vector3(body_width(), _config().height if _config() != null else 1.8, body_length()), _config().mass if _config() != null else 1.0)
-		entity.add_child(cb)
-		body = cb
+	if kin != null and kin.ensure_body():
+		body = kin
 	if body != null:
 		body.set_solid(not _held)
 	CSM.register(self)
@@ -178,9 +171,6 @@ func accel() -> float:
 func brake() -> float:
 	return _config().brake if _config() != null else DEFAULT_BRAKE
 
-
-func motor_drag() -> float:
-	return _config().motor_drag if _config() != null else DEFAULT_MOTOR_DRAG
 
 
 func lat_accel() -> float:
@@ -567,13 +557,19 @@ func route_length() -> float:
 	return _len
 
 
+## Габариты по коллизии сцены (C_CarVisual.body_size)
+func _body_size() -> Vector3:
+	var vis := entity.get_comp(C_CarVisual) as C_CarVisual
+	return vis.body_size if vis != null else C_CarVisual.DEFAULT_SIZE
+
+
 ## Габариты кузова для проверки аварий, ю
 func body_length() -> float:
-	return _config().length if _config() != null else 5.0
+	return _body_size().z
 
 
 func body_width() -> float:
-	return _config().width if _config() != null else 2.2
+	return _body_size().x
 
 
 # ==========================================
@@ -1155,18 +1151,17 @@ func body_mass() -> float:
 
 
 func body_height() -> float:
-	return _config().height if _config() != null else 1.8
+	return _body_size().y
 
 
 ## Скорость тела вне провода, ю/с; у замороженного нуль
 func body_velocity() -> Vector3:
-	var rigid: RigidBody3D = body.rb if body is C_KinematicsCar else body
-	return Vector3.ZERO if rigid == null or rigid.freeze else rigid.linear_velocity
+	return Vector3.ZERO if body == null or body.rb.freeze else body.rb.linear_velocity
 
 
 ## Есть ли выключатель мотора вне дороги (машины с C_KinematicsCar)
 func has_table_motor() -> bool:
-	return body is C_KinematicsCar and (mode == Mode.OFF_ROAD or mode == Mode.FREE)
+	return body != null and (mode == Mode.OFF_ROAD or mode == Mode.FREE)
 
 
 func table_motor_running() -> bool:
@@ -1239,10 +1234,10 @@ func _snap_height() -> void:
 
 ## ⚡ Машину бросили мимо дороги: на нулевом уровне колёса на опору под ней (в драге машина парит над столом), с высоты падает
 func on_car_dropped(data: Dictionary) -> void:
-	if int(data.get("lift_levels", 0)) == 0 and not body is C_KinematicsCar:
+	if body != null:
+		_drop_pending = true   # на физику, как только драг снят, как вагон на столе
+	elif int(data.get("lift_levels", 0)) == 0:
 		_snap_height()
-	else:
-		_drop_pending = true   # на физику, как только драг снят (C_KinematicsCar: всегда, как вагон на столе)
 
 
 ## D7: мотор тянет (не отключён автоматикой, защитой или разрядом)

@@ -41,8 +41,9 @@ func _init() -> void:
 func _mark_start() -> void:
 	if _mark != null:
 		return
-	var cfg := CarConfig.from_entity(entity)
-	var body_size := Vector2(cfg.width if cfg != null else 2.2, cfg.length if cfg != null else 5.0) + Vector2.ONE * MARK_PAD
+	var vis := entity.get_comp(C_CarVisual) as C_CarVisual
+	var full := vis.body_size if vis != null else C_CarVisual.DEFAULT_SIZE
+	var body_size := Vector2(full.x, full.z) + Vector2.ONE * MARK_PAD
 	var size := Vector3(body_size.x + 2.0, MARK_DEPTH, body_size.y + 2.0)   # запас под ореол
 	_mark_mat = ShaderMaterial.new()
 	_mark_mat.shader = MARK_SHADER

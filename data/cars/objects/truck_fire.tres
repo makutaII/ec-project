@@ -5,7 +5,6 @@
 [ext_resource type="Script" uid="uid://cnagewrr7eu08" path="res://core/car/car_decoder_config.gd" id="3_tx4wi"]
 [ext_resource type="Script" uid="uid://daeylhso0elsx" path="res://setting/light_config.gd" id="4_h37no"]
 [ext_resource type="Script" uid="uid://gv2lrhu17dtf" path="res://setting/mechanism_config.gd" id="5_15kkd"]
-[ext_resource type="PackedScene" uid="uid://bx7y02xm8hf12" path="res://data/models/cars/truck_fire/truck_fire_01.tscn" id="6_nj542"]
 [ext_resource type="Script" uid="uid://dclx8ggot671d" path="res://setting/car_config.gd" id="7_lvq6i"]
 [ext_resource type="Script" uid="uid://mpakwrr6lum8" path="res://core/components/comp_settings/identity_setting.gd" id="8_rcx5c"]
 [ext_resource type="Script" uid="uid://nl6k72huwysw" path="res://core/car/car_visual_setting.gd" id="9_efi1d"]
@@ -16,17 +15,15 @@
 [ext_resource type="Script" uid="uid://deljgsmo4bpow" path="res://core/components/comp_settings/selectable_setting.gd" id="14_5cnq3"]
 [ext_resource type="Texture2D" uid="uid://b84xfah1iwf43" path="res://ui/icons/transport/mine-truck.svg" id="15_mmxbr"]
 [ext_resource type="Script" uid="uid://do5hjkm3r2pdg" path="res://core/entity_setting.gd" id="16_apciy"]
+[ext_resource type="PackedScene" uid="uid://bge2oykjgy046" path="res://data/models/cars/car_test.tscn" id="40_scene"]
+[ext_resource type="Script" uid="uid://cubpfycwbtull" path="res://core/car/car_kinematics_setting.gd" id="41_kin"]
 
 [sub_resource type="Resource" id="Resource_decoder"]
 script = ExtResource("3_tx4wi")
 
 [sub_resource type="Resource" id="Resource_cfg"]
 script = ExtResource("7_lvq6i")
-scene = ExtResource("6_nj542")
-length = 8.3
-width = 2.6
-height = 3.9
-wheel_radius = 0.5
+scene = ExtResource("40_scene")
 flags = Array[StringName]([&"emergency"])
 max_speed = 15.0
 accel = 10.0
@@ -49,6 +46,9 @@ script = ExtResource("11_krd64")
 [sub_resource type="Resource" id="Resource_veh"]
 script = ExtResource("12_ghuhm")
 
+[sub_resource type="Resource" id="Resource_kin"]
+script = ExtResource("41_kin")
+
 [sub_resource type="Resource" id="Resource_hov"]
 script = ExtResource("13_k3k4a")
 
@@ -64,6 +64,6 @@ description = "Пожарная машина"
 category = &"road"
 tag = &"truck"
 icon = ExtResource("15_mmxbr")
-components = Array[ExtResource("1_nj542")]([SubResource("Resource_id"), SubResource("Resource_vis"), SubResource("Resource_sig"), SubResource("Resource_drag"), SubResource("Resource_veh"), SubResource("Resource_hov"), SubResource("Resource_sel")])
+components = Array[ExtResource("1_nj542")]([SubResource("Resource_id"), SubResource("Resource_vis"), SubResource("Resource_sig"), SubResource("Resource_drag"), SubResource("Resource_veh"), SubResource("Resource_kin"), SubResource("Resource_hov"), SubResource("Resource_sel")])
 pick_layers = Array[StringName]([&"ground", &"roads"])
 metadata/_custom_type_script = "uid://do5hjkm3r2pdg"
