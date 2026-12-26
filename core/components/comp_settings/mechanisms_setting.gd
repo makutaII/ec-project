@@ -11,6 +11,13 @@ func create_component(entity: Entity) -> Component:
 	else:
 		comp.mechanism_configs = cfg.mechanisms
 		comp.light_configs = cfg.lights
+	var vis := entity.get_comp(C_Visual) as C_Visual
+	if vis != null and vis.instance != null:   # механизмы mech_<id> и плафоны модели без записи в паспорте
+		comp.mechanism_configs = C_Mechanisms.with_model_mechanisms(vis.instance, comp.mechanism_configs)
+		var lamps: Array[LightConfig] = []
+		lamps.append_array(comp.light_configs)
+		lamps.append_array(CarLights.build_rolling_stock(vis.parts, vis.instance, comp.light_configs))
+		comp.light_configs = lamps
 	comp.name = 'C_Mechanisms'
 	entity.add_component(comp)
 	return comp

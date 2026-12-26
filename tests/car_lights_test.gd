@@ -69,6 +69,38 @@ func _ready() -> void:
 	check("цвет из Blender списком и строкой", CarLights.parse_color([0.0, 1.0, 0.0], Color.RED) == Color.GREEN
 			and CarLights.parse_color("#0000ff", Color.RED) == Color.BLUE)
 
+	print("== 4. Выключатель, яркость, модель без паспорта")
+	sig.set_mode(&"head", CarLights.Mode.ON)
+	var veh := e.get_comp(C_RoadVehicle) as C_RoadVehicle
+	veh.power_on = false
+	sig.apply_now()
+	check("выключенная машина темна и без мотора", _target(mech, &"headlight_l") < 0.01 and not veh.motor_on())
+	veh.power_on = true
+	sig.apply_now()
+	check("включили: снова светит", _target(mech, &"headlight_l") > 0.5)
+	sig.set_gain(&"head", 1.5)
+	check("яркость группы", is_equal_approx(sig.gain_of(&"head"), 1.5))
+	var root := Node3D.new()
+	add_child(root)
+	var player := AnimationPlayer.new()
+	var lib := AnimationLibrary.new()
+	var anim := Animation.new()
+	anim.length = 2.0
+	lib.add_animation(&"mech_door", anim)
+	player.add_animation_library(&"", lib)
+	root.add_child(player)
+	var none: Array[MechanismConfig] = []
+	var found := C_Mechanisms.with_model_mechanisms(root, none)
+	check("действие mech_door стало механизмом", found.size() == 1 and found[0].id == &"door" and is_equal_approx(found[0].duration, 2.0))
+	check("запись паспорта главнее", C_Mechanisms.with_model_mechanisms(root, found).size() == 1)
+	var wagon := Node3D.new()
+	add_child(wagon)
+	_plafon(wagon, "headlight_f", Color(0.9, 0.9, 0.9))
+	var none_l: Array[LightConfig] = []
+	var lamps := CarLights.build_rolling_stock(PartRegistry.build(wagon), wagon, none_l)
+	check("плафон вагона без паспорта: по направлению", lamps.size() == 1 and lamps[0].rule == LightConfig.Rule.DIRECTION
+			and lamps[0].glow_shape == LightConfig.GlowShape.MESH)
+
 	print("== Итого: %s" % ("всё прошло" if _fails == 0 else "провалено проверок: %d" % _fails))
 
 

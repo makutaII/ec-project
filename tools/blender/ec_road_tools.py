@@ -243,6 +243,7 @@ class CarKind(RoadKind):
         Role("beacon_1", "beacon_<n>: проблесковый маяк", "any", False, r"^beacon_[1-9][0-9]*$", group="light", hint="Фазу мигания задаёт номер: чётные и нечётные по очереди"),
         Role("work_1", "work_<n>: рабочий белый плафон на борту", "any", False, r"^work_[1-9][0-9]*$", group="light"),
         Role("interior_1", "interior_<n>: свет салона или кабины", "any", False, r"^interior_[1-9][0-9]*$", group="light"),
+        Role("power_switch", "power_switch: выключатель на крыше", "any", False, group="light", hint="Клик по нему у выделенной машины включает и выключает её"),
         Role("mirror_l", "mirror_l: зеркало левое (не входит в ширину)", "mesh", False, group="mirror", hint="Зеркала не считаются в ширине кузова"),
         Role("mirror_r", "mirror_r: зеркало правое (не входит в ширину)", "mesh", False, group="mirror"),
         Role("bumper_f", "bumper_f: передняя точка кузова (бампер)", "empty", False, group="point",
@@ -485,6 +486,25 @@ def role_text(kind_key, name, role, data_role=None, props=None):
     return out
 
 
+def check_markup(kind, model, mn, mx):
+    """Частые ошибки разметки: роль не та, что в имени объекта; точка вне модели; одна роль у двух объектов"""
+    out, seen = [], {}
+    for o in model:
+        role = o.get("role")
+        if not role:
+            continue
+        seen.setdefault(role, []).append(o["name"])
+        base = DUP_SUFFIX.sub("", o["name"])
+        if base != role and base != "body" and kind.role_for(base) is not None:
+            out.append(("WARN", "«%s»: имя это роль, а роль стоит «%s»" % (o["name"], role)))
+        if o["type"] == "EMPTY" and any(not mn[i] - 0.5 <= o["loc"][i] <= mx[i] + 0.5 for i in range(3)):
+            out.append(("WARN", "«%s» (%s): точка вне габарита модели" % (o["name"], role)))
+    for role, names in seen.items():
+        if len(names) > 1 and not role.startswith("wheel_"):
+            out.append(("WARN", "Роль «%s» сразу у: %s" % (role, ", ".join(names))))
+    return out
+
+
 # ================================================================ чистая проверка по снимку сцены
 # Снимок: список словарей-объектов
 #   {name, type ("MESH"|"EMPTY"|"OTHER"), role, parent (имя или None), loc (мировая позиция), rot (локальный Euler, рад), scale (локальный),
@@ -691,6 +711,7 @@ def check_car(snap, opts):
         warn("Нет материалов paint_*: кузов нельзя перекрасить в игре")
     nums["triangles"] = tris
     L.extend(check_envelope(opts.get("variant"), nums))
+    L.extend(check_markup(kind, model, mn, mx))
     c = CAR_CLASSES.get(opts.get("variant"))
     if c and not mirrors and width > c["range"]["width"][1]:
         info("Если ширину дают зеркала, назначьте им роли mirror_l и mirror_r")

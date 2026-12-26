@@ -10,7 +10,7 @@ func create_component(entity: Entity) -> Component:
 		push_error("CarSignalsSetting: нужны CarConfig и C_CarVisual раньше в списке компонентов")
 		return null
 	var mech := C_Mechanisms.new()
-	mech.mechanism_configs = cfg.mechanisms
+	mech.mechanism_configs = C_Mechanisms.with_model_mechanisms(vis.instance, cfg.mechanisms)
 	mech.light_configs = CarLights.build(cfg, vis.parts, vis.instance)
 	mech.name = 'C_Mechanisms'
 	entity.add_component(mech)

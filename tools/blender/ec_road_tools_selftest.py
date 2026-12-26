@@ -125,6 +125,13 @@ check("задний ход сзади", m.sign_for("reverse_1") == (0, -1) and m
 check("обычная роль не нумеруется", m.next_roles("body", set(), 2) == ["body", "body"])
 check("подпись роли", "beacon_2" in m.role_text("car", "Lamp", "beacon_2") and "роли нет" in m.role_text("car", "Cube", None))
 
+s = good()
+s.append(mesh("marker_r_1", "marker_s_9", "Car_Body", (0.9, -2.3, 1.0), (0.8, -2.4, 0.9), (1.0, -2.2, 1.1), mats=("emit_marker",)))
+s.append(empty("bumper_f", "bumper_f", "Car_Body", (0.0, 2.4, 0.7)))
+s.append(empty("guide_point", "bumper_f", "Car_Body", (6.4, 1.0, 0.7)))
+_text = " ".join(t for _, t in m.run_check("car", s, {"unit_scale": 1.0})[0])
+check("имя не та роль, точка вне модели, роль дважды", "имя это роль" in _text and "вне габарита" in _text and "сразу у" in _text)
+
 print("== Индикаторы")
 
 

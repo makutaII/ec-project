@@ -342,6 +342,34 @@ func _setup_anim(m: Mech, vis: C_Visual) -> void:
 	bind_anim(m, vis.instance, str(entity.name) if entity else "?")
 
 
+## Механизмы из модели без записи в паспорте: каждое действие Blender mech_<id> это механизм ANIM с id, длительность из анимации.
+## Запись паспорта с тем же id (или anim_name) главнее. Возвращает паспортные плюс найденные
+static func with_model_mechanisms(root: Node, configs: Array[MechanismConfig]) -> Array[MechanismConfig]:
+	var res: Array[MechanismConfig] = []
+	res.append_array(configs)
+	if root == null:
+		return res
+	var taken := {}
+	for c in configs:
+		if c != null:
+			taken["mech_%s" % c.id] = true
+			taken[String(c.anim_name)] = true
+	for p in root.find_children("*", "AnimationPlayer", true, false):
+		var player := p as AnimationPlayer
+		for aname in player.get_animation_list():
+			var full := String(aname)
+			if not full.begins_with("mech_") or taken.has(full):
+				continue
+			taken[full] = true
+			var mc := MechanismConfig.new()
+			mc.id = StringName(full.trim_prefix("mech_"))
+			mc.title = String(mc.id).capitalize()
+			mc.actuator = MechanismConfig.Actuator.ANIM
+			mc.duration = clampf(player.get_animation(aname).length, 0.2, 10.0)
+			res.append(mc)
+	return res
+
+
 ## Общее ядро ANIM для вагонов и комнат (RoomMechanism, ATTN_25 RM5): привязывает механизм m к анимации mech_<id> (или anim_name)
 ## плеера внутри root (сам root тоже может быть AnimationPlayer). true: дорожки найдены. owner_name только для сообщений
 static func bind_anim(m: Mech, root: Node, owner_name: String) -> bool:

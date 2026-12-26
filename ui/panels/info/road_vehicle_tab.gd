@@ -21,6 +21,7 @@ var _dev_ver := -1
 ## Свет машины: по строке на группу ламп (C_CarSignals)
 var _light_box: VBoxContainer
 var _light_opts: Dictionary = {}   # StringName группы -> OptionButton
+var _power_btn: CheckButton
 
 
 func _setup() -> void:
@@ -61,6 +62,14 @@ func _setup() -> void:
 			vv.set_table_motor(not vv.table_motor_running())
 			refresh())
 	box.add_child(_motor_btn)
+	_power_btn = CheckButton.new()
+	_power_btn.text = "Машина включена"
+	_power_btn.tooltip_text = "Выключатель: выключенная машина не едет и не светит. То же кликом по выключателю на крыше выделенной машины"
+	_power_btn.toggled.connect(func(on: bool) -> void:
+		var vv := _veh()
+		if vv != null:
+			vv.power_on = on)
+	box.add_child(_power_btn)
 	var back := Button.new()
 	back.text = "Сдать назад"
 	back.tooltip_text = "Короткий задний ход по той же полосе, потом машина едет дальше. Того, что сзади, она не видит"
@@ -150,6 +159,7 @@ func refresh() -> void:
 		text += "\nЗаряд: %d %%%s" % [roundi(v.charge() * 100.0), " (разряжена, мотор отключён)" if v.motor_cut == &"battery" else ""]
 	else:
 		text += "\nАккумулятор: не расходуется"
+	_power_btn.set_pressed_no_signal(v.power_on)
 	_charge_btn.visible = v.battery_on()
 	_motor_btn.visible = v.has_table_motor()
 	_motor_btn.text = "Выключить мотор" if v.table_motor_running() else "Включить мотор"
@@ -185,7 +195,7 @@ func _rebuild_lights() -> void:
 	if sig == null:
 		return
 	var groups := CarLights.groups_of(sig.roles)
-	if groups.is_empty():
+	if sig.roles.is_empty():
 		return
 	block_heading(_light_box, "Свет")
 	for g in groups:
@@ -202,6 +212,35 @@ func _rebuild_lights() -> void:
 		row.add_child(opt)
 		_light_box.add_child(row)
 		_light_opts[g] = opt
+	_add_gain_rows(sig)
+
+
+## Яркость по группам ламп, как слайдеры света у вагона
+func _add_gain_rows(sig: C_CarSignals) -> void:
+	var head := Label.new()
+	head.text = "Яркость"
+	head.theme_type_variation = &"LabelDim"
+	_light_box.add_child(head)
+	for g in CarLights.GAIN_GROUPS:
+		if not sig.roles.any(func(id: StringName) -> bool: return CarLights.gain_group(String(id)) == g):
+			continue
+		var row := HBoxContainer.new()
+		var lab := Label.new()
+		lab.text = CarLights.GAIN_TITLES[g]
+		lab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(lab)
+		var slider := HSlider.new()
+		slider.max_value = LightConfig.GAIN_MAX
+		slider.step = 0.05
+		slider.custom_minimum_size.x = 80
+		slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		slider.set_value_no_signal(sig.gain_of(g))
+		slider.value_changed.connect(func(v: float) -> void:
+			var s := _signals()
+			if s != null:
+				s.set_gain(g, v))
+		row.add_child(slider)
+		_light_box.add_child(row)
 
 
 func _on_light_mode(index: int, group: StringName) -> void:

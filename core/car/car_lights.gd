@@ -133,6 +133,71 @@ static func _on(modes: Dictionary, group: StringName, auto_value: bool) -> bool:
 # Паспорта ламп
 # ==========================================
 
+## Группы регулировки яркости в инфопанели (порядок строк)
+const GAIN_GROUPS: Array[StringName] = [&"head", &"fog", &"turn", &"rear", &"beacon", &"work", &"interior"]
+const GAIN_TITLES := {&"head": "Фары и габариты", &"fog": "Противотуманки", &"turn": "Поворотники", &"rear": "Стоп и задний ход",
+		&"beacon": "Маяки", &"work": "Рабочий свет", &"interior": "Салон"}
+
+
+static func gain_group(role: String) -> StringName:
+	match family(role):
+		"headlight", "highbeam", "taillight", "marker_f", "marker_r", "marker_s":
+			return &"head"
+		"fog_f", "fog_r":
+			return &"fog"
+		"brake", "reverse":
+			return &"rear"
+		"":
+			return &""
+	return StringName(family(role))
+
+
+## Плафоны вагона и локомотива по ролям модели (меши): headlight_f, headlight_r (по направлению), taillight*, marker* и
+## interior_<n> (ночью), lamp_<n> (по команде). Лампа паспорта с тем же id или anchor_role главнее, для неё ничего не строится
+static func build_rolling_stock(parts: PartRegistry, model: Node3D, existing: Array[LightConfig]) -> Array[LightConfig]:
+	var res: Array[LightConfig] = []
+	if parts == null:
+		return res
+	var re := RegEx.create_from_string("^(headlight_[fr]|taillight(_[a-z0-9]+)*|marker(_[a-z0-9]+)*|interior_[0-9]+|lamp_[0-9]+)$")
+	var nodes: Dictionary = parts.meta_roles()
+	for key in nodes:
+		var role := String(key)
+		var mi := nodes[key] as MeshInstance3D
+		if mi == null or mi.mesh == null or re.search(role) == null:
+			continue
+		if existing.any(func(c: LightConfig) -> bool: return c != null and (String(c.id) == role or String(c.anchor_role) == role)):
+			continue
+		var c := LightConfig.new()
+		c.id = StringName(role)
+		c.title = role
+		c.kind = LightConfig.Kind.EMISSIVE
+		c.anchor_role = StringName(role)
+		c.glow_shape = LightConfig.GlowShape.MESH
+		c.glow_energy = 3.0
+		c.color = RED if role == "headlight_r" or role.begins_with("taillight") or role.begins_with("marker") else WHITE
+		_colour_from_model(c, mi)
+		if role.begins_with("headlight"):
+			c.rule = LightConfig.Rule.DIRECTION
+			c.dir_end = LightConfig.End.FRONT if role.ends_with("f") else LightConfig.End.REAR
+		elif not role.begins_with("lamp"):
+			c.rule = LightConfig.Rule.NIGHT
+		res.append(c)
+	return res
+
+
+## Цветное стекло даёт свой цвет; тёмную текстуру подтягиваем по яркости. Свойство light_color на объекте главнее
+static func _colour_from_model(c: LightConfig, mi: MeshInstance3D) -> void:
+	var lens := lens_color(mi)
+	if lens.s > 0.35 and lens.v > 0.15:
+		c.color = lens
+		c.glow_from_model = true
+		c.glow_energy = 3.0 / clampf(lens.v, 0.3, 1.0)
+	var own: Variant = _extra(mi, "light_color")
+	if own != null:
+		c.color = parse_color(own, c.color)
+		c.glow_from_model = false
+
+
 ## Лампы машины: по узлам модели с ролями света; если таких ролей нет, фары, фонари и поворотники по габаритам паспорта.
 ## CarConfig.lights заменяет лампу с тем же id и добавляет новые
 static func build(cfg: CarConfig, parts: PartRegistry, model: Node3D) -> Array[LightConfig]:
@@ -195,14 +260,11 @@ static func _from_node(role: String, node: Node3D, model: Node3D, emergency: boo
 		var box := mi.mesh.get_aabb()
 		c.position = box.get_center()   # у плафона-меша origin может быть не на лампе
 		c.glow_shape = LightConfig.GlowShape.MESH   # светится сам плафон, шарик не создаётся
-		var lens := lens_color(mi)
-		if lens.s > 0.35 and lens.v > 0.15:   # цветное стекло: цвет модели. Прозрачное или белое: цвет по роли
-			c.color = lens
-			c.glow_from_model = true
-	var own: Variant = _extra(node, "light_color")   # свой цвет из Blender главнее модели
-	if own != null:
-		c.color = parse_color(own, c.color)
-		c.glow_from_model = false
+		_colour_from_model(c, mi)   # прозрачное или белое стекло: остаётся цвет по роли
+	else:
+		var own: Variant = _extra(node, "light_color")   # свой цвет из Blender
+		if own != null:
+			c.color = parse_color(own, c.color)
 	# Лампа смотрит по ходу машины (фары чуть вниз), как бы ни был повёрнут узел в модели
 	var basis := Basis.IDENTITY
 	var n: Node = node

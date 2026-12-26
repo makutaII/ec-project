@@ -56,6 +56,8 @@ const SURFACE_PROBE_UP := 0.6
 const SURFACE_PROBE_DOWN := 400.0
 
 var mode := Mode.OFF_ROAD
+## Выключатель машины (как геркон в крыше у CarMotion): выключена не едет и не светит, зарядка идёт
+var power_on := true
 ## Физика вне провода: тело из сцены машины. null: у сущности нет C_KinematicsCar, машина живёт только на проводе
 var body: C_KinematicsCar
 var _exit_speed := 0.0      # с какой скоростью дошли до края
@@ -836,7 +838,7 @@ func path_ahead(look := -1.0) -> PathAhead:
 
 ## Простой машины для цифровой системы (B1): считает время без движения, при `emergency_timeout` у запитанной цифровой системы помечает машину застрявшей (один раз пишет в журнал)
 func track_idle(dt: float) -> void:
-	if mode == Mode.DRIVING and speed < 0.05 and hold_device == null:
+	if mode == Mode.DRIVING and speed < 0.05 and hold_device == null and power_on and not is_reversing():   # выключенная не застряла
 		idle_t += dt
 	else:
 		idle_t = 0.0
@@ -1242,7 +1244,7 @@ func on_car_dropped(data: Dictionary) -> void:
 
 ## D7: мотор тянет (не отключён автоматикой, защитой или разрядом)
 func motor_on() -> bool:
-	return motor_cut == &""
+	return power_on and motor_cut == &""
 
 
 ## D7: скорость вращения колёс, ю/с. Мотор тянет, а кузов не едет (авария, упёрлась, в воздухе): колёса крутятся на паспортной скорости
@@ -1446,6 +1448,7 @@ func save_data() -> Dictionary:
 		'charge': _charge,
 		'magnet_limit': magnet_limit,
 		'lights_on': lights_on,
+		'power_on': power_on,
 		'devices_custom': _devices_custom,
 		'devices': _devices.map(func(d: CarDeviceConfig) -> Dictionary: return d.to_dict()),
 	}
@@ -1460,6 +1463,7 @@ func load_data(data: Dictionary) -> void:
 	_charge = float(data.get("charge", -1.0))
 	magnet_limit = float(data.get("magnet_limit", 0.0))
 	lights_on = bool(data.get("lights_on", false))
+	power_on = bool(data.get("power_on", true))
 	if bool(data.get("devices_custom", false)):
 		_devices = []
 		for d in data.get("devices", []):
