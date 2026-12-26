@@ -27,6 +27,7 @@ enum Actuator { SLIDE, ROTATE, SPIN, CLIP, LIGHT, PARTICLES, ANIM }
 @export var actuator: Actuator = Actuator.SLIDE
 
 ## Роль подвижной части (Custom Property "role" в Blender, либо имя узла). У ANIM не используется: узлы двигает анимация.
+##
 ## У source = WHEEL_PHASE: роль колеса wheel_<n>_<k>, по которому идёт фаза; пусто или другое значение: самое большое колесо (ведущее)
 @export var part_role: StringName = &"door_left"
 ## Запасные имена узла (для старых моделей)
