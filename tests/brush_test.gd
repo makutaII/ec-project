@@ -685,9 +685,9 @@ func _test_wall() -> void:
 	check("краска листа: мазок по стенке ложится в свою проекцию", sp.stamp(Vector3(5, 2, 2), Vector3(0, 0, 1), 1.0, Color.RED, 1.0, false) and sp.images.has(SheetPaint.PZ) and not sp.images.has(SheetPaint.NZ))
 	var img := sp.images[SheetPaint.PZ] as Image
 	check("краска листа: в центре пятна цвет, вдали пусто", img.get_pixel(40, 16).a > 0.9 and img.get_pixel(0, 0).a == 0.0)
-	var back := SheetPaint.new()
-	back.load_from(sp.save())
-	check("краска листа: переживает сейв", back.sig == "a" and (back.images[SheetPaint.PZ] as Image).get_pixel(40, 16).a > 0.9)
+	var restored := SheetPaint.new()
+	restored.load_from(sp.save())
+	check("краска листа: переживает сейв", restored.sig == "a" and (restored.images[SheetPaint.PZ] as Image).get_pixel(40, 16).a > 0.9)
 	check("краска листа: ластик снимает", sp.stamp(Vector3(5, 2, 2), Vector3(0, 0, 1), 1.0, Color.RED, 1.0, true) and (sp.images[SheetPaint.PZ] as Image).get_pixel(40, 16).a < 0.01)
 	# TM7b: материалы мазка
 	var tp := SheetPaint.new()
