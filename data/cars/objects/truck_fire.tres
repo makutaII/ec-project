@@ -21,14 +21,6 @@
 [sub_resource type="Resource" id="Resource_decoder"]
 script = ExtResource("3_tx4wi")
 
-[sub_resource type="Resource" id="Resource_tx4wi"]
-script = ExtResource("5_15kkd")
-id = &"stair"
-title = "Лестница"
-actuator = 6
-part_role = &"stair"
-metadata/_custom_type_script = "uid://gv2lrhu17dtf"
-
 [sub_resource type="Resource" id="Resource_cfg"]
 script = ExtResource("7_lvq6i")
 scene = ExtResource("6_3nmj0")
@@ -37,7 +29,6 @@ max_speed = 15.0
 accel = 10.0
 devices = Array[ExtResource("2_3nmj0")]([SubResource("Resource_decoder")])
 lat_accel_max = 6.0
-mechanisms = Array[ExtResource("5_15kkd")]([SubResource("Resource_tx4wi")])
 
 [sub_resource type="Resource" id="Resource_id"]
 script = ExtResource("8_rcx5c")
