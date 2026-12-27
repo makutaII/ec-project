@@ -16,6 +16,8 @@ const DEFAULT_WHEEL_RADIUS := 0.45
 var pick_area: Area3D
 ## Габариты кузова по коллизии сцены: x ширина, y высота, z длина
 var body_size := DEFAULT_SIZE
+## Открытый кузов (узел с ролью cargo_bed): рамка в системе машины, верх это пол. size = 0: кузова нет
+var bed := AABB()
 
 var _cfg: CarConfig
 var wheels: CarWheels              # колёса по ролям wheel_<n>
@@ -85,6 +87,10 @@ func _on_instance_ready() -> void:
 		_make_scene_pick_area()   # у сцены своей области выбора нет: строим по меши
 	on_select_layer({"enabled": entity.has_comp(C_Ghost)})
 	wheels = CarWheels.build(parts, instance, DEFAULT_WHEEL_RADIUS)
+	var floor_node := parts.meta_roles().get("cargo_bed") as MeshInstance3D
+	if floor_node != null and floor_node.mesh != null:
+		bed = _relative_xf(floor_node) * floor_node.mesh.get_aabb()
+		add_to_group(&"cargo_beds")
 
 
 ## Область выбора мышью по общей рамке мешей сцены (в координатах инстанса; дерево сцены ещё может быть вне дерева игры)

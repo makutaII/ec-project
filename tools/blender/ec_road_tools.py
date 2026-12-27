@@ -243,6 +243,7 @@ class CarKind(RoadKind):
         Role("beacon_1", "beacon_<n>: проблесковый маяк", "any", False, r"^beacon_[1-9][0-9]*$", group="light", hint="Фазу мигания задаёт номер: чётные и нечётные по очереди"),
         Role("work_1", "work_<n>: рабочий белый плафон на борту", "any", False, r"^work_[1-9][0-9]*$", group="light"),
         Role("interior_1", "interior_<n>: свет салона или кабины", "any", False, r"^interior_[1-9][0-9]*$", group="light"),
+        Role("cargo_bed", "cargo_bed: пол открытого кузова", "mesh", False, group="body", hint="Меш пола кузова: по нему игра кладёт груз"),
         Role("power_switch", "power_switch: выключатель на крыше", "any", False, group="light", hint="Клик по нему у выделенной машины включает и выключает её"),
         Role("mirror_l", "mirror_l: зеркало левое (не входит в ширину)", "mesh", False, group="mirror", hint="Зеркала не считаются в ширине кузова"),
         Role("mirror_r", "mirror_r: зеркало правое (не входит в ширину)", "mesh", False, group="mirror"),

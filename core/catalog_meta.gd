@@ -59,7 +59,7 @@ const TAGS := {
 	&"car": [&"passenger", &"bus"],   # XX claude-car CS2, bus: CS4c
 	&"building": [&"house", &"mybuildings"],
 	&"terrain": [&"foam", &"cut", &"field", &"relief", &"water"],   # XX claude-terra 13.14: field (H1b), relief (H2)
-	&"decor": [&"portal", &"lamp"],   # XX claude-terra 13.14 H7b; lamp: XX claude-wire W9a
+	&"decor": [&"portal", &"lamp", &"cargo"],   # XX claude-terra 13.14 H7b; lamp: XX claude-wire W9a
 	&"table": [&"section"],
 	&"coaster_car": [&"car"],   # XX claude-coaster C3
 	&"coaster_track": [&"straight", &"slope", &"bank", &"flex", &"drive", &"gate"],   # XX claude-coaster C1: дальше slope, curve, vertical, bank (ATTN_27 §27.4); drive: C7; gate: C9.2
@@ -73,6 +73,7 @@ const TAG_META := {
 		&"dcc": {"name": "DCC", "tooltip": "DCC-контроллеры: управление отдельными локомотивами по цифровой команде"},
 	},
 	&"decor": {   # XX claude-terra 13.14 H7b
+		&"cargo": {"name": "Грузы", "tooltip": "Ящики и бочки: кладутся в открытый кузов машины или на макет"},
 		&"lamp": {"name": "Фонари", "tooltip": "Фонари на шине аксессуаров 12 В: провод от пульта шины (в Operate), горят, пока шина запитана"},
 		&"portal": {"name": "Порталы", "tooltip": "Портал тоннеля: арка входа в гору. Рельеф не меняет; рельсы с флагом U, портал задвинуть в гору. R/F уровень, G стиль, глубина в панели «Вид»"},
 	},

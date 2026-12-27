@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="m1"]
+albedo_color = Color(0.15, 0.3, 0.55, 1)
+
+[sub_resource type="CylinderMesh" id="c1"]
+material = SubResource("m1")
+top_radius = 0.45
+bottom_radius = 0.45
+height = 1.1
+radial_segments = 16
+
+[node name="Barrel" type="Node3D"]
+
+[node name="Barrel" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)
+mesh = SubResource("c1")

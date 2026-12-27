@@ -1,0 +1,114 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="m1"]
+albedo_color = Color(0.75, 0.3, 0.1, 1)
+
+[sub_resource type="StandardMaterial3D" id="m2"]
+albedo_color = Color(0.25, 0.25, 0.28, 1)
+
+[sub_resource type="StandardMaterial3D" id="m3"]
+albedo_color = Color(0.55, 0.42, 0.25, 1)
+
+[sub_resource type="StandardMaterial3D" id="m4"]
+albedo_color = Color(0.06, 0.06, 0.06, 1)
+
+[sub_resource type="BoxMesh" id="bcab"]
+material = SubResource("m1")
+size = Vector3(2.8, 2.4, 2.6)
+
+[sub_resource type="BoxMesh" id="bframe"]
+material = SubResource("m2")
+size = Vector3(1.8, 0.4, 10.0)
+
+[sub_resource type="BoxMesh" id="bfloor"]
+material = SubResource("m3")
+size = Vector3(2.6, 0.1, 7.0)
+
+[sub_resource type="BoxMesh" id="bside"]
+material = SubResource("m1")
+size = Vector3(0.15, 0.7, 7.0)
+
+[sub_resource type="BoxMesh" id="bend"]
+material = SubResource("m1")
+size = Vector3(2.9, 0.7, 0.15)
+
+[sub_resource type="CylinderMesh" id="cw"]
+material = SubResource("m4")
+top_radius = 0.6
+bottom_radius = 0.6
+height = 0.5
+radial_segments = 16
+
+[sub_resource type="BoxShape3D" id="shape"]
+size = Vector3(2.9, 2.05, 10.0)
+
+[node name="TruckFlatbed" type="RigidBody3D"]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.025, 0)
+shape = SubResource("shape")
+
+[node name="Cab" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, -3.7)
+mesh = SubResource("bcab")
+
+[node name="Frame" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+mesh = SubResource("bframe")
+
+[node name="BedFloor" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.35, 1.4)
+mesh = SubResource("bfloor")
+metadata/role = "cargo_bed"
+
+[node name="SideL" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.375, 1.75, 1.4)
+mesh = SubResource("bside")
+
+[node name="SideR" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.375, 1.75, 1.4)
+mesh = SubResource("bside")
+
+[node name="EndRear" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.75, 4.975)
+mesh = SubResource("bend")
+
+[node name="EndFront" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.75, -2.175)
+mesh = SubResource("bend")
+
+[node name="Wheel1" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, -1.2, 0.6, -3.4)
+mesh = SubResource("cw")
+metadata/role = "wheel_1"
+metadata/extras = {
+"radius": 0.6,
+"steer": 1
+}
+
+[node name="Wheel2" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 1.2, 0.6, -3.4)
+mesh = SubResource("cw")
+metadata/role = "wheel_2"
+metadata/extras = {
+"radius": 0.6,
+"steer": 1
+}
+
+[node name="Wheel3" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, -1.2, 0.6, 3.2)
+mesh = SubResource("cw")
+metadata/role = "wheel_3"
+metadata/extras = {
+"radius": 0.6,
+"steer": 0
+}
+
+[node name="Wheel4" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 1.2, 0.6, 3.2)
+mesh = SubResource("cw")
+metadata/role = "wheel_4"
+metadata/extras = {
+"radius": 0.6,
+"steer": 0
+}

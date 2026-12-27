@@ -415,6 +415,7 @@ func _pick_ray() -> Dictionary:
 	if Global.current_mode == &'sections':
 		return controller.get_mouse_ray(Global.active_layers(['ground', 'ghost']))
 	var hit: Dictionary = controller.get_mouse_ray(Global.active_layers(['ground','tracks','roads','cars','trains','ghost','power']))   # XX claude-car CS1: roads, CS2: cars
+	hit = C_Cargo.prefer_loaded(get_tree(), hit, controller.get_mouse_ray_vec())   # ATTN_28: груз в кузове машины
 	if hit.is_empty():
 		# get_mouse_ray отбрасывает боковые грани слоя ground (бок стола не поверхность для трека). Для выбора и ховера бок
 		# пенопластового блока (C_TerrainLayer) годится: без этого блок наводился только по верхней грани

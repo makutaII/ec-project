@@ -1,0 +1,49 @@
+[gd_resource type="Resource" script_class="EntitySetting" format=3]
+
+[ext_resource type="Script" path="res://core/component_setting.gd" id="1_cs"]
+[ext_resource type="Script" path="res://core/entity_setting.gd" id="2_es"]
+[ext_resource type="Script" path="res://core/components/comp_settings/identity_setting.gd" id="3_id"]
+[ext_resource type="Script" path="res://core/components/comp_settings/selectable_setting.gd" id="4_sel"]
+[ext_resource type="Script" path="res://core/components/comp_settings/hoverable_setting.gd" id="5_hov"]
+[ext_resource type="Texture2D" path="res://ui/icons/transport/mine-truck.svg" id="6_ic"]
+[ext_resource type="Script" path="res://setting/cargo_config.gd" id="7_cfg"]
+[ext_resource type="Script" path="res://core/cargo/cargo_visual_setting.gd" id="8_vis"]
+[ext_resource type="Script" path="res://core/cargo/cargo_setting.gd" id="9_cargo"]
+[ext_resource type="Script" path="res://core/cargo/cargo_draggable_setting.gd" id="10_dr"]
+[ext_resource type="PackedScene" path="res://data/cargo/crate.tscn" id="11_sc"]
+
+[sub_resource type="Resource" id="cfg"]
+script = ExtResource("7_cfg")
+scene = ExtResource("11_sc")
+mass = 0.2
+
+[sub_resource type="Resource" id="id"]
+script = ExtResource("3_id")
+object_config = SubResource("cfg")
+
+[sub_resource type="Resource" id="vis"]
+script = ExtResource("8_vis")
+
+[sub_resource type="Resource" id="cargo"]
+script = ExtResource("9_cargo")
+
+[sub_resource type="Resource" id="dr"]
+script = ExtResource("10_dr")
+
+[sub_resource type="Resource" id="sel"]
+script = ExtResource("4_sel")
+
+[sub_resource type="Resource" id="hov"]
+script = ExtResource("5_hov")
+
+[resource]
+script = ExtResource("2_es")
+key = &"decor.cargo.crate"
+name = "Ящик"
+description = "Груз: кладётся в кузов машины или на макет"
+category = &"decor"
+tag = &"cargo"
+icon = ExtResource("6_ic")
+sort_order = 40
+pick_layers = Array[StringName]([&"ground", &"roads", &"tracks"])
+components = Array[ExtResource("1_cs")]([SubResource("id"), SubResource("vis"), SubResource("cargo"), SubResource("dr"), SubResource("sel"), SubResource("hov")])
