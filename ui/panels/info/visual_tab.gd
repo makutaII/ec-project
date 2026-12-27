@@ -101,10 +101,7 @@ func _rebuild() -> void:
 				body_rows.append(row)
 		if body_rows.is_empty():
 			continue
-		var head := Label.new()
-		head.text = section.title
-		head.theme_type_variation = &"LabelDim"
-		_box.add_child(head)
+		_box.add_child(InfoSectionView.make_head(section.title))
 		for row in body_rows:
 			_box.add_child(InfoSectionView.make_row(row, _live))
 	refresh()

@@ -21,7 +21,7 @@ var _blocks: Array[InfoTab] = []
 var _blocks_box: VBoxContainer
 
 ## Типы сообщений подвала и вариации темы для них (цвета задаёт тема, в коде их нет)
-const FOOTER_VARIATIONS := {&"info": &"LabelDim", &"ok": &"LampOn", &"warn": &"LampWarn", &"bad": &"LampBad"}
+const FOOTER_VARIATIONS := {&"info": &"InfoNote", &"ok": &"LampOn", &"warn": &"LampWarn", &"bad": &"LampBad"}
 
 var _footer: Control
 var _footer_actions: HFlowContainer
@@ -90,11 +90,9 @@ func _refresh_blocks() -> void:
 			block.refresh()
 
 
-## Заголовок блока внутри вкладки-хозяина (малым шрифтом по теме). tip: пояснение к блоку, показывается подсказкой на заголовке
+## Заголовок блока внутри вкладки-хозяина (вариация темы InfoHeading). tip: пояснение к блоку, показывается подсказкой на заголовке
 func block_heading(box: Control, text: String, tip: String = "") -> void:
-	var head := Label.new()
-	head.text = text
-	head.theme_type_variation = &"LabelDim"
+	var head := InfoSectionView.make_head(text)
 	if tip != "":
 		head.mouse_filter = Control.MOUSE_FILTER_PASS   # без этого подсказку надпись не показывает
 		head.tooltip_text = tip

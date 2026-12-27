@@ -14,6 +14,7 @@ class_name InfoSection extends RefCounted
 ##   list(title, ids, titles, getter, setter)        выбор: getter -> id, setter(id)
 ##   color(title, getter, setter)                    выбор цвета: getter -> Color, setter(Color) после закрытия палитры
 ##   pick(title, ids, titles, icons, getter, setter) то же списком прямо в панели, без всплывающего окна (для длинных списков)
+##   named(id, row)                          имя строки для сцены раскладки вкладки «Инструмент»
 ##   note(text, kind)                        оперативное сообщение: идёт в подвал вкладки, а не в тело (U5a);
 ##                                           text: String или Callable -> String (пустая строка убирает), kind: info, ok, warn, bad
 
@@ -21,6 +22,12 @@ var title := ""
 var rows: Array[Dictionary] = []
 ## Где секция показывается: &"view" это вкладка «Вид», &"settings" вкладка «Настройки» (W10p, D-13: что игрок меняет)
 var tab: StringName = &"view"
+
+
+## Имя строки для сцены раскладки (ATTN_17 §17.10): строка встаёт в узел InfoRow с этим именем
+static func named(id: StringName, row: Dictionary) -> Dictionary:
+	row["id"] = id
+	return row
 
 
 static func make(p_title: String, p_rows: Array, p_tab: StringName = &"view") -> InfoSection:

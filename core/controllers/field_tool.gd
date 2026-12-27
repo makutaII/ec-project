@@ -247,13 +247,13 @@ func get_info_sections() -> Array[InfoSection]:
 		pal.add_options(ids, titles, icons)
 	return [
 		InfoSection.make("Слой", [
-			InfoSection.slider("Толщина, слоёв", MIN_LAYERS, MAX_LAYERS, 0.01, Callable(self, "_get_thickness"), Callable(self, "_set_thickness")),
-			InfoSection.pick("Материал", ids, titles, icons, Callable(self, "_get_material"), Callable(self, "_set_material")),
+			InfoSection.named(&"thickness", InfoSection.slider("Толщина, слоёв", MIN_LAYERS, MAX_LAYERS, 0.01, Callable(self, "_get_thickness"), Callable(self, "_set_thickness"))),
+			InfoSection.named(&"material", InfoSection.pick("Материал", ids, titles, icons, Callable(self, "_get_material"), Callable(self, "_set_material"))),
 		]),
 		InfoSection.make("Вид материала", [
-			InfoSection.color("Оттенок", Callable(self, "_get_tint"), Callable(self, "_set_tint")),
-			InfoSection.slider("Повтор текстуры, ю", 0.5, 20.0, 0.5, Callable(self, "_get_tile"), Callable(self, "_set_tile")),
-			InfoSection.slider("Сила рельефа текстуры (все)", -4.0, 4.0, 0.25, Callable(self, "_get_bump"), Callable(self, "_set_bump")),
+			InfoSection.named(&"tint", InfoSection.color("Оттенок", Callable(self, "_get_tint"), Callable(self, "_set_tint"))),
+			InfoSection.named(&"tile", InfoSection.slider("Повтор текстуры, ю", 0.5, 20.0, 0.5, Callable(self, "_get_tile"), Callable(self, "_set_tile"))),
+			InfoSection.named(&"bump", InfoSection.slider("Сила рельефа текстуры (все)", -4.0, 4.0, 0.25, Callable(self, "_get_bump"), Callable(self, "_set_bump"))),
 			InfoSection.note(_palette_note, &"warn"),
 		]),
 		InfoSection.make("Подсказка", [

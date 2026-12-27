@@ -326,6 +326,11 @@ func settings_title() -> String:
 	return _brush_title()
 
 
+## Имя сцены раскладки: ui/panels/info/layouts/brush_layout.tscn
+func settings_id() -> StringName:
+	return &"brush"
+
+
 func settings_version() -> int:
 	return _settings_ver
 
@@ -356,40 +361,40 @@ func get_info_sections() -> Array[InfoSection]:
 		sheet_titles.append(e.title)
 		sheet_icons.append(MaterialLibrary.thumb(e.path))
 	var form := InfoSection.make("Форма кисти", [
-		InfoSection.list("Режим", [MODE_BOTH, MODE_RELIEF, MODE_PAINT], ["Рельеф и краска", "Только рельеф", "Только краска"], Callable(self, "_get_mode"), Callable(self, "_set_mode")),
-		InfoSection.pick("Пресет", preset_ids, preset_titles, preset_icons, Callable(self, "_get_preset"), Callable(self, "_set_preset")),
-		InfoSection.toggle("Лепить за стеной", Callable(self, "_get_pass_walls"), Callable(self, "_set_pass_walls")),
-		InfoSection.slider("Радиус, ю", _fb.radius_min, _fb.radius_max, RADIUS_STEP, Callable(self, "_get_radius"), Callable(self, "_set_radius")),
-		InfoSection.slider("Угол склона, °", 5.0, 90.0, ANGLE_STEP, Callable(self, "_get_angle"), Callable(self, "_set_angle")),
-		InfoSection.list("Объекты в зоне", [0, 1, 2], OBJ_NAMES, Callable(self, "_get_objects"), Callable(self, "_set_objects")),
+		InfoSection.named(&"mode", InfoSection.list("Режим", [MODE_BOTH, MODE_RELIEF, MODE_PAINT], ["Рельеф и краска", "Только рельеф", "Только краска"], Callable(self, "_get_mode"), Callable(self, "_set_mode"))),
+		InfoSection.named(&"preset", InfoSection.pick("Пресет", preset_ids, preset_titles, preset_icons, Callable(self, "_get_preset"), Callable(self, "_set_preset"))),
+		InfoSection.named(&"pass_walls", InfoSection.toggle("Лепить за стеной", Callable(self, "_get_pass_walls"), Callable(self, "_set_pass_walls"))),
+		InfoSection.named(&"radius", InfoSection.slider("Радиус, ю", _fb.radius_min, _fb.radius_max, RADIUS_STEP, Callable(self, "_get_radius"), Callable(self, "_set_radius"))),
+		InfoSection.named(&"angle", InfoSection.slider("Угол склона, °", 5.0, 90.0, ANGLE_STEP, Callable(self, "_get_angle"), Callable(self, "_set_angle"))),
+		InfoSection.named(&"objects", InfoSection.list("Объекты в зоне", [0, 1, 2], OBJ_NAMES, Callable(self, "_get_objects"), Callable(self, "_set_objects"))),
 	])
 	var relief := InfoSection.make("Рельеф", [
-		InfoSection.slider("Шаг щелчка, слоёв", 0.05, 1.0, 0.05, Callable(self, "_get_notch"), Callable(self, "_set_notch")),
-		InfoSection.slider("Предел толщины, слоёв", 1.0, 31.0, 1.0, Callable(self, "_get_max_layers"), Callable(self, "_set_max_layers")),
-		InfoSection.slider("Сила подтягивания", 0.1, 1.0, 0.05, Callable(self, "_get_strength"), Callable(self, "_set_strength")),
-		InfoSection.slider("Мин. площадка, ю", 0.5, 5.0, 0.5, Callable(self, "_get_plateau"), Callable(self, "_set_plateau")),
-		InfoSection.slider("Допуск склона, доля радиуса", 0.0, 1.0, 0.05, Callable(self, "_get_tol_frac"), Callable(self, "_set_tol_frac")),
-		InfoSection.slider("Допуск склона, макс. ю", 0.0, 6.0, 0.5, Callable(self, "_get_tol_max"), Callable(self, "_set_tol_max")),
+		InfoSection.named(&"notch", InfoSection.slider("Шаг щелчка, слоёв", 0.05, 1.0, 0.05, Callable(self, "_get_notch"), Callable(self, "_set_notch"))),
+		InfoSection.named(&"max_layers", InfoSection.slider("Предел толщины, слоёв", 1.0, 31.0, 1.0, Callable(self, "_get_max_layers"), Callable(self, "_set_max_layers"))),
+		InfoSection.named(&"strength", InfoSection.slider("Сила подтягивания", 0.1, 1.0, 0.05, Callable(self, "_get_strength"), Callable(self, "_set_strength"))),
+		InfoSection.named(&"plateau", InfoSection.slider("Мин. площадка, ю", 0.5, 5.0, 0.5, Callable(self, "_get_plateau"), Callable(self, "_set_plateau"))),
+		InfoSection.named(&"tol_frac", InfoSection.slider("Допуск склона, доля радиуса", 0.0, 1.0, 0.05, Callable(self, "_get_tol_frac"), Callable(self, "_set_tol_frac"))),
+		InfoSection.named(&"tol_max", InfoSection.slider("Допуск склона, макс. ю", 0.0, 6.0, 0.5, Callable(self, "_get_tol_max"), Callable(self, "_set_tol_max"))),
 	])
 	var surface := InfoSection.make("Поверхность", [
-		InfoSection.pick("Материал", mat_ids, mat_titles, mat_icons, Callable(self, "_get_material"), Callable(self, "_set_material")),
-		InfoSection.color("Оттенок", Callable(self, "_get_tint"), Callable(self, "_set_tint")),
-		InfoSection.slider("Повтор текстуры, ю", 0.5, 20.0, 0.5, Callable(self, "_get_tile"), Callable(self, "_set_tile")),
-		InfoSection.slider("Сила рельефа текстуры (все)", -4.0, 4.0, 0.25, Callable(self, "_get_bump"), Callable(self, "_set_bump")),
+		InfoSection.named(&"material", InfoSection.pick("Материал", mat_ids, mat_titles, mat_icons, Callable(self, "_get_material"), Callable(self, "_set_material"))),
+		InfoSection.named(&"tint", InfoSection.color("Оттенок", Callable(self, "_get_tint"), Callable(self, "_set_tint"))),
+		InfoSection.named(&"tile", InfoSection.slider("Повтор текстуры, ю", 0.5, 20.0, 0.5, Callable(self, "_get_tile"), Callable(self, "_set_tile"))),
+		InfoSection.named(&"bump", InfoSection.slider("Сила рельефа текстуры (все)", -4.0, 4.0, 0.25, Callable(self, "_get_bump"), Callable(self, "_set_bump"))),
 		InfoSection.note(_palette_note, &"warn"),
-		InfoSection.toggle("На склонах цвет кисти", Callable(self, "_get_slope_own"), Callable(self, "_set_slope_own")),
+		InfoSection.named(&"slope_own", InfoSection.toggle("На склонах цвет кисти", Callable(self, "_get_slope_own"), Callable(self, "_set_slope_own"))),
 		InfoSection.note("По листу мажет режим «Только краска»"),
-		InfoSection.button("Лист: как для поля", Callable(self, "_sheet_from_brush")),
-		InfoSection.pick("Материал по листу", sheet_ids, sheet_titles, sheet_icons, Callable(self, "_get_sheet_path"), Callable(self, "_set_sheet_path")),
-		InfoSection.slider("Повтор по листу, ю", 0.5, 20.0, 0.5, Callable(self, "_get_sheet_tile"), Callable(self, "_set_sheet_tile")),
-		InfoSection.color("Цвет по листу", Callable(self, "_get_sheet_color"), Callable(self, "_set_sheet_color")),
-		InfoSection.slider("Пятно по листу, ю", 0.25, 8.0, 0.25, Callable(self, "_get_sheet_radius"), Callable(self, "_set_sheet_radius")),
-		InfoSection.toggle("Стирать краску листа", Callable(self, "_get_sheet_erase"), Callable(self, "_set_sheet_erase")),
-		InfoSection.slider("Непрозрачность", 0.0, 1.0, 0.05, Callable(self, "_get_opacity"), Callable(self, "_set_opacity")),
-		InfoSection.slider("Перо, ю", 0.0, 3.0, 0.1, Callable(self, "_get_feather"), Callable(self, "_set_feather")),
-		InfoSection.slider("Переход, ю", 0.0, FieldSurface.BLEND_MAX, 0.05, Callable(self, "_get_blend"), Callable(self, "_set_blend")),
-		InfoSection.list("Фактура рельефа", [-1, 0, 1, 2], ["Как у материала", "Гладкая", "Каменистая", "Скалистая"], Callable(self, "_get_kind"), Callable(self, "_set_kind")),
-		InfoSection.button("Сбросить к карточке", Callable(self, "_settings_reset")),
+		InfoSection.named(&"sheet_from_brush", InfoSection.button("Лист: как для поля", Callable(self, "_sheet_from_brush"))),
+		InfoSection.named(&"sheet_path", InfoSection.pick("Материал по листу", sheet_ids, sheet_titles, sheet_icons, Callable(self, "_get_sheet_path"), Callable(self, "_set_sheet_path"))),
+		InfoSection.named(&"sheet_tile", InfoSection.slider("Повтор по листу, ю", 0.5, 20.0, 0.5, Callable(self, "_get_sheet_tile"), Callable(self, "_set_sheet_tile"))),
+		InfoSection.named(&"sheet_color", InfoSection.color("Цвет по листу", Callable(self, "_get_sheet_color"), Callable(self, "_set_sheet_color"))),
+		InfoSection.named(&"sheet_radius", InfoSection.slider("Пятно по листу, ю", 0.25, 8.0, 0.25, Callable(self, "_get_sheet_radius"), Callable(self, "_set_sheet_radius"))),
+		InfoSection.named(&"sheet_erase", InfoSection.toggle("Стирать краску листа", Callable(self, "_get_sheet_erase"), Callable(self, "_set_sheet_erase"))),
+		InfoSection.named(&"opacity", InfoSection.slider("Непрозрачность", 0.0, 1.0, 0.05, Callable(self, "_get_opacity"), Callable(self, "_set_opacity"))),
+		InfoSection.named(&"feather", InfoSection.slider("Перо, ю", 0.0, 3.0, 0.1, Callable(self, "_get_feather"), Callable(self, "_set_feather"))),
+		InfoSection.named(&"blend", InfoSection.slider("Переход, ю", 0.0, FieldSurface.BLEND_MAX, 0.05, Callable(self, "_get_blend"), Callable(self, "_set_blend"))),
+		InfoSection.named(&"kind", InfoSection.list("Фактура рельефа", [-1, 0, 1, 2], ["Как у материала", "Гладкая", "Каменистая", "Скалистая"], Callable(self, "_get_kind"), Callable(self, "_set_kind"))),
+		InfoSection.named(&"reset", InfoSection.button("Сбросить к карточке", Callable(self, "_settings_reset"))),
 	])
 	var keys := InfoSection.make("Клавиши", [
 		InfoSection.note("Alt+колесо или , и .: радиус. Ctrl+колесо: подъём или яма (Shift: до целого слоя)"),

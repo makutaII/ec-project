@@ -4,6 +4,7 @@ class_name InfoSectionView extends RefCounted
 ###########################
 ## Рисует строки InfoSection контролами и обновляет их значения. Общий для вкладки «Вид» (секции компонентов цели) и вкладки
 ## «Инструмент» (секции настроек инструмента). Строки типа note сюда не попадают: их выносит вкладка в подвал.
+## Вид строк задаётся шаблонами rows/row_*.tscn (InfoRow), здесь только связь значений и действий с их узлами.
 ###########################
 
 ## Готовые цвета строки color: выбираются одним щелчком, любой другой даёт кнопка палитры в конце ряда
@@ -11,77 +12,88 @@ const SWATCHES: PackedStringArray = ["ffffff", "bfbfbf", "808080", "404040", "d9
 		"c8732f", "d9b23a", "5f7d3a", "2f5d46", "4c7fa6", "2f4a7a"]
 
 
-## Контрол строки InfoSection (button, label, toggle, slider, list, pick, color). Живые строки дописываются в live: [{type, row, control, spin}]
-## (spin: поле числа у слайдера, у остальных строк null)
+## Шаблоны строк по типу InfoSection
+const ROWS := {
+	&"label": preload("res://ui/panels/info/rows/row_label.tscn"),
+	&"toggle": preload("res://ui/panels/info/rows/row_toggle.tscn"),
+	&"button": preload("res://ui/panels/info/rows/row_button.tscn"),
+	&"slider": preload("res://ui/panels/info/rows/row_slider.tscn"),
+	&"list": preload("res://ui/panels/info/rows/row_list.tscn"),
+	&"pick": preload("res://ui/panels/info/rows/row_pick.tscn"),
+	&"color": preload("res://ui/panels/info/rows/row_color.tscn"),
+}
+const HEAD := preload("res://ui/panels/info/rows/section_head.tscn")
+const NOTE := preload("res://ui/panels/info/rows/row_note.tscn")
+
+
+## Заголовок секции из шаблона
+static func make_head(title: String) -> Label:
+	var head := HEAD.instantiate() as Label
+	head.text = title
+	return head
+
+
+## Строка из шаблона, уже связанная с данными. Живые строки дописываются в live: [{type, row, control, spin, picker}]
+## (spin: поле числа у слайдера, picker: палитра у цвета, у остальных строк null)
 static func make_row(row: Dictionary, live: Array[Dictionary]) -> Control:
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 8)
+	var scene: PackedScene = ROWS.get(row.type, ROWS[&"label"])
+	var node := scene.instantiate() as InfoRow
+	bind_row(node, row, live)
+	return node
+
+
+## Связывает готовый узел строки (из шаблона или из сцены раскладки) с данными.
+## false: в узле нет %Control нужного класса, строка не связана
+static func bind_row(node: InfoRow, row: Dictionary, live: Array[Dictionary]) -> bool:
 	var type: StringName = row.type
-	if type == &"button":
-		var b := Button.new()
-		b.text = String(row.title)
-		b.pressed.connect(func() -> void: (row.action as Callable).call())
-		h.add_child(b)
-		return h
-	var cap := Label.new()
-	cap.text = String(row.title)
-	cap.custom_minimum_size = Vector2(100, 0)
-	cap.theme_type_variation = &"LabelSmall"
-	cap.clip_text = true
-	cap.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	cap.tooltip_text = cap.text
-	cap.mouse_filter = Control.MOUSE_FILTER_PASS
-	h.add_child(cap)
-	var ctl: Control
-	var extra: SpinBox   # H2f: поле числа у слайдера
+	var ctl := node.get_node_or_null("%Control") as Control
+	if not _fits(type, ctl):
+		push_warning("InfoRow «%s»: нет %%Control подходящего класса для типа %s" % [node.name, type])
+		return false
+	node.caption = String(row.title)
+	var spin: SpinBox
+	var picker: ColorPickerButton
 	match type:
-		&"label":
-			ctl = Label.new()
+		&"button":
+			(ctl as BaseButton).pressed.connect(func() -> void: (row.action as Callable).call())
+			return true
 		&"toggle":
-			var t := CheckButton.new()
-			t.focus_mode = Control.FOCUS_NONE
-			t.toggled.connect(func(on: bool) -> void: (row.setter as Callable).call(on))
-			ctl = t
+			(ctl as BaseButton).toggled.connect(func(on: bool) -> void: (row.setter as Callable).call(on))
 		&"slider":
-			var s := HSlider.new()
+			var s := ctl as Range
+			# диапазон ставится до подключения сигналов: зажатие значения не должно звать setter
 			s.min_value = float(row.min)
 			s.max_value = float(row.max)
 			s.step = float(row.step)
-			s.custom_minimum_size = Vector2(80, 0)
-			s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			ctl = s
 			# H2f: рядом с ползунком число: показывает значение и принимает точный ввод (Enter или выход из поля применяют)
-			var sp := SpinBox.new()
-			sp.min_value = s.min_value
-			sp.max_value = s.max_value
-			sp.step = s.step
-			sp.custom_minimum_size = Vector2(72, 0)
-			sp.get_line_edit().alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			sp.get_line_edit().text_submitted.connect(func(_t: String) -> void: sp.get_line_edit().release_focus())
+			spin = node.get_node_or_null("%Spin") as SpinBox
+			var sp := spin
+			if sp != null:
+				sp.min_value = s.min_value
+				sp.max_value = s.max_value
+				sp.step = s.step
+				sp.get_line_edit().text_submitted.connect(func(_t: String) -> void: sp.get_line_edit().release_focus())
+				sp.value_changed.connect(func(v: float) -> void:
+					s.set_value_no_signal(v)
+					(row.setter as Callable).call(v))
 			s.value_changed.connect(func(v: float) -> void:
-				sp.set_value_no_signal(v)
+				if sp != null:
+					sp.set_value_no_signal(v)
 				(row.setter as Callable).call(v))
-			sp.value_changed.connect(func(v: float) -> void:
-				s.set_value_no_signal(v)
-				(row.setter as Callable).call(v))
-			extra = sp
 		&"color":
-			var flow := HFlowContainer.new()
-			var c := ColorPickerButton.new()
-			c.focus_mode = Control.FOCUS_NONE
-			c.edit_alpha = false
-			c.custom_minimum_size = Vector2(44, 20)
-			c.tooltip_text = "Другой цвет"
+			picker = node.get_node_or_null("%Picker") as ColorPickerButton
+			if picker == null:
+				push_warning("InfoRow «%s»: нет %%Picker" % node.name)
+				return false
+			var c := picker
 			c.popup_closed.connect(func() -> void: (row.setter as Callable).call(c.color))
 			for html in SWATCHES:
-				flow.add_child(_swatch(Color.html(html), row, c))
-			flow.add_child(c)
-			ctl = flow
+				ctl.add_child(_swatch(Color.html(html), row, c))
+			if c.get_parent() == ctl:
+				ctl.move_child(c, -1)   # палитра в конце ряда
 		&"pick":
-			var il := ItemList.new()
-			il.focus_mode = Control.FOCUS_NONE
-			il.fixed_icon_size = Vector2i(24, 24)
-			il.custom_minimum_size = Vector2(120, 130)
+			var il := ctl as ItemList
+			il.clear()
 			var ids: Array = row.ids
 			var titles: Array = row.titles
 			var icons: Array = row.icons
@@ -89,28 +101,33 @@ static func make_row(row: Dictionary, live: Array[Dictionary]) -> Control:
 				il.add_item(String(titles[i]), icons[i] as Texture2D)
 				il.set_item_metadata(i, ids[i])
 			il.item_selected.connect(func(i: int) -> void: (row.setter as Callable).call(il.get_item_metadata(i)))
-			ctl = il
 		&"list":
-			var o := OptionButton.new()
-			o.focus_mode = Control.FOCUS_NONE
-			o.fit_to_longest_item = false   # ширину не задает самый длинный пункт
-			o.clip_text = true
-			o.custom_minimum_size.x = 80
+			var o := ctl as OptionButton
+			o.clear()
 			var ids: Array = row.ids
 			var titles: Array = row.titles
 			for i in ids.size():
 				o.add_item(String(titles[i]), i)
 				o.set_item_metadata(i, ids[i])
 			o.item_selected.connect(func(i: int) -> void: (row.setter as Callable).call(o.get_item_metadata(i)))
-			ctl = o
+	live.append({"type": type, "row": row, "control": ctl, "spin": spin, "picker": picker})
+	return true
+
+
+static func _fits(type: StringName, ctl: Control) -> bool:
+	match type:
+		&"button", &"toggle":
+			return ctl is BaseButton
+		&"slider":
+			return ctl is Range
+		&"list":
+			return ctl is OptionButton
+		&"pick":
+			return ctl is ItemList
+		&"color":
+			return ctl is Container
 		_:
-			ctl = Label.new()
-	ctl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(ctl)
-	if extra != null:
-		h.add_child(extra)
-	live.append({"type": type, "row": row, "control": ctl, "spin": extra})
-	return h
+			return ctl is Label
 
 
 ## Обновить контрол живой строки значением из getter (без сигнала setter)
@@ -124,16 +141,16 @@ static func refresh_row(v: Dictionary) -> void:
 			var val: Variant = row.value
 			(ctl as Label).text = str((val as Callable).call() if val is Callable else val)
 		&"toggle":
-			(ctl as CheckButton).set_pressed_no_signal(bool((row.getter as Callable).call()))
+			(ctl as BaseButton).set_pressed_no_signal(bool((row.getter as Callable).call()))
 		&"slider":
-			var sl := ctl as HSlider
+			var sl := ctl as Range
 			var val := float((row.getter as Callable).call())
 			sl.set_value_no_signal(val)
 			var spin: SpinBox = v.get("spin")
 			if spin != null and is_instance_valid(spin) and not spin.get_line_edit().has_focus():
 				spin.set_value_no_signal(val)   # пока игрок печатает число, живое значение его не перебивает
 		&"color":
-			var c := ctl.get_child(ctl.get_child_count() - 1) as ColorPickerButton
+			var c: ColorPickerButton = v.get("picker")
 			if not c.get_popup().visible:
 				c.color = (row.getter as Callable).call()
 		&"pick":
