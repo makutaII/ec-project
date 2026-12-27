@@ -2,14 +2,16 @@
 
 [ext_resource type="Script" uid="uid://6pc4psbi37jk" path="res://ui/panels/info_panel.gd" id="1_lrlkj"]
 
+[sub_resource type="StyleBoxFlat" id="lamp_on_rails"]
+bg_color = Color(0.47, 0.75, 0.45, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
 [node name="InfoPanel" type="PanelContainer" unique_id=1788166654]
-anchors_preset = 5
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -288.5011
-offset_right = 285.4989
-offset_bottom = 249.0
-grow_horizontal = 2
+offset_right = 360.0
+offset_bottom = 440.0
 script = ExtResource("1_lrlkj")
 
 [node name="VBoxContainer" type="VBoxContainer" parent="." unique_id=1662123268]
@@ -19,11 +21,27 @@ layout_mode = 2
 layout_mode = 2
 
 [node name="PanelContainer" type="PanelContainer" parent="VBoxContainer/HeaderHBoxContainer" unique_id=1815827628]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"PanelContainerHeader"
 
-[node name="HeaderLabel" type="Label" parent="VBoxContainer/HeaderHBoxContainer/PanelContainer" unique_id=1302209384]
+[node name="HeaderRow" type="HBoxContainer" parent="VBoxContainer/HeaderHBoxContainer/PanelContainer"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="LibButton" type="Button" parent="VBoxContainer/HeaderHBoxContainer/PanelContainer/HeaderRow"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(28, 22)
+focus_mode = 0
+theme_type_variation = &"ButtonSmall"
+tooltip_text = "Открыть в Library: эта модель с её текущим исполнением (докрасить, поставить надписи, применить обратно к объекту или ко всем однотипным)"
+text = "↗"
+flat = true
+
+[node name="HeaderLabel" type="Label" parent="VBoxContainer/HeaderHBoxContainer/PanelContainer/HeaderRow" unique_id=1302209384]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 22)
 layout_mode = 2
@@ -32,13 +50,65 @@ text = "  Название объекта"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="HeaderRLabel" type="Label" parent="VBoxContainer/HeaderHBoxContainer/PanelContainer" unique_id=692494009]
+[node name="Gap" type="Control" parent="VBoxContainer/HeaderHBoxContainer/PanelContainer/HeaderRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 1
+
+[node name="HeaderRLabel" type="Label" parent="VBoxContainer/HeaderHBoxContainer/PanelContainer/HeaderRow" unique_id=692494009]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 8
 text = "node : Name"
 
-[node name="TabContainer" type="TabContainer" parent="VBoxContainer" unique_id=2133864374]
+[node name="CameraButton" type="Button" parent="VBoxContainer/HeaderHBoxContainer/PanelContainer/HeaderRow"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(28, 22)
+focus_mode = 0
+theme_type_variation = &"ButtonSmall"
+tooltip_text = "Камера вагона: вид из вагона (у объектов без камеры недоступна)"
+toggle_mode = true
+text = "◉"
+flat = true
+
+[node name="PoseButton" type="Button" parent="VBoxContainer/HeaderHBoxContainer/PanelContainer/HeaderRow"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(28, 22)
+focus_mode = 0
+theme_type_variation = &"ButtonSmall"
+tooltip_text = "Показать позицию и поворот объекта в подвале"
+toggle_mode = true
+text = "⊕"
+flat = true
+
+[node name="CollapseButton" type="Button" parent="VBoxContainer/HeaderHBoxContainer/PanelContainer/HeaderRow"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(28, 22)
+focus_mode = 0
+theme_type_variation = &"ButtonSmall"
+tooltip_text = "Свернуть или развернуть"
+text = "–"
+flat = true
+
+[node name="RailLamp" type="Panel" parent="VBoxContainer/HeaderHBoxContainer/PanelContainer"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(12, 12)
+size_flags_horizontal = 4
+size_flags_vertical = 4
+mouse_filter = 1
+theme_override_styles/panel = SubResource("lamp_on_rails")
+
+[node name="Body" type="VBoxContainer" parent="VBoxContainer"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="TabContainer" type="TabContainer" parent="VBoxContainer/Body" unique_id=2133864374]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
@@ -48,124 +118,223 @@ tab_0/title = "Сведения"
 tab_1/title = "Сеть"
 tab_2/title = "Вид"
 
-[node name="MainTab" type="VBoxContainer" parent="VBoxContainer/TabContainer" unique_id=1696650871]
+[node name="MainTab" type="VBoxContainer" parent="VBoxContainer/Body/TabContainer" unique_id=1696650871]
 layout_mode = 2
 size_flags_vertical = 17
 metadata/_tab_index = 0
 metadata/_tab_name = "Сведения"
 
-[node name="PowerTab" type="VBoxContainer" parent="VBoxContainer/TabContainer" unique_id=834265400]
+[node name="PowerTab" type="VBoxContainer" parent="VBoxContainer/Body/TabContainer" unique_id=834265400]
 visible = false
 layout_mode = 2
 metadata/_tab_index = 1
 metadata/_tab_name = "Сеть"
 
-[node name="PowerTrackTab" type="VBoxContainer" parent="VBoxContainer/TabContainer/PowerTab" unique_id=1614374328]
+[node name="PowerTrackTab" type="VBoxContainer" parent="VBoxContainer/Body/TabContainer/PowerTab" unique_id=1614374328]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 
-[node name="HBoxContainer1" type="HBoxContainer" parent="VBoxContainer/TabContainer/PowerTab/PowerTrackTab" unique_id=2141844317]
+[node name="HBoxContainer1" type="HBoxContainer" parent="VBoxContainer/Body/TabContainer/PowerTab/PowerTrackTab" unique_id=2141844317]
 custom_minimum_size = Vector2(0, 35)
 layout_mode = 2
 
-[node name="Control4" type="Control" parent="VBoxContainer/TabContainer/PowerTab/PowerTrackTab/HBoxContainer1" unique_id=70314999]
+[node name="Control4" type="Control" parent="VBoxContainer/Body/TabContainer/PowerTab/PowerTrackTab/HBoxContainer1" unique_id=70314999]
 custom_minimum_size = Vector2(10, 0)
 layout_mode = 2
 size_flags_stretch_ratio = 0.5
 
-[node name="GridContainer" type="GridContainer" parent="VBoxContainer/TabContainer/PowerTab/PowerTrackTab/HBoxContainer1" unique_id=847203993]
+[node name="GridContainer" type="GridContainer" parent="VBoxContainer/Body/TabContainer/PowerTab/PowerTrackTab/HBoxContainer1" unique_id=847203993]
 layout_mode = 2
 columns = 2
 
-[node name="Label" type="Label" parent="VBoxContainer/TabContainer/PowerTab/PowerTrackTab/HBoxContainer1/GridContainer" unique_id=1036287520]
+[node name="Label" type="Label" parent="VBoxContainer/Body/TabContainer/PowerTab/PowerTrackTab/HBoxContainer1/GridContainer" unique_id=1036287520]
 layout_mode = 2
 text = "Контур: "
 
-[node name="TrackContourLabel" type="Label" parent="VBoxContainer/TabContainer/PowerTab/PowerTrackTab/HBoxContainer1/GridContainer" unique_id=870047139]
+[node name="TrackContourLabel" type="Label" parent="VBoxContainer/Body/TabContainer/PowerTab/PowerTrackTab/HBoxContainer1/GridContainer" unique_id=870047139]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(36, 0)
 layout_mode = 2
 text = "0"
 
-[node name="Label2" type="Label" parent="VBoxContainer/TabContainer/PowerTab/PowerTrackTab/HBoxContainer1/GridContainer" unique_id=13954289]
+[node name="Label2" type="Label" parent="VBoxContainer/Body/TabContainer/PowerTab/PowerTrackTab/HBoxContainer1/GridContainer" unique_id=13954289]
 layout_mode = 2
 text = "Напряжение: "
 
-[node name="TrackVoltageLabel" type="Label" parent="VBoxContainer/TabContainer/PowerTab/PowerTrackTab/HBoxContainer1/GridContainer" unique_id=1645756791]
+[node name="TrackVoltageLabel" type="Label" parent="VBoxContainer/Body/TabContainer/PowerTab/PowerTrackTab/HBoxContainer1/GridContainer" unique_id=1645756791]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(50, 0)
 layout_mode = 2
 text = "0"
 
-[node name="Label3" type="Label" parent="VBoxContainer/TabContainer/PowerTab/PowerTrackTab/HBoxContainer1/GridContainer" unique_id=1352062555]
+[node name="Label3" type="Label" parent="VBoxContainer/Body/TabContainer/PowerTab/PowerTrackTab/HBoxContainer1/GridContainer" unique_id=1352062555]
 layout_mode = 2
 text = "Инверсия: "
 
-[node name="FlippedLabel" type="Label" parent="VBoxContainer/TabContainer/PowerTab/PowerTrackTab/HBoxContainer1/GridContainer" unique_id=988670155]
+[node name="FlippedLabel" type="Label" parent="VBoxContainer/Body/TabContainer/PowerTab/PowerTrackTab/HBoxContainer1/GridContainer" unique_id=988670155]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(50, 0)
 layout_mode = 2
 text = "0"
 
-[node name="Control5" type="Control" parent="VBoxContainer/TabContainer/PowerTab/PowerTrackTab/HBoxContainer1" unique_id=774595267]
+[node name="Control5" type="Control" parent="VBoxContainer/Body/TabContainer/PowerTab/PowerTrackTab/HBoxContainer1" unique_id=774595267]
 custom_minimum_size = Vector2(10, 0)
 layout_mode = 2
 size_flags_stretch_ratio = 0.5
 
-[node name="PowerTrainTab" type="VBoxContainer" parent="VBoxContainer/TabContainer/PowerTab" unique_id=1481414495]
+[node name="PowerTrainTab" type="VBoxContainer" parent="VBoxContainer/Body/TabContainer/PowerTab" unique_id=1481414495]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="HBoxContainer1" type="HBoxContainer" parent="VBoxContainer/TabContainer/PowerTab/PowerTrainTab" unique_id=1566766866]
+[node name="HBoxContainer1" type="HBoxContainer" parent="VBoxContainer/Body/TabContainer/PowerTab/PowerTrainTab" unique_id=1566766866]
 custom_minimum_size = Vector2(0, 35)
 layout_mode = 2
 
-[node name="Control4" type="Control" parent="VBoxContainer/TabContainer/PowerTab/PowerTrainTab/HBoxContainer1" unique_id=1835205715]
+[node name="Control4" type="Control" parent="VBoxContainer/Body/TabContainer/PowerTab/PowerTrainTab/HBoxContainer1" unique_id=1835205715]
 custom_minimum_size = Vector2(10, 0)
 layout_mode = 2
 size_flags_stretch_ratio = 0.5
 
-[node name="GridContainer" type="GridContainer" parent="VBoxContainer/TabContainer/PowerTab/PowerTrainTab/HBoxContainer1" unique_id=1275097441]
+[node name="GridContainer" type="GridContainer" parent="VBoxContainer/Body/TabContainer/PowerTab/PowerTrainTab/HBoxContainer1" unique_id=1275097441]
 layout_mode = 2
 columns = 2
 
-[node name="Label" type="Label" parent="VBoxContainer/TabContainer/PowerTab/PowerTrainTab/HBoxContainer1/GridContainer" unique_id=875128603]
+[node name="Label" type="Label" parent="VBoxContainer/Body/TabContainer/PowerTab/PowerTrainTab/HBoxContainer1/GridContainer" unique_id=875128603]
 layout_mode = 2
 text = "Контур: "
 
-[node name="EngineContourLabel" type="Label" parent="VBoxContainer/TabContainer/PowerTab/PowerTrainTab/HBoxContainer1/GridContainer" unique_id=1960033597]
+[node name="EngineContourLabel" type="Label" parent="VBoxContainer/Body/TabContainer/PowerTab/PowerTrainTab/HBoxContainer1/GridContainer" unique_id=1960033597]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(36, 0)
 layout_mode = 2
 text = "0"
 
-[node name="Label2" type="Label" parent="VBoxContainer/TabContainer/PowerTab/PowerTrainTab/HBoxContainer1/GridContainer" unique_id=1746308025]
+[node name="Label2" type="Label" parent="VBoxContainer/Body/TabContainer/PowerTab/PowerTrainTab/HBoxContainer1/GridContainer" unique_id=1746308025]
 layout_mode = 2
 text = "Напряжение: "
 
-[node name="TrainVoltageLabel" type="Label" parent="VBoxContainer/TabContainer/PowerTab/PowerTrainTab/HBoxContainer1/GridContainer" unique_id=1861439293]
+[node name="TrainVoltageLabel" type="Label" parent="VBoxContainer/Body/TabContainer/PowerTab/PowerTrainTab/HBoxContainer1/GridContainer" unique_id=1861439293]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(50, 0)
 layout_mode = 2
 text = "0"
 
-[node name="VisualTab" type="VBoxContainer" parent="VBoxContainer/TabContainer" unique_id=1874121866]
+[node name="VisualTab" type="VBoxContainer" parent="VBoxContainer/Body/TabContainer" unique_id=1874121866]
 visible = false
 layout_mode = 2
 metadata/_tab_index = 2
 metadata/_tab_name = "Вид"
 
-[node name="HBoxContainer4" type="HBoxContainer" parent="VBoxContainer/TabContainer/VisualTab" unique_id=139177770]
+[node name="HBoxContainer4" type="HBoxContainer" parent="VBoxContainer/Body/TabContainer/VisualTab" unique_id=139177770]
 layout_mode = 2
 size_flags_vertical = 2
 
-[node name="Control" type="Control" parent="VBoxContainer/TabContainer/VisualTab/HBoxContainer4" unique_id=2101832037]
+[node name="Control" type="Control" parent="VBoxContainer/Body/TabContainer/VisualTab/HBoxContainer4" unique_id=2101832037]
 layout_mode = 2
 size_flags_stretch_ratio = 0.5
 
-[node name="Control2" type="Control" parent="VBoxContainer/TabContainer/VisualTab/HBoxContainer4" unique_id=1222002451]
+[node name="Control2" type="Control" parent="VBoxContainer/Body/TabContainer/VisualTab/HBoxContainer4" unique_id=1222002451]
 custom_minimum_size = Vector2(10, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.5
+
+[node name="Footer" type="VBoxContainer" parent="VBoxContainer/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Separator" type="HSeparator" parent="VBoxContainer/Body/Footer"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Margin" type="MarginContainer" parent="VBoxContainer/Body/Footer"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_right = 10
+
+[node name="Box" type="VBoxContainer" parent="VBoxContainer/Body/Footer/Margin"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="ActionRow" type="HBoxContainer" parent="VBoxContainer/Body/Footer/Margin/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="TunnelButton" type="Button" parent="VBoxContainer/Body/Footer/Margin/Box/ActionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(28, 22)
+focus_mode = 0
+theme_type_variation = &"ButtonSmall"
+tooltip_text = "Тоннельный трак (U): может уходить под листы пенопласта, ложе отключено"
+toggle_mode = true
+text = "∩"
+flat = true
+
+[node name="EmbankButton" type="Button" parent="VBoxContainer/Body/Footer/Margin/Box/ActionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(28, 22)
+focus_mode = 0
+theme_type_variation = &"ButtonSmall"
+tooltip_text = "Насыпь (B): построить насыпь под траком и цепочкой за ним (только в Build)"
+text = "▲"
+flat = true
+
+[node name="BedButton" type="Button" parent="VBoxContainer/Body/Footer/Margin/Box/ActionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(28, 22)
+focus_mode = 0
+theme_type_variation = &"ButtonSmall"
+tooltip_text = "Ложе (N): зафиксировать ложе трака в поле, Ctrl+Z отменит"
+text = "∪"
+flat = true
+
+[node name="ZonesButton" type="Button" parent="VBoxContainer/Body/Footer/Margin/Box/ActionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(28, 22)
+focus_mode = 0
+theme_type_variation = &"ButtonSmall"
+tooltip_text = "Зоны проблем flex (Z): цветная полоса над рельсами, у flex-трака"
+toggle_mode = true
+text = "▦"
+flat = true
+
+[node name="ThrowButton" type="Button" parent="VBoxContainer/Body/Footer/Margin/Box/ActionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(28, 22)
+focus_mode = 0
+theme_type_variation = &"ButtonSmall"
+tooltip_text = "Переложить стрелку в обход рычага"
+text = "⇄"
+flat = true
+
+[node name="FootMessage" type="Label" parent="VBoxContainer/Body/Footer/Margin/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"LampBad"
+text = "Сообщение об отказе"
+autowrap_mode = 3
+
+[node name="PoseBox" type="VBoxContainer" parent="VBoxContainer/Body/Footer/Margin/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="PosLabel" type="Label" parent="VBoxContainer/Body/Footer/Margin/Box/PoseBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Позиция: (0.00, 0.00, 0.00)"
+
+[node name="RotLabel" type="Label" parent="VBoxContainer/Body/Footer/Margin/Box/PoseBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Поворот: (0.00, 0.00, 0.00)"
+
+[node name="GripRow" type="HBoxContainer" parent="VBoxContainer"]
+unique_name_in_owner = true
+layout_mode = 2

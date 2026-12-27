@@ -51,8 +51,10 @@ var _resize_start_mouse := Vector2.ZERO
 
 
 ## id: ключ в Settings; handle: заголовок (тянется и двойной клик); body: что прячется при сворачивании;
-## button_host: контейнер заголовка, куда ставим кнопку сворачивания; grip_host: контейнер, в конце которого ручка
-func setup_floating(id: StringName, handle: Control, body: Control, button_host: Container, grip_host: Container) -> void:
+## button_host: контейнер заголовка, куда ставим кнопку сворачивания; grip_host: контейнер, в конце которого ручка.
+## collapse_button: готовая кнопка из сцены (вид задан там); null: кнопка создаётся в button_host
+func setup_floating(id: StringName, handle: Control, body: Control, button_host: Container, grip_host: Container,
+		collapse_button: Button = null) -> void:
 	_id = id
 	_handle = handle
 	_body = body
@@ -62,15 +64,17 @@ func setup_floating(id: StringName, handle: Control, body: Control, button_host:
 	_handle.mouse_filter = Control.MOUSE_FILTER_STOP
 	_handle.gui_input.connect(_on_handle_input)
 
-	_collapse_btn = Button.new()
-	_collapse_btn.text = "–"
-	_collapse_btn.theme_type_variation = &"ButtonSmall"
-	_collapse_btn.custom_minimum_size = Vector2(28, 22)
-	_collapse_btn.focus_mode = Control.FOCUS_NONE
-	_collapse_btn.flat = true   # прозрачная, как остальные кнопки заголовка
-	_collapse_btn.tooltip_text = "Свернуть или развернуть"
+	_collapse_btn = collapse_button
+	if _collapse_btn == null:
+		_collapse_btn = Button.new()
+		_collapse_btn.text = "–"
+		_collapse_btn.theme_type_variation = &"ButtonSmall"
+		_collapse_btn.custom_minimum_size = Vector2(28, 22)
+		_collapse_btn.focus_mode = Control.FOCUS_NONE
+		_collapse_btn.flat = true   # прозрачная, как остальные кнопки заголовка
+		_collapse_btn.tooltip_text = "Свернуть или развернуть"
+		button_host.add_child(_collapse_btn)
 	_collapse_btn.pressed.connect(toggle_collapsed)
-	button_host.add_child(_collapse_btn)
 
 	if grip_host is BoxContainer:
 		(grip_host as BoxContainer).alignment = BoxContainer.ALIGNMENT_END   # ручка в правом углу

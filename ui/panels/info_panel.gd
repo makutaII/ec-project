@@ -34,26 +34,27 @@ var _main: InfoMainTab
 ## Кнопка «Позиция» в заголовке: подвал панели показывает положение и поворот объекта (у всех объектов)
 var show_pose := false
 var _tool_controller: ToolController
-## Кнопки заголовка (текста нет, символы): камера вагона и позиция; слева от кнопки сворачивания
-var _hdr_row: HBoxContainer
-var _lib_btn: Button
-var _cam_btn: Button
-var _pose_btn: Button
+## Заголовок и подвал стоят в info_panel.tscn (ATTN_17 §17.10, IP3): там их положение, размеры и подписи.
+## Код находит узлы по уникальным именам, переименовывать и удалять их нельзя
+@onready var _lib_btn: Button = %LibButton
+@onready var _cam_btn: Button = %CameraButton
+@onready var _pose_btn: Button = %PoseButton
 ## Подвал панели: виден на всех вкладках. Ряд кнопок трака, сообщение об отказе, позиция и поворот
-var _footer: VBoxContainer
-var _act_row: HBoxContainer
-var _act_tunnel: Button
-var _act_embank: Button
-var _act_bed: Button
-var _act_zones: Button
-var _act_throw: Button
-var _foot_msg: Label
+@onready var _footer: VBoxContainer = %Footer
+@onready var _act_row: HBoxContainer = %ActionRow
+@onready var _act_tunnel: Button = %TunnelButton
+@onready var _act_embank: Button = %EmbankButton
+@onready var _act_bed: Button = %BedButton
+@onready var _act_zones: Button = %ZonesButton
+@onready var _act_throw: Button = %ThrowButton
+@onready var _foot_msg: Label = %FootMessage
 var _foot_msg_id := 0
-var _pose_box: VBoxContainer
-var _pos_label: Label
-var _rot_label: Label
+@onready var _pose_box: VBoxContainer = %PoseBox
+@onready var _pos_label: Label = %PosLabel
+@onready var _rot_label: Label = %RotLabel
 ## Метка «на траке» по центру заголовка у объектов с шасси: зелёная на траке, жёлтая нет
-var _lamp: Panel
+@onready var _lamp: Panel = %RailLamp
+## Копия стиля метки из сцены (форма оттуда, цвет ставит код)
 var _lamp_style: StyleBoxFlat
 var _acc := 0.0
 
@@ -64,13 +65,13 @@ func _ready() -> void:
 	# U5a: размер по умолчанию 360×440, минимум 320×220, меняется ручкой в углу
 	min_panel_size = Vector2(320, 220)
 	default_panel_size = Vector2(360, 440)
-	var vbox := $VBoxContainer
-	_build_header_widgets()
-	var body := _build_body()
-	var grip_row := HBoxContainer.new()
-	vbox.add_child(grip_row)
-	setup_floating(&"info_panel", $VBoxContainer/HeaderHBoxContainer/PanelContainer, body,
-		_hdr_row, grip_row)
+	_wire_widgets()
+	setup_floating(&"info_panel", %PanelContainer, %Body, %HeaderRow, %GripRow, %CollapseButton)
+	# в сцене всё показано для правки вида: при старте лишнее прячем
+	_foot_msg.visible = false
+	_update_header_lamp()
+	_update_header_buttons()
+	_update_footer()
 	hide() # Прячем панель на старте
 	# ⚡Сигнал из ToolController: какой объект показывать
 	var _tc := get_node_or_null("../../../ToolController")   # HUD → UI → GameRoot (после U8)
@@ -99,123 +100,30 @@ func _ready() -> void:
 	PGM.output_event.connect(func(_l: int, _k: String, _r: String) -> void: _power.update_tab())
 
 
-## Кнопка заголовка без текста: символ, подсказка, прозрачная (flat). toggle: включённая кнопка рисуется с фоном
-func _icon_button(symbol: String, tip: String, toggle := false) -> Button:
-	var b := Button.new()
-	b.text = symbol
-	b.tooltip_text = tip
-	b.theme_type_variation = &"ButtonSmall"
-	b.custom_minimum_size = Vector2(28, 22)
-	b.focus_mode = Control.FOCUS_NONE
-	b.flat = true
-	if toggle:
-		b.toggle_mode = true
-		b.toggled.connect(func(on: bool) -> void: b.flat = not on)
-	return b
-
-
 ## Состояние переключателя без сигнала; фон только у включённого
 func _set_toggle(b: Button, on: bool) -> void:
 	b.set_pressed_no_signal(on)
 	b.flat = not on
 
 
-## Заголовок. Всё лежит внутри его рамки (PanelContainerHeader), поэтому под прозрачными кнопками виден фон заголовка:
-## слева название и «↗» Library, по центру метка «на траке», справа кнопки камеры, позиции и сворачивания
-func _build_header_widgets() -> void:
-	var frame := $VBoxContainer/HeaderHBoxContainer/PanelContainer as PanelContainer
-	_hdr_row = HBoxContainer.new()
-	_hdr_row.add_theme_constant_override("separation", 2)
-	frame.add_child(_hdr_row)
-	(%HeaderLabel as Control).reparent(_hdr_row, false)   # узлы сцены: владелец сохраняется
-
-	_lib_btn = _icon_button("↗", "Открыть в Library: эта модель с её текущим исполнением (докрасить, поставить надписи, применить обратно к объекту или ко всем однотипным)")
-	_lib_btn.visible = false
+## Сигналы кнопок заголовка и подвала; у переключателей фон только во включённом состоянии
+func _wire_widgets() -> void:
+	for b: Button in [_cam_btn, _pose_btn, _act_tunnel, _act_zones]:
+		b.toggled.connect(func(on: bool) -> void: b.flat = not on)
 	_lib_btn.pressed.connect(func() -> void: InfoLibraryTab.open(current_target))
-	_hdr_row.add_child(_lib_btn)
-	var gap := Control.new()
-	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_hdr_row.add_child(gap)
-	(%HeaderRLabel as Control).reparent(_hdr_row, false)
-
-	_lamp_style = StyleBoxFlat.new()
-	_lamp_style.set_corner_radius_all(6)
-	_lamp = Panel.new()
-	_lamp.custom_minimum_size = Vector2(12, 12)
-	_lamp.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_lamp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_lamp.mouse_filter = Control.MOUSE_FILTER_PASS   # подсказка есть, заголовок по-прежнему тянется
-	_lamp.add_theme_stylebox_override("panel", _lamp_style)
-	_lamp.visible = false
-	frame.add_child(_lamp)   # поверх строки заголовка, по центру
-
-	_cam_btn = _icon_button("◉", "Камера вагона: вид из вагона (у объектов без камеры недоступна)", true)
-	_cam_btn.disabled = true
 	_cam_btn.toggled.connect(_on_camera_toggled)
-	_hdr_row.add_child(_cam_btn)
-
-	_pose_btn = _icon_button("⊕", "Показать позицию и поворот объекта в подвале", true)
 	show_pose = bool(Settings.get_value(SECTION, "info_panel_show_pose", false))
 	_set_toggle(_pose_btn, show_pose)
 	_pose_btn.toggled.connect(_on_pose_toggled)
-	_hdr_row.add_child(_pose_btn)
-
-
-## Тело панели: вкладки и общий подвал в одном контейнере, он и сворачивается
-func _build_body() -> VBoxContainer:
-	var vbox := $VBoxContainer
-	var body := VBoxContainer.new()
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vbox.add_child(body)
-	vbox.move_child(body, tab_container.get_index())
-	tab_container.reparent(body, false)   # владелец (%TabContainer) сохраняется
-	_build_footer(body)
-	return body
-
-
-## Общий подвал (на всех вкладках): ряд кнопок трака (активны, если действие возможно), сообщение об отказе,
-## позиция и поворот (по кнопке «Позиция» в заголовке)
-func _build_footer(body: Control) -> void:
-	_footer = VBoxContainer.new()
-	_footer.visible = false
-	body.add_child(_footer)
-	_footer.add_child(HSeparator.new())
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 10)
-	margin.add_theme_constant_override("margin_right", 10)
-	_footer.add_child(margin)
-	var box := VBoxContainer.new()
-	margin.add_child(box)
-
-	_act_row = HBoxContainer.new()
-	_act_row.visible = false
-	box.add_child(_act_row)
-	_act_tunnel = _icon_button("∩", "Тоннельный трак (U): может уходить под листы пенопласта, ложе отключено", true)
 	_act_tunnel.pressed.connect(_on_tunnel_pressed)
-	_act_embank = _icon_button("▲", "Насыпь (B): построить насыпь под траком и цепочкой за ним (только в Build)")
 	_act_embank.pressed.connect(_on_embankment_pressed)
-	_act_bed = _icon_button("∪", "Ложе (N): зафиксировать ложе трака в поле, Ctrl+Z отменит")
 	_act_bed.pressed.connect(_on_bed_pressed)
-	_act_zones = _icon_button("▦", "Зоны проблем flex (Z): цветная полоса над рельсами, у flex-трака", true)
 	_act_zones.pressed.connect(_on_zones_pressed)
-	_act_throw = _icon_button("⇄", "Переложить стрелку в обход рычага")
 	_act_throw.pressed.connect(_on_throw_pressed)
-	for b in [_act_tunnel, _act_embank, _act_bed, _act_zones, _act_throw]:
-		_act_row.add_child(b)
 
-	_foot_msg = Label.new()
-	_foot_msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_foot_msg.theme_type_variation = &"LampBad"
-	_foot_msg.visible = false
-	box.add_child(_foot_msg)
-
-	_pose_box = VBoxContainer.new()
-	_pose_box.visible = false
-	box.add_child(_pose_box)
-	_pos_label = Label.new()
-	_pose_box.add_child(_pos_label)
-	_rot_label = Label.new()
-	_pose_box.add_child(_rot_label)
+	var style := _lamp.get_theme_stylebox(&"panel") as StyleBoxFlat
+	_lamp_style = style.duplicate() as StyleBoxFlat if style != null else StyleBoxFlat.new()
+	_lamp.add_theme_stylebox_override(&"panel", _lamp_style)
 
 
 func _on_pose_toggled(on: bool) -> void:
