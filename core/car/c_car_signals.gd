@@ -104,6 +104,16 @@ func apply_now() -> void:
 func _state() -> Dictionary:
 	var s := {"modes": modes, "turn": turn, "night": GFX.state.time in [&"evening", &"night"]}
 	var v := entity.get_comp(C_RoadVehicle) as C_RoadVehicle
+	var trailer := entity.get_comp(C_Trailer) as C_Trailer
+	if trailer != null:   # прицеп светит как тягач: его состояние, режимы и поворотник; отцепленный темен
+		if not trailer.is_coupled():
+			s["power"] = false
+			return s
+		v = trailer.tractor.get_comp(C_RoadVehicle) as C_RoadVehicle
+		var lead := trailer.tractor.get_comp(C_CarSignals) as C_CarSignals
+		if lead != null:
+			s["modes"] = lead.modes
+			s["turn"] = lead.turn
 	if v == null:
 		return s
 	var driving := v.mode == C_RoadVehicle.Mode.DRIVING

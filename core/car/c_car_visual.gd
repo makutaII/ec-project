@@ -53,6 +53,10 @@ func _process(delta: float) -> void:
 	var veh := entity.get_comp(C_RoadVehicle) as C_RoadVehicle
 	if veh != null:
 		wheels.spin(delta, veh.wheel_speed(), veh.roll_speed())
+	else:
+		var trailer := entity.get_comp(C_Trailer) as C_Trailer
+		if trailer != null:
+			wheels.spin(delta, trailer.speed, trailer.speed)
 	wheels.apply()
 
 
@@ -120,6 +124,15 @@ func _make_scene_pick_area() -> void:
 
 
 ## Преобразование узла относительно корня инстанса по цепочке родителей (без глобальных координат)
+## Точка с ролью role в осях машины (центр меша или сама пустышка), без неё fallback
+func point(role: String, fallback: Vector3) -> Vector3:
+	var node := parts.meta_roles().get(role) as Node3D if parts != null else null
+	if node == null:
+		return fallback
+	var mi := node as MeshInstance3D
+	return _relative_xf(node) * (mi.mesh.get_aabb().get_center() if mi != null and mi.mesh != null else Vector3.ZERO)
+
+
 func _relative_xf(n: Node3D) -> Transform3D:
 	var xf := Transform3D.IDENTITY
 	var cur: Node = n

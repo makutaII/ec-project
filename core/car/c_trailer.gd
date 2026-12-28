@@ -1,0 +1,252 @@
+class_name C_Trailer extends ICapability
+
+###########################
+## Прицеп и полуприцеп (ATTN_28 §28.4): сцепка с машиной и движение за ней
+###########################
+## Без полосы и физики в сцепке: точка сцепки прицепа сидит на крюке тягача, а ось катится только вдоль себя (трактриса),
+## поэтому в повороте прицеп сам срезает внутрь. Отцепленный это свободное тело (C_KinematicsCar).
+## Точки берутся из ролей модели: `coupler` на прицепе (петля дышла или шкворень), `hitch` на тягаче (крюк или седло);
+## без ролей передний и задний торец кузова. Ось это среднее колёс прицепа.
+
+## Ближе этого (по горизонтали) брошенный прицеп сцепляется с крюком, ю
+const COUPLE_DIST := 3.0
+## Дальше складываться нельзя: угол между тягачом и прицепом
+const MAX_ANGLE := deg_to_rad(80.0)
+## Крен тягача (косинус к вертикали), после которого сцепка рвётся
+const TIP_DOT := 0.7
+const HITCH_HEIGHT := 0.8
+## Крюк ушёл дальше этого за кадр: тягача переставили, прицеп встаёт прямо за ним
+const JUMP := 5.0
+const LOAD_FRAMES := 30
+
+var tractor: Entity
+var speed := 0.0                # вдоль носа со знаком, ю/с: вращение колёс
+var _axle := Vector3.ZERO       # ось в мире
+var _pending := true            # ещё не решено, сцепляться или стать телом
+var _frames := 0
+var _want_at := Vector3.INF     # из сейва: где стоял тягач
+
+
+func on_entity_ready() -> void:
+	process_physics_priority = 90   # после тягача, до груза (100)
+	add_to_group(&"trailers")
+
+
+func is_coupled() -> bool:
+	return tractor != null and is_instance_valid(tractor)
+
+
+# ---------- точки сцепки в осях своей машины ----------
+
+static func hitch_point(e: Entity) -> Vector3:
+	var vis := e.get_comp(C_CarVisual) as C_CarVisual
+	if vis == null:
+		return Vector3(0.0, HITCH_HEIGHT, 0.0)
+	return vis.point("hitch", Vector3(0.0, HITCH_HEIGHT, vis.body_size.z * 0.5 + 0.1))
+
+
+func coupler_point() -> Vector3:
+	var vis := entity.get_comp(C_CarVisual) as C_CarVisual
+	if vis == null:
+		return Vector3(0.0, HITCH_HEIGHT, -2.0)
+	return vis.point("coupler", Vector3(0.0, HITCH_HEIGHT, -vis.body_size.z * 0.5 - 0.1))
+
+
+func axle_point() -> Vector3:
+	var vis := entity.get_comp(C_CarVisual) as C_CarVisual
+	if vis == null:
+		return Vector3(0.0, 0.0, 1.0)
+	var z := vis.body_size.z * 0.3
+	if vis.wheels != null and not vis.wheels.is_empty():
+		z = 0.0
+		for w in vis.wheels.wheels:
+			z += w.z
+		z /= vis.wheels.wheels.size()
+	return Vector3(0.0, 0.0, maxf(z, coupler_point().z + 1.0))
+
+
+# ---------- сцепка ----------
+
+## Свободный тягач, крюк которого рядом с петлёй этого прицепа, или null
+func find_tractor() -> Entity:
+	var eye := entity.global_transform * coupler_point()
+	var best: Entity = null
+	var best_d := COUPLE_DIST
+	for v in CSM.get_vehicles():
+		var e := v.entity
+		if e == null or e == entity or e.has_comp(C_Ghost) or towed_by(get_tree(), e) != null:
+			continue
+		var p := e.global_transform * hitch_point(e)
+		var d := Vector2(p.x - eye.x, p.z - eye.z).length()
+		if d < best_d and absf(p.y - eye.y) < 2.0:
+			best_d = d
+			best = e
+	return best
+
+
+static func towed_by(tree: SceneTree, car: Entity) -> C_Trailer:
+	for n in tree.get_nodes_in_group(&"trailers"):
+		var t := n as C_Trailer
+		if t != null and t.tractor == car:
+			return t
+	return null
+
+
+func couple(to: Entity) -> void:
+	tractor = to
+	_pending = false
+	var body := _body()
+	if body != null:
+		body.attach()
+		body.set_solid(true)
+	_link_bodies(true)
+	_stand_behind()
+
+
+## Отцепить и стать телом со скоростью velocity
+func uncouple(velocity := Vector3.ZERO) -> void:
+	_link_bodies(false)
+	tractor = null
+	speed = 0.0
+	_pending = false
+	var body := _body()
+	if body != null:
+		body.set_solid(true)
+		body.release(velocity, Vector3.ZERO, false)
+
+
+func _body() -> C_KinematicsCar:
+	var body := entity.get_comp(C_KinematicsCar) as C_KinematicsCar
+	return body if body != null and body.ensure_body() else null
+
+
+## Тела сцепки друг друга не толкают
+func _link_bodies(on: bool) -> void:
+	if not is_coupled():
+		return
+	var mine := _body()
+	var other := tractor.get_comp(C_KinematicsCar) as C_KinematicsCar
+	if mine == null or other == null or other.rb == null:
+		return
+	if on:
+		mine.rb.add_collision_exception_with(other.rb)
+	else:
+		mine.rb.remove_collision_exception_with(other.rb)
+
+
+## Прямо за тягачом, петля на крюке
+func _stand_behind() -> void:
+	var fwd := _flat(-tractor.global_basis.z, Vector3.FORWARD)
+	var hitch := tractor.global_transform * hitch_point(tractor)
+	_axle = hitch - fwd * absf(axle_point().z - coupler_point().z)
+	_follow(0.0)
+
+
+func _flat(v: Vector3, fallback: Vector3) -> Vector3:
+	v.y = 0.0
+	return v.normalized() if v.length_squared() > 0.0001 else fallback
+
+
+func _surface(at: Vector3, fallback: float) -> float:
+	var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 2.0, at + Vector3.DOWN * 4.0,
+			Global.active_layers([&"ground", &"roads", &"tracks"]))
+	var hit := entity.get_world_3d().direct_space_state.intersect_ray(q)
+	return hit.position.y if not hit.is_empty() else fallback
+
+
+## Один шаг трактрисы: петля на крюке, ось смотрит на неё
+func _follow(delta: float) -> void:
+	var cp := coupler_point()
+	var ap := axle_point()
+	var arm := cp - ap                       # от оси к петле, в осях прицепа
+	var hitch := tractor.global_transform * hitch_point(tractor)
+	var lead := _flat(-tractor.global_basis.z, Vector3.FORWARD)
+	var dir := _flat(hitch - _axle, lead)
+	var angle := lead.signed_angle_to(dir, Vector3.UP)
+	if absf(angle) > MAX_ANGLE:
+		dir = lead.rotated(Vector3.UP, clampf(angle, -MAX_ANGLE, MAX_ANGLE))
+	var flat := absf(arm.z)
+	var axle := hitch - dir * flat
+	axle.y = _surface(axle, tractor.global_position.y)
+	var rise := clampf(hitch.y - axle.y, -arm.length() * 0.7, arm.length() * 0.7)
+	var run := sqrt(maxf(arm.length_squared() - rise * rise, 0.01))
+	var pitch := atan2(rise, run) - atan2(arm.y, -arm.z)
+	var basis := Basis(Vector3.UP, atan2(-dir.x, -dir.z)) * Basis(Vector3.RIGHT, pitch)
+	var old := _axle
+	entity.global_transform = Transform3D(basis, hitch - basis * cp)
+	_axle = entity.global_transform * ap
+	if delta > 0.0 and old.distance_to(_axle) < JUMP:
+		speed = (_axle - old).dot(dir) / delta
+
+
+func on_component_added(t: Script) -> void:
+	if t == C_Drag or t == C_Ghost:
+		_link_bodies(false)
+		tractor = null
+		speed = 0.0
+		var body := entity.get_comp(C_KinematicsCar) as C_KinematicsCar
+		if body != null:
+			body.attach()
+			body.set_solid(false)
+
+
+func on_component_removed(t: Script) -> void:
+	if t == C_Drag or t == C_Ghost:
+		_pending = true   # бросили: сцепиться, если крюк рядом, иначе упасть
+		_frames = 0
+
+
+func _physics_process(delta: float) -> void:
+	if has_comp(C_Drag) or has_comp(C_Ghost):
+		return
+	if _pending:
+		_frames += 1
+		if _frames < 3:
+			return
+		if _want_at != Vector3.INF:
+			for v in CSM.get_vehicles():
+				if v.entity != null and v.entity.global_position.distance_to(_want_at) < 2.0:
+					_want_at = Vector3.INF
+					couple(v.entity)
+					return
+			if _frames <= LOAD_FRAMES:
+				return
+			_want_at = Vector3.INF
+		var found := find_tractor()
+		if found != null:
+			couple(found)
+		else:
+			uncouple()
+		return
+	if tractor == null:
+		var body := _body()
+		if body != null:
+			body.sync(false)
+		return
+	if not is_instance_valid(tractor) or tractor.is_queued_for_deletion():
+		tractor = null
+		uncouple()
+		return
+	if not tractor.has_comp(C_Drag) and tractor.global_basis.y.y < TIP_DOT:
+		uncouple()
+		return
+	var hitch := tractor.global_transform * hitch_point(tractor)
+	if hitch.distance_to(_axle) > absf(axle_point().z - coupler_point().z) + JUMP:
+		_stand_behind()
+		return
+	_follow(delta)
+
+
+func save_data() -> Dictionary:
+	return {
+		'comp_path': get_script().resource_path,
+		'comp_name': get_script().resource_path.get_file().get_basename(),
+		'coupled': is_coupled(),
+		'tractor_at': tractor.global_position if is_coupled() else Vector3.ZERO,
+	}
+
+
+func load_data(data: Dictionary) -> void:
+	_want_at = data.get('tractor_at', Vector3.INF) if bool(data.get('coupled', false)) else Vector3.INF
+	_pending = true
+	_frames = 0
