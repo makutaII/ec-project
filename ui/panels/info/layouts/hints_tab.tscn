@@ -1,0 +1,79 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://ui/panels/info/rows/section_head.tscn" id="head"]
+[ext_resource type="PackedScene" path="res://ui/panels/info/rows/hint_line.tscn" id="line"]
+[ext_resource type="PackedScene" path="res://ui/panels/info/rows/hint_key.tscn" id="key"]
+
+[node name="HintsLayout" type="MarginContainer"]
+offset_right = 340.0
+offset_bottom = 400.0
+size_flags_horizontal = 3
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 10
+
+[node name="Box" type="VBoxContainer" parent="."]
+layout_mode = 2
+
+[node name="DescGroup" type="VBoxContainer" parent="Box"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Head" parent="Box/DescGroup" instance=ExtResource("head")]
+layout_mode = 2
+text = "Описание"
+
+[node name="Description" type="Label" parent="Box/DescGroup"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InfoValue"
+text = "Описание объекта."
+size_flags_horizontal = 3
+autowrap_mode = 3
+custom_minimum_size = Vector2(120, 0)
+
+[node name="LinesGroup" type="VBoxContainer" parent="Box"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Head" parent="Box/LinesGroup" instance=ExtResource("head")]
+layout_mode = 2
+text = "Характеристики"
+
+[node name="Lines" type="VBoxContainer" parent="Box/LinesGroup"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Sample" parent="Box/LinesGroup/Lines" instance=ExtResource("line")]
+layout_mode = 2
+
+[node name="KeysGroup" type="VBoxContainer" parent="Box"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Head" parent="Box/KeysGroup" instance=ExtResource("head")]
+layout_mode = 2
+text = "Клавиши"
+
+[node name="Keys" type="GridContainer" parent="Box/KeysGroup"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 4
+columns = 2
+
+[node name="SampleKey" parent="Box/KeysGroup/Keys" instance=ExtResource("key")]
+layout_mode = 2
+
+[node name="SampleText" parent="Box/KeysGroup/Keys" instance=ExtResource("line")]
+layout_mode = 2
+
+[node name="Empty" type="Label" parent="Box"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InfoNote"
+text = "Для этого объекта подсказок нет"

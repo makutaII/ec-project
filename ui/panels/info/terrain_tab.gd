@@ -3,28 +3,23 @@ class_name InfoTerrainTab extends InfoTab
 ###########################
 ## Блок «Лист пенопласта» во вкладке «Вид»: стадия отделки (T7, XX claude-terra, U5a.3). Толщина листа переехала в «Настройки» (InfoFoamSettingsTab, W10p)
 ###########################
-## Встроен в InfoVisualTab (embed), создаётся кодом. Виден только у настоящего листа (C_TerrainLayer без C_Ghost).
+## Встроен в InfoVisualTab (embed), вид в сцене layouts/blocks/terrain_stage.tscn (ATTN_17 §17.10). Виден только у настоящего листа (C_TerrainLayer без C_Ghost).
 ## Стадия: C_TerrainLayer.FoamStage. Размер, слои и уровни показывает вкладка «Сведения» (info_text).
 
 const STAGE_NAMES := ["Сырой пенопласт", "Шпаклёвка", "Краска", "Трава"]
+
+const LAYOUT := preload("res://ui/panels/info/layouts/blocks/terrain_stage.tscn")
 
 var _stage_option: OptionButton
 
 
 func _setup() -> void:
-	var box := make_page("Лист")
-	var head := Label.new()
-	head.text = "Отделка листа"
-	head.theme_type_variation = &"LabelDim"
-	box.add_child(head)
-	var lbl := Label.new()
-	lbl.text = "Стадия отделки листа"
-	box.add_child(lbl)
-	_stage_option = OptionButton.new()
+	var layout := make_layout_block(LAYOUT)
+	_stage_option = layout.get_node("%Stage") as OptionButton
+	_stage_option.clear()   # в сцене образец
 	for n in STAGE_NAMES:
 		_stage_option.add_item(n)
 	_stage_option.item_selected.connect(_on_stage_selected)
-	box.add_child(_stage_option)
 
 
 func can_show(entity: Entity) -> bool:
@@ -65,8 +60,8 @@ static func info_text(entity: Entity) -> String:
 	var base := roundi(layer.base_y() / T)
 	var shape_text := ""
 	if contour and not contour.is_rect():
-		shape_text = "Вершин: %d, площадь: %.0f u²\n" % [contour.points.size(), contour.area()]
-	return "Размер: %d × %d u\n%sСлоёв: %d (высота %.1f u)\nНижний уровень: %d, верхний: %d\nВырезов: %d" % [
+		shape_text = "Вершин: %d, площадь: %.0f ю²\n" % [contour.points.size(), contour.area()]
+	return "Размер: %d × %d ю\n%sСлоёв: %d (высота %.1f ю)\nНижний уровень: %d, верхний: %d\nВырезов: %d" % [
 		roundi(_size.x), roundi(_size.y), shape_text, layer.levels, layer.levels * T, base, base + layer.levels, layer.cuts.size()]
 
 

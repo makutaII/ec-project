@@ -25,7 +25,7 @@ text = "Длина:"
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"InfoValue"
-text = "32 u/sm"
+text = "32 ю"
 
 [node name="Gap" type="Control" parent="Box/TrackLine" unique_id=1827585279]
 custom_minimum_size = Vector2(18, 0)
@@ -40,7 +40,7 @@ text = "Радиус:"
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"InfoValue"
-text = "120 u/sm"
+text = "120 ю"
 
 [node name="IconRow" type="HBoxContainer" parent="Box" unique_id=401268652]
 layout_mode = 2

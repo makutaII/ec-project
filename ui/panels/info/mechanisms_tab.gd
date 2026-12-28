@@ -3,10 +3,15 @@ class_name InfoMechTab extends InfoTab
 ###########################
 ## Блок «Механизмы», «Свет» и «Дым и пар» во вкладке «Вид»: слайдеры, открыть всё, яркость, авто (U5a.3)
 ###########################
-## Встроен в InfoVisualTab (embed), создается кодом. Виден только у сущностей с C_Mechanisms, у которых есть механизмы
+## Встроен в InfoVisualTab (embed), вид в сценах layouts/blocks/mechanisms.tscn и mech_row, light_row, emit_row (ATTN_17 §17.10). Виден только у сущностей с C_Mechanisms, у которых есть механизмы
 ## или источники света, и у сущностей с C_Emitters (дым и пар локо: включить и сила каждого излучателя). Цвет статуса из темы (LampBad, LampWarn).
 
-var _mech_list: VBoxContainer
+const LAYOUT := preload("res://ui/panels/info/layouts/blocks/mechanisms.tscn")
+const MECH_ROW := preload("res://ui/panels/info/layouts/blocks/mech_row.tscn")
+const LIGHT_ROW := preload("res://ui/panels/info/layouts/blocks/light_row.tscn")
+const EMIT_ROW := preload("res://ui/panels/info/layouts/blocks/emit_row.tscn")
+
+var _layout: Control
 var _mech_rows: Dictionary = {}      # StringName -> {slider, check, enabled, status}
 var _mech_drag: StringName = &""     # id механизма, чей слайдер тянут сейчас
 var _light_rows: Dictionary = {}     # StringName -> {slider, check, enabled, status}
@@ -16,7 +21,17 @@ var _emit_drag: StringName = &""     # id излучателя, чей слай�
 
 
 func _setup() -> void:
-	_mech_list = make_page("Механизмы")
+	_layout = make_layout_block(LAYOUT)
+	_press("%OpenAll", _on_mech_all.bind(1.0))
+	_press("%CloseAll", _on_mech_all.bind(0.0))
+	_press("%LightsOn", _on_light_all.bind(1.0))
+	_press("%LightsOff", _on_light_all.bind(0.0))
+	_press("%EmitsOn", _on_emit_all.bind(1.0))
+	_press("%EmitsOff", _on_emit_all.bind(0.0))
+
+
+func _press(path: String, action: Callable) -> void:
+	(_layout.get_node(path) as BaseButton).pressed.connect(action)
 
 
 func can_show(entity: Entity) -> bool:
@@ -62,9 +77,11 @@ func refresh() -> void:
 
 ## Пересобирает строки при смене цели
 func _rebuild_mech_tab() -> void:
-	for c in _mech_list.get_children():
-		_mech_list.remove_child(c)
-		c.queue_free()
+	for path in ["%MechList", "%LightList", "%EmitList"]:
+		var list := _layout.get_node(path)
+		for c in list.get_children():   # в том числе образцы из сцены
+			list.remove_child(c)
+			c.queue_free()
 	_mech_rows.clear()
 	_light_rows.clear()
 	_mech_drag = &""
@@ -79,182 +96,72 @@ func _rebuild_mech_tab() -> void:
 		mechs = comp.get_list()
 		lamps = _lamps_of(target)
 	var emits: Array[Dictionary] = _emit_list()
-	if mechs.is_empty() and lamps.is_empty() and emits.is_empty():
-		return
 
-	if not mechs.is_empty():
-		var mech_head := Label.new()
-		mech_head.text = "Механизмы"
-		mech_head.theme_type_variation = &"LabelDim"
-		_mech_list.add_child(mech_head)
+	(_layout.get_node("%MechGroup") as Control).visible = not mechs.is_empty()
+	(_layout.get_node("%LightGroup") as Control).visible = not lamps.is_empty()
+	(_layout.get_node("%LightSep") as Control).visible = not mechs.is_empty()
+	(_layout.get_node("%EmitGroup") as Control).visible = not emits.is_empty()
+	(_layout.get_node("%EmitSep") as Control).visible = not (mechs.is_empty() and lamps.is_empty())
 	for item in mechs:
 		_add_mech_row(item)
-
-	if not mechs.is_empty():
-		var all_row := HFlowContainer.new()
-		var b_open := Button.new()
-		b_open.text = "Открыть всё"
-		b_open.pressed.connect(_on_mech_all.bind(1.0))
-		var b_close := Button.new()
-		b_close.text = "Закрыть всё"
-		b_close.pressed.connect(_on_mech_all.bind(0.0))
-		all_row.add_child(b_open)
-		all_row.add_child(b_close)
-		_mech_list.add_child(all_row)
-
-	if not lamps.is_empty():
-		if not mechs.is_empty():
-			_mech_list.add_child(HSeparator.new())
-		var head := Label.new()
-		head.text = "Свет"
-		head.theme_type_variation = &"LabelDim"
-		_mech_list.add_child(head)
-		for item in lamps:
-			_add_light_row(item)
-		var l_row := HFlowContainer.new()
-		var b_on := Button.new()
-		b_on.text = "Включить весь"
-		b_on.pressed.connect(_on_light_all.bind(1.0))
-		var b_off := Button.new()
-		b_off.text = "Выключить весь"
-		b_off.pressed.connect(_on_light_all.bind(0.0))
-		l_row.add_child(b_on)
-		l_row.add_child(b_off)
-		_mech_list.add_child(l_row)
-
-	if not emits.is_empty():
-		if not mechs.is_empty() or not lamps.is_empty():
-			_mech_list.add_child(HSeparator.new())
-		var e_head := Label.new()
-		e_head.text = "Дым и пар"
-		e_head.theme_type_variation = &"LabelDim"
-		_mech_list.add_child(e_head)
-		for item in emits:
-			_add_emit_row(item)
-		var e_row := HFlowContainer.new()
-		var e_on := Button.new()
-		e_on.text = "Включить всё"
-		e_on.pressed.connect(_on_emit_all.bind(1.0))
-		var e_off := Button.new()
-		e_off.text = "Выключить всё"
-		e_off.pressed.connect(_on_emit_all.bind(0.0))
-		e_row.add_child(e_on)
-		e_row.add_child(e_off)
-		_mech_list.add_child(e_row)
+	for item in lamps:
+		_add_light_row(item)
+	for item in emits:
+		_add_emit_row(item)
 	_update_mech_tab()
 
 
-## Каркас строки: заголовок мелким шрифтом слева и статус справа, ниже идут элементы управления (U5a.3).
-## Заголовок обрезается многоточием, статус короткий, поэтому ширина строки задается только нижним рядом
-func _row_box(title_text: String, status: Label) -> VBoxContainer:
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 2)
-	var head := HBoxContainer.new()
-	var title := Label.new()
+## Карточка строки из сцены: название слева, статус справа, ниже элементы управления (U5a.3)
+func _new_row(scene: PackedScene, list_path: String, title_text: String) -> Control:
+	var card := scene.instantiate() as Control
+	var title := card.get_node("%Title") as Label
 	title.text = title_text
 	title.tooltip_text = title_text
-	title.mouse_filter = Control.MOUSE_FILTER_PASS
-	title.theme_type_variation = &"LabelSmall"
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.custom_minimum_size.x = 40
-	title.clip_text = true
-	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	head.add_child(title)
-	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	status.mouse_filter = Control.MOUSE_FILTER_PASS   # подсказка с полным текстом статуса
-	head.add_child(status)
-	box.add_child(head)
-	return box
+	_layout.get_node(list_path).add_child(card)
+	return card
 
 
 func _add_mech_row(item: Dictionary) -> void:
 	var id: StringName = item.id
-	var status := Label.new()
-	var box := _row_box(item.title, status)
-
-	var ctl := HBoxContainer.new()
-	ctl.add_theme_constant_override("separation", 6)
-	box.add_child(ctl)
-
-	var slider := HSlider.new()
-	slider.min_value = 0.0
-	slider.max_value = 1.0
+	var card := _new_row(MECH_ROW, "%MechList", item.title)
+	var slider := card.get_node("%Slider") as Range
+	(slider as Slider).drag_started.connect(func(): _mech_drag = id)
+	(slider as Slider).drag_ended.connect(func(_changed): _mech_drag = &"")
+	slider.max_value = 1.0   # предел и шаг ставит код, а не сцена
 	slider.step = 0.01
-	slider.custom_minimum_size.x = 60
-	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	slider.drag_started.connect(func(): _mech_drag = id)
-	slider.drag_ended.connect(func(_changed): _mech_drag = &"")
-	slider.value_changed.connect(func(v): if _mech_drag == id: _send_mech(id, v))
-	ctl.add_child(slider)
-
-	var check := CheckButton.new()
-	check.text = "Откр."
-	check.tooltip_text = "Открыто"
+	slider.value_changed.connect(func(v):
+		if _mech_drag == id:
+			_send_mech(id, v))
+	var check := card.get_node("%Check") as BaseButton
 	check.toggled.connect(func(on): _send_mech(id, 1.0 if on else 0.0))
-	ctl.add_child(check)
-
-	var en := CheckBox.new()
-	en.text = "вкл"
-	en.tooltip_text = "Выключенный механизм не реагирует на команды"
+	var en := card.get_node("%Enabled") as BaseButton
 	en.toggled.connect(func(on):
 		var comp := _get_mech_comp()
 		if comp: comp.set_enabled(id, on))
-	ctl.add_child(en)
-
-	_mech_list.add_child(box)
-	_mech_rows[id] = {"slider": slider, "check": check, "enabled": en, "status": status}
+	_mech_rows[id] = {"slider": slider, "check": check, "enabled": en, "status": card.get_node("%Status") as Label}
 
 
+## Слайдер = яркость: множитель к energy из конфига (0..GAIN_MAX). Включение и выключение - кнопка "Горит"
 func _add_light_row(item: Dictionary) -> void:
 	var id: StringName = item.id
-	var status := Label.new()
-	var box := _row_box(item.title, status)
-
-	# Слайдер = яркость: множитель к energy из конфига (0..GAIN_MAX). Включение и выключение - кнопка "Горит"
-	var bright := HBoxContainer.new()
-	bright.add_theme_constant_override("separation", 6)
-	box.add_child(bright)
-	var slider := HSlider.new()
-	slider.min_value = 0.0
+	var card := _new_row(LIGHT_ROW, "%LightList", item.title)
+	var slider := card.get_node("%Slider") as Slider
 	slider.max_value = LightConfig.GAIN_MAX
-	slider.step = 0.05
-	slider.tooltip_text = "Яркость (множитель к энергии из конфига)"
-	slider.custom_minimum_size.x = 60
-	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	slider.drag_started.connect(func(): _light_drag = id)
 	slider.drag_ended.connect(func(_changed): _light_drag = &"")
-	slider.value_changed.connect(func(v): if _light_drag == id: _send_light_gain(id, v))
-	bright.add_child(slider)
-	var gain_label := Label.new()
-	gain_label.custom_minimum_size.x = 40
-	gain_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	bright.add_child(gain_label)
-
-	# Кнопки под слайдером: при нехватке места переносятся на следующую строку, ширину не растят
-	var btns := HFlowContainer.new()
-	btns.add_theme_constant_override("h_separation", 6)
-	box.add_child(btns)
-	var check := CheckButton.new()
-	check.text = "Горит"
+	slider.step = 0.05
+	slider.value_changed.connect(func(v):
+		if _light_drag == id:
+			_send_light_gain(id, v))
+	var check := card.get_node("%Check") as BaseButton
 	check.toggled.connect(func(on): _send_light(id, 1.0 if on else 0.0))
-	btns.add_child(check)
-	var auto := Button.new()
-	auto.text = "Авто"
-	auto.tooltip_text = "Вернуть источник правилу (ночь, направление движения)"
+	var auto := card.get_node("%Auto") as BaseButton
 	auto.pressed.connect(func(): _send_light_auto(id))
-	btns.add_child(auto)
-	var en := CheckBox.new()
-	en.text = "вкл"
-	en.tooltip_text = "Выключенный источник не реагирует на команды и правила"
+	var en := card.get_node("%Enabled") as BaseButton
 	en.toggled.connect(func(on):
 		var comp := _get_mech_comp()
 		if comp: comp.set_light_enabled(id, on))
-	btns.add_child(en)
-
-	_mech_list.add_child(box)
-	_light_rows[id] = {"slider": slider, "gain_label": gain_label, "check": check, "auto": auto, "enabled": en, "status": status}
+	_light_rows[id] = {"slider": slider, "gain_label": card.get_node("%Gain") as Label, "check": check, "auto": auto, "enabled": en, "status": card.get_node("%Status") as Label}
 
 
 func _emit_list() -> Array[Dictionary]:
@@ -268,37 +175,16 @@ func _emit_list() -> Array[Dictionary]:
 ## Строка излучателя: слайдер «сила» (множитель к силе по тяге) и кнопка «Работает»
 func _add_emit_row(item: Dictionary) -> void:
 	var id: StringName = item.id
-	var status := Label.new()
-	var box := _row_box(item.title, status)
-	var power := HBoxContainer.new()
-	power.add_theme_constant_override("separation", 6)
-	box.add_child(power)
-	var slider := HSlider.new()
-	slider.min_value = 0.0
-	slider.max_value = 1.0
-	slider.step = 0.05
-	slider.tooltip_text = "Сила: множитель к силе, которую даёт тяга (1: как в паспорте)"
-	slider.custom_minimum_size.x = 60
-	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var card := _new_row(EMIT_ROW, "%EmitList", item.title)
+	var slider := card.get_node("%Slider") as Slider
 	slider.drag_started.connect(func(): _emit_drag = id)
 	slider.drag_ended.connect(func(_changed): _emit_drag = &"")
+	slider.max_value = 1.0
+	slider.step = 0.05
 	slider.value_changed.connect(_on_emit_slider.bind(id))
-	power.add_child(slider)
-	var level_label := Label.new()
-	level_label.custom_minimum_size.x = 40
-	level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	power.add_child(level_label)
-	var btns := HFlowContainer.new()
-	btns.add_theme_constant_override("h_separation", 6)
-	box.add_child(btns)
-	var check := CheckButton.new()
-	check.text = "Работает"
-	check.tooltip_text = "Выключенный излучатель не дымит и не парит"
+	var check := card.get_node("%Check") as BaseButton
 	check.toggled.connect(func(on): _send_emit(id, 1.0 if on else 0.0))
-	btns.add_child(check)
-	_mech_list.add_child(box)
-	_emit_rows[id] = {"slider": slider, "check": check, "level_label": level_label, "status": status}
+	_emit_rows[id] = {"slider": slider, "check": check, "level_label": card.get_node("%Level") as Label, "status": card.get_node("%Status") as Label}
 
 
 func _on_emit_slider(v: float, id: StringName) -> void:

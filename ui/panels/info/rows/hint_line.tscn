@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[node name="HintLine" type="Label"]
+size_flags_horizontal = 3
+autowrap_mode = 3
+custom_minimum_size = Vector2(120, 0)
+theme_type_variation = &"InfoValue"
+text = "Строка подсказки"

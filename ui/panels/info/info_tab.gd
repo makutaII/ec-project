@@ -5,8 +5,8 @@ class_name InfoTab extends RefCounted
 ###########################
 ## Вкладка получает цель (bind), решает, показываться ли ей у этой цели (can_show), и обновляет свои значения
 ## в refresh(): InfoPanel зовет его 10 раз в секунду и только у активной вкладки.
-## Вкладки сцены (Сведения, Питание, Вид) находят свои узлы по имени (_n), код-вкладки (Механизмы,
-## Материал, Стрелка) создают контролы сами (make_page).
+## Вид вкладок и блоков задан сценами (ATTN_17 §17.10): info_panel.tscn (узлы ищутся по имени, _n) и info/layouts/
+## (make_layout_page, make_layout_block). Страницу без своей сцены создаёт make_page.
 ## У каждой вкладки внизу свой подвал (U5a): оперативные сообщения и действия, см. footer_message и footer_add_action.
 
 var panel: InfoPanel
@@ -174,6 +174,17 @@ func make_layout_block(scene: PackedScene) -> Control:
 	var layout := scene.instantiate() as Control
 	host._blocks_box.add_child(layout)
 	control = layout
+	return layout
+
+
+## Вкладка из сцены раскладки (ATTN_17 §17.10): страница в TabContainer, внутри неё сцена
+func make_layout_page(title: String, scene: PackedScene) -> Control:
+	var page := VBoxContainer.new()
+	page.name = title
+	panel.tab_container.add_child(page)
+	var layout := scene.instantiate() as Control
+	page.add_child(layout)
+	control = page
 	return layout
 
 

@@ -18,7 +18,7 @@ layout_mode = 2
 theme_type_variation = &"InfoValue"
 text = "Секций: 1
 Габарит: 50 × 50 u
-Площадь: 2500 u²"
+Площадь: 2500 ю²"
 
 [node name="SupportCaption" type="Label" parent="."]
 layout_mode = 2
@@ -45,7 +45,7 @@ layout_mode = 2
 [node name="HeightCaption" type="Label" parent="HeightRow"]
 layout_mode = 2
 theme_type_variation = &"InfoFactCaption"
-text = "Высота стола, u"
+text = "Высота стола, ю"
 
 [node name="Height" type="SpinBox" parent="HeightRow"]
 unique_name_in_owner = true
@@ -57,7 +57,7 @@ layout_mode = 2
 [node name="AisleCaption" type="Label" parent="AisleRow"]
 layout_mode = 2
 theme_type_variation = &"InfoFactCaption"
-text = "Проход у стен, u"
+text = "Проход у стен, ю"
 mouse_filter = 1
 tooltip_text = "Ножки и рама: ближе этого расстояния к стене секцию не поставить. Кронштейны: с рабочих сторон"
 

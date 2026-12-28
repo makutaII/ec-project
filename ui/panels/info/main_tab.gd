@@ -167,8 +167,8 @@ func _refresh_track() -> void:
 		rise = flex.dy
 		slope_pct = flex.grade * 100.0
 		slope_deg = rad_to_deg(atan(flex.grade))
-		_len_label.text = "%.1f u/sm" % flex.length
-		_radius_label.text = "inf" if is_inf(flex.radius) else "%d u/sm" % roundi(flex.radius)
+		_len_label.text = "%.1f ю" % flex.length
+		_radius_label.text = "inf" if is_inf(flex.radius) else "%d ю" % roundi(flex.radius)
 		_deg_label.text = "-"
 	else:
 		var L := path.get_length()   # у жесткого трака длина вдоль уклона
@@ -212,9 +212,9 @@ func _on_bind() -> void:
 				_track_line.show()
 				_track_facts.show()
 				if _path:
-					_radius_label.text = str(_path.radius) + ' u/sm'
+					_radius_label.text = str(_path.radius) + ' ю'
 					_deg_label.text = str(_path.deg) + '°'
-					_len_label.text = str(_path.get_length()) + ' u/sm'
+					_len_label.text = str(_path.get_length()) + ' ю'
 				_style_label.text = _style_text()
 			&'train', &'coaster_car':   # XX claude-coaster C3: те же поля вагона
 				_train_facts.show()

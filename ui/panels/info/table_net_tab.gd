@@ -31,7 +31,7 @@ func refresh() -> void:
 	if not can_show(target):
 		return
 	var rep := LYM.wiring_report(target)
-	_info.text = "Проводка секции: блоков %d, пультов %d, проводов %d (%d u), вводов в плиту %d, свободных концов %d" % [
+	_info.text = "Проводка секции: блоков %d, пультов %d, проводов %d (%d ю), вводов в плиту %d, свободных концов %d" % [
 			rep["blocks"], rep["sources"], rep["wires"], roundi(rep["length"]), rep["holes"], rep["free_ends"]]
 	if int(rep["illegal"]) > 0:
 		_info.text += ", недопустимых по правилам %d" % int(rep["illegal"])   # XX claude-wire W10r

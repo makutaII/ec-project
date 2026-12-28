@@ -45,6 +45,13 @@ func _ready() -> void:
 	_nodes(dir + "device_net.tscn", ["State"])
 	_nodes(dir + "table_net.tscn", ["Info", "Problems"])
 
+	_nodes(dir + "mechanisms.tscn", ["MechGroup", "MechList", "OpenAll", "CloseAll", "LightGroup", "LightSep", "LightList", "LightsOn", "LightsOff", "EmitGroup", "EmitSep", "EmitList", "EmitsOn", "EmitsOff"])
+	_nodes(dir + "mech_row.tscn", ["Title", "Status", "Slider", "Check", "Enabled"])
+	_nodes(dir + "light_row.tscn", ["Title", "Status", "Slider", "Gain", "Check", "Auto", "Enabled"])
+	_nodes(dir + "emit_row.tscn", ["Title", "Status", "Slider", "Level", "Check"])
+	_nodes(dir + "terrain_stage.tscn", ["Stage"])
+	_nodes("res://ui/panels/info/layouts/hints_tab.tscn", ["DescGroup", "Description", "LinesGroup", "Lines", "KeysGroup", "Keys", "Empty"])
+
 	var box := VBoxContainer.new()
 	add_child(box)
 	var spin := InfoSectionView.spin_row(box, "Число", 5.0, 0.0, 10.0, 0.5, _take)

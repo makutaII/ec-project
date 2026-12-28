@@ -1,0 +1,110 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://ui/panels/info/rows/section_head.tscn" id="head"]
+[ext_resource type="PackedScene" path="res://ui/panels/info/layouts/blocks/mech_row.tscn" id="mech"]
+[ext_resource type="PackedScene" path="res://ui/panels/info/layouts/blocks/light_row.tscn" id="light"]
+[ext_resource type="PackedScene" path="res://ui/panels/info/layouts/blocks/emit_row.tscn" id="emit"]
+
+[node name="MechanismsBlock" type="VBoxContainer"]
+offset_right = 340.0
+offset_bottom = 500.0
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="MechGroup" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Head" parent="MechGroup" instance=ExtResource("head")]
+layout_mode = 2
+text = "Механизмы"
+
+[node name="MechList" type="VBoxContainer" parent="MechGroup"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Sample" parent="MechGroup/MechList" instance=ExtResource("mech")]
+layout_mode = 2
+
+[node name="MechAll" type="HFlowContainer" parent="MechGroup"]
+layout_mode = 2
+
+[node name="OpenAll" type="Button" parent="MechGroup/MechAll"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Открыть всё"
+
+[node name="CloseAll" type="Button" parent="MechGroup/MechAll"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Закрыть всё"
+
+[node name="LightGroup" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="LightSep" type="HSeparator" parent="LightGroup"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Head" parent="LightGroup" instance=ExtResource("head")]
+layout_mode = 2
+text = "Свет"
+
+[node name="LightList" type="VBoxContainer" parent="LightGroup"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Sample" parent="LightGroup/LightList" instance=ExtResource("light")]
+layout_mode = 2
+
+[node name="LightAll" type="HFlowContainer" parent="LightGroup"]
+layout_mode = 2
+
+[node name="LightsOn" type="Button" parent="LightGroup/LightAll"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Включить весь"
+
+[node name="LightsOff" type="Button" parent="LightGroup/LightAll"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Выключить весь"
+
+[node name="EmitGroup" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="EmitSep" type="HSeparator" parent="EmitGroup"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Head" parent="EmitGroup" instance=ExtResource("head")]
+layout_mode = 2
+text = "Дым и пар"
+
+[node name="EmitList" type="VBoxContainer" parent="EmitGroup"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Sample" parent="EmitGroup/EmitList" instance=ExtResource("emit")]
+layout_mode = 2
+
+[node name="EmitAll" type="HFlowContainer" parent="EmitGroup"]
+layout_mode = 2
+
+[node name="EmitsOn" type="Button" parent="EmitGroup/EmitAll"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Включить всё"
+
+[node name="EmitsOff" type="Button" parent="EmitGroup/EmitAll"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Выключить всё"

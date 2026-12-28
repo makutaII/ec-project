@@ -68,7 +68,7 @@ func _sync(force: bool) -> void:
 	var area := 0.0
 	for x in rects:
 		area += x.size.x * x.size.y
-	_info.text = "Секций: %d\nГабарит: %d × %d u\nПлощадь: %d u²" % [rects.size(), roundi(r.size.x), roundi(r.size.y), roundi(area)]
+	_info.text = "Секций: %d\nГабарит: %d × %d ю\nПлощадь: %d ю²" % [rects.size(), roundi(r.size.x), roundi(r.size.y), roundi(area)]
 	var idx := SUPPORTS.find(LYM.config.support)
 	if idx >= 0 and (force or _support_option.selected != idx):
 		_support_option.select(idx)
