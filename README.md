@@ -1,3 +1,4 @@
+устарело
 # GDD — Simulator of Tabletop Railway
 
 
