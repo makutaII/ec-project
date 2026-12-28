@@ -132,6 +132,30 @@ s.append(empty("guide_point", "bumper_f", "Car_Body", (6.4, 1.0, 0.7)))
 _text = " ".join(t for _, t in m.run_check("car", s, {"unit_scale": 1.0})[0])
 check("имя не та роль, точка вне модели, роль дважды", "имя это роль" in _text and "вне габарита" in _text and "сразу у" in _text)
 
+print("== Прицепы и эталон")
+
+
+def trailer():
+    body = mesh("Trailer_Body", "body", None, (0, 0, 0), (-1.45, -4.0, 0.5), (1.45, 4.0, 3.0), mats=("paint_body",))
+    w = [mesh("Wheel_%d" % i, "wheel_%d" % i, "Trailer_Body", (x, -1.6, 0.6), (x - 0.25, -2.2, 0.0), (x + 0.25, -1.0, 1.2), mats=("rubber_t",),
+              props={"radius": 0.6, "steer": 0, "driven": 0}) for i, x in ((1, -1.2), (2, 1.2))]
+    return [body] + w + [empty("coupler", "coupler", "Trailer_Body", (0, 3.8, 0.8)),
+                         empty("taillight_l", "taillight_l", "Trailer_Body", (-0.9, -4.0, 1.0)), empty("taillight_r", "taillight_r", "Trailer_Body", (0.9, -4.0, 1.0))]
+
+
+_l, _n, _e, _w = counts(trailer(), {"unit_scale": 1.0, "variant": "trailer"})
+check("прицеп с двумя колёсами без ошибок и предупреждений", _e == 0 and _w == 0)
+s = trailer()
+s[3] = empty("coupler", "coupler", "Trailer_Body", (0, 3.8, 1.4))
+s[1]["props"]["driven"] = 1
+check("высота сцепки и ведущее колесо: предупреждения", counts(s, {"unit_scale": 1.0, "variant": "trailer"})[3] == 2)
+check("эталон полуприцепа: четыре колеса и шкворень", sum(1 for r in m.car_refs("semitrailer") if r[1] == "wheel") == 4
+      and any(r[0] == "coupler" for r in m.car_refs("semitrailer")))
+check("свой размер и диаметр колеса", any(r[0] == "wheel_fl" and abs(r[3][1] - 0.5) < 1e-9 for r in m.car_refs("car", {"wheel_radius": 0.5}))
+      and abs(m.class_target("car", "LENGTH", {"length": 4.6}) - 4.6) < 1e-9)
+check("точки прицепа без фар", "coupler" in m.KINDS["car"].default_points({"variant": "trailer", "width": 2.9, "length": 8, "height": 4, "center_y": 0})
+      and "headlight_l" not in m.KINDS["car"].default_points({"variant": "trailer", "width": 2.9, "length": 8, "height": 4, "center_y": 0}))
+
 print("== Индикаторы")
 
 

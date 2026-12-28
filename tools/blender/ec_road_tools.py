@@ -14,6 +14,10 @@
   Блок «Масштаб» измеряет модель, считает множитель до нужного размера (типовой размер класса, метры натуры или мм модели) и применяет его;
   «Поставить на дорогу» центрирует модель, опускает низ на Z = 0 и поворачивает нос на 90° шагами.
 
+Прицепы и копии
+  Классы «Тягач», «Прицеп», «Полуприцеп»: эталон с точками сцепки, проверка coupler и hitch, у прицепа колёса не рулят и не ведут.
+  Размеры эталона и диаметр колеса задаются в панели. «Склеить статику», «Чистые копии» и «Детьми body» собирают модель из частей.
+
 Что делает
   Рядом с ec_model_tools.py (вагоны, здания) этот плагин ведёт объекты автодорог. Объект выбирается в панели списком «Объект»; для каждого вида свои
   роли, точки, правила проверки и числа для паспорта. Сейчас реализован один вид: «Машина» (kind = car). Остальные (дорожный знак, сегмент дороги, светофор)
@@ -27,7 +31,7 @@
 bl_info = {
     "name": "EC road tools",
     "author": "ec-project",
-    "version": (1, 3, 0),
+    "version": (1, 4, 0),
     "blender": (4, 2, 0),
     "location": "3D Viewport > Sidebar (N) > EC Road",
     "description": "Проверка и экспорт моделей автодорог (машины) для ec-project",
@@ -87,7 +91,22 @@ CAR_CLASSES = {
     "truck": {"title": "Грузовик (одиночный)", "length": 11.5, "width": 2.9, "height": 4.4, "wheelbase": 6.0, "wheel_radius": 0.6,
               "range": {"length": (7.0, 14.0), "width": (2.5, 3.2), "height": (3.0, 4.6), "wheelbase": (3.8, 8.8), "wheel_radius": (0.45, 0.75)},
               "chassis": {"width": 2.9, "wheelbase": (3.8, 8.8)}},
+    "tractor": {"title": "Седельный тягач", "length": 7.0, "width": 2.9, "height": 4.4, "wheelbase": 4.2, "wheel_radius": 0.6,
+                "range": {"length": (5.5, 8.5), "width": (2.5, 3.2), "height": (2.0, 4.6), "wheelbase": (3.5, 5.0), "wheel_radius": (0.45, 0.75)},
+                "chassis": {"width": 2.9, "wheelbase": (3.8, 8.8)}},
+    # прицепы: база в эталоне не проверяется, оси стоят по axles (доля длины от центра, минус это назад)
+    "trailer": {"title": "Прицеп", "length": 8.0, "width": 2.9, "height": 4.0, "wheelbase": 0.0, "wheel_radius": 0.6,
+                "range": {"length": (4.0, 11.0), "width": (2.5, 3.2), "height": (1.5, 4.6), "wheel_radius": (0.45, 0.75)},
+                "chassis": None, "axles": (-0.2,)},
+    "semitrailer": {"title": "Полуприцеп", "length": 14.0, "width": 2.9, "height": 4.5, "wheelbase": 0.0, "wheel_radius": 0.6,
+                    "range": {"length": (9.0, 17.0), "width": (2.5, 3.2), "height": (1.5, 4.7), "wheel_radius": (0.45, 0.75)},
+                    "chassis": None, "axles": (-0.27, -0.37)},
 }
+TOWED = ("trailer", "semitrailer")
+# Высота сцепки над дорогой: coupler прицепа и hitch тягача должны совпадать, иначе прицеп в игре встанет с наклоном
+HITCH_Z = {"truck": 0.8, "trailer": 0.8, "tractor": 1.2, "semitrailer": 1.2}
+TOL_HITCH = 0.1
+PIN_SET = 1.5       # шкворень полуприцепа от переднего торца назад
 DIM_TITLES = {"length": "длина", "width": "ширина", "height": "высота", "wheelbase": "база", "wheel_radius": "радиус колеса"}
 
 
@@ -103,14 +122,16 @@ def size_in_units(value, mode):
     raise ValueError("режим размера: REAL или MM")
 
 
-def class_target(class_key, source):
+def class_target(class_key, source, dims=None):
     """Типовой размер класса для измеряемого источника (LENGTH, WIDTH, HEIGHT, WHEELBASE, WHEEL_D)"""
-    c = CAR_CLASSES[class_key]
+    c = ref_dims(class_key, dims)
     if source == "WHEEL_D":
         return 2.0 * c["wheel_radius"]
     key = source.lower()
     if key not in ("length", "width", "height", "wheelbase"):
         raise ValueError("для двух вершин типового размера класса нет: задайте метры натуры или мм модели")
+    if c[key] <= 0:
+        raise ValueError("у этого класса такого размера нет: измеряйте длину, ширину или высоту")
     return c[key]
 
 
@@ -139,9 +160,33 @@ def check_envelope(class_key, nums):
     return out
 
 
-def car_refs(class_key):
+def ref_dims(class_key, dims=None):
+    """Размеры эталона: класс с заменой полей из dims (length, width, height, wheelbase, wheel_radius); None и 0 не заменяют"""
+    c = dict(CAR_CLASSES[class_key])
+    for k, v in (dims or {}).items():
+        if v:
+            c[k] = v
+    return c
+
+
+def hitch_points(class_key, c):
+    """{роль: (x, y, z)} точек сцепки эталона"""
+    half = c["length"] * 0.5
+    z = HITCH_Z.get(class_key)
+    if class_key == "trailer":
+        return {"coupler": (0.0, half - 0.2, z)}
+    if class_key == "semitrailer":
+        return {"coupler": (0.0, half - PIN_SET, z)}
+    if class_key == "tractor":
+        return {"hitch": (0.0, -c["wheelbase"] * 0.5 + 0.3, z)}
+    if class_key == "truck":
+        return {"hitch": (0.0, -half - 0.1, z)}
+    return {}
+
+
+def car_refs(class_key, dims=None):
     """Эталон машины: [(имя, форма, центр, размер)]; формы: plane, wire, solid, wheel (ось по X: размер (ширина, радиус, радиус))"""
-    c = CAR_CLASSES[class_key]
+    c = ref_dims(class_key, dims)
     L, W, H, wb, r = c["length"], c["width"], c["height"], c["wheelbase"], c["wheel_radius"]
     out = [("lane", "plane", (0.0, 0.0, -0.01), (LANE_W, REF_LEN, 0.0)),
            ("guide", "solid", (0.0, 0.0, -0.02), (0.1, REF_LEN, 0.02)),
@@ -151,9 +196,15 @@ def car_refs(class_key):
     cw = ch["width"] if ch else W
     if ch:
         out.append(("chassis", "wire", (0.0, 0.0, r), (cw, wb + 2.0 * r, 0.3)))
-    for axle, y in (("f", wb * 0.5), ("r", -wb * 0.5)):
+    if "axles" in c:
+        ys = [("r%d" % i, f * L) for i, f in enumerate(c["axles"], 1)]
+    else:
+        ys = [("f", wb * 0.5), ("r", -wb * 0.5)]
+    for axle, y in ys:
         for side, sx in (("l", -1.0), ("r", 1.0)):
             out.append(("wheel_%s%s" % (axle, side), "wheel", (sx * (cw - ww) * 0.5, y, r), (ww, r, r)))
+    for role, pos in hitch_points(class_key, c).items():
+        out.append((role, "solid", pos, (0.3, 0.3, 0.15)))
     return out
 
 
@@ -200,7 +251,7 @@ class RoadKind:
     def point_name(self, role):
         return "pt_" + role
 
-    def refs(self, variant):
+    def refs(self, variant, dims=None):
         """Эталон вида: [(имя, форма, центр, размер)]. Переопределяется"""
         return []
 
@@ -277,8 +328,8 @@ class CarKind(RoadKind):
     def check(self, snap, opts):
         return check_car(snap, opts)
 
-    def refs(self, variant):
-        return car_refs(variant or "car")
+    def refs(self, variant, dims=None):
+        return car_refs(variant or "car", dims)
 
     def default_points(self, dims):
         w, ln, h = dims["width"], dims["length"], dims["height"]
@@ -286,7 +337,18 @@ class CarKind(RoadKind):
         yf, yr = cy + ln * 0.5, cy - ln * 0.5
         fa = dims.get("front_axle_y", cy + ln * 0.3)
         zl = max(h * 0.30, 0.2)
-        return {
+        variant = dims.get("variant")
+        if variant in TOWED:
+            yc = yf - (0.2 if variant == "trailer" else PIN_SET)
+            return {"coupler": (0.0, yc, HITCH_Z[variant]),
+                    "taillight_l": (-w * 0.32, yr, zl), "taillight_r": (w * 0.32, yr, zl),
+                    "turn_rl": (-w * 0.42, yr, zl), "turn_rr": (w * 0.42, yr, zl), "reverse_1": (0.0, yr, zl)}
+        extra = {}
+        if variant == "tractor":
+            extra["hitch"] = (0.0, dims.get("rear_axle_y", cy - ln * 0.25) + 0.3, HITCH_Z["tractor"])
+        elif variant == "truck":
+            extra["hitch"] = (0.0, yr - 0.1, HITCH_Z["truck"])
+        return {**extra,
             "headlight_l": (-w * 0.32, yf, zl), "headlight_r": (w * 0.32, yf, zl),
             "taillight_l": (-w * 0.32, yr, zl), "taillight_r": (w * 0.32, yr, zl),
             "turn_fl": (-w * 0.42, yf, zl), "turn_fr": (w * 0.42, yf, zl),
@@ -350,7 +412,7 @@ class IndicatorKind(RoadKind):
     def point_name(self, role):
         return "Click" if role == "click" else "pt_" + role
 
-    def refs(self, variant):
+    def refs(self, variant, dims=None):
         return indicator_refs(variant or "signal")
 
     def numbers_text(self, nums):
@@ -600,7 +662,9 @@ def check_car(snap, opts):
     mx = [max(o["bmax"][i] for o in hull) for i in range(3)]
     length, width, height = mx[1] - mn[1], mx[0] - mn[0], mx[2] - mn[2]
     cx, cy = (mx[0] + mn[0]) * 0.5, (mx[1] + mn[1]) * 0.5
-    nums.update({"length": length, "width": width, "height": height, "center_x": cx, "center_y": cy, "min_z": mn[2]})
+    variant = opts.get("variant")
+    towed = variant in TOWED
+    nums.update({"length": length, "width": width, "height": height, "center_x": cx, "center_y": cy, "min_z": mn[2], "variant": variant})
     if abs(mn[2]) > TOL_Z:
         err("Низ модели на Z = %.2f, колёса должны стоять на дороге: низ на Z = 0 (допуск %.1f)" % (mn[2], TOL_Z))
     if abs(cx) > 0.3:
@@ -612,8 +676,9 @@ def check_car(snap, opts):
 
     # --- колёса
     wheels = _role_objs(model, re.compile(r"^wheel_[1-9][0-9]*$"))
-    if len(wheels) < 4:
-        err("Колёс (роль wheel_<n>) %d, нужно не меньше 4" % len(wheels))
+    need = 2 if towed else 4
+    if len(wheels) < need:
+        err("Колёс (роль wheel_<n>) %d, нужно не меньше %d" % (len(wheels), need))
     seen_roles = set()
     for w in wheels:
         if w["role"] in seen_roles:
@@ -649,16 +714,22 @@ def check_car(snap, opts):
                 warn("Ось на Y = %.2f: у колёс разный radius" % ws[0]["loc"][1])
         elif len(ws) != 1:
             warn("Ось на Y = %.2f: %d колёс (ожидалось 2)" % (ws[0]["loc"][1], len(ws)))
-    if wheels and not any(int(w.get("props", {}).get("steer", 0)) == 1 for w in wheels):
+    if towed:
+        for w in wheels:
+            if int(w.get("props", {}).get("steer", 0)) == 1 or int(w.get("props", {}).get("driven", 0)) == 1:
+                warn("«%s»: у прицепа колёса не рулевые и не ведущие (steer = 0, driven = 0)" % w["name"])
+    if wheels and not towed and not any(int(w.get("props", {}).get("steer", 0)) == 1 for w in wheels):
         warn("Ни одно колесо не рулевое (steer = 1): передние колёса не будут поворачиваться по кривизне провода")
-    if wheels and not any(int(w.get("props", {}).get("driven", 0)) == 1 for w in wheels):
+    if wheels and not towed and not any(int(w.get("props", {}).get("driven", 0)) == 1 for w in wheels):
         warn("Ни одно колесо не ведущее (driven = 1): вращение колёс считается по мотору, ведущие нужны для буксования")
     if wheels:
         rs = [float(w.get("props", {}).get("radius", 0)) for w in wheels if "radius" in w.get("props", {})]
         ys = sorted({round(w["loc"][1], 2) for w in wheels})
         if rs:
             nums["wheel_radius"] = sum(rs) / len(rs)
-        if len(ys) >= 2:
+        if ys:
+            nums["rear_axle_y"] = ys[0]
+        if len(ys) >= 2 and not towed:
             nums["wheelbase"] = ys[-1] - ys[0]
             nums["front_axle_y"] = ys[-1]
         wx = [abs(w["loc"][0]) for w in wheels]
@@ -669,10 +740,25 @@ def check_car(snap, opts):
             err("«%s»: колесо не вложено в кузов (Ctrl+P, Object (Keep Transform))" % w["name"])
 
     # --- свет и точки
-    for key in kind.RECOMMENDED:
+    recommended = ["taillight_l", "taillight_r", "coupler"] if towed else kind.RECOMMENDED + (["hitch"] if variant == "tractor" else [])
+    optional = ["turn_rl", "turn_rr"] if towed else kind.OPTIONAL_INFO
+    for o in model:
+        r = o.get("role") or ""
+        if towed and r.startswith(("headlight_", "highbeam_", "turn_f", "fog_f_", "guide_point", "ir_rx", "hitch")):
+            warn("«%s» (%s): у прицепа такой роли не бывает" % (o["name"], r))
+        if (towed and r == "coupler") or (variant in ("truck", "tractor") and r == "hitch"):
+            z = (o["bmin"][2] + o["bmax"][2]) * 0.5
+            if abs(z - HITCH_Z[variant]) > TOL_HITCH:
+                warn("«%s» (%s): высота %.2f, для класса нужна %.1f, иначе прицеп в игре встанет с наклоном" % (o["name"], r, z, HITCH_Z[variant]))
+            y = (o["bmin"][1] + o["bmax"][1]) * 0.5
+            if towed and y <= cy:
+                warn("«%s» (coupler): сцепка должна быть впереди (+Y)" % o["name"])
+    if towed:
+        info("Паспорт прицепа: компонент TrailerSetting вместо RoadVehicleSettings, флаг trailer (образец trailer_flatbed.tres)")
+    for key in recommended:
         if not any(o.get("role") == key for o in model):
             warn("Нет роли %s (рекомендуется): в игре будет позиция по умолчанию" % key)
-    for key in kind.OPTIONAL_INFO:
+    for key in optional:
         if not any(o.get("role") == key for o in model):
             info("Нет точки %s: в игре позиция по умолчанию" % key)
     for o in model:
@@ -737,9 +823,9 @@ def format_numbers(nums):
     out = []
     if "length" in nums:
         out.append("Габарит: длина (Y) %.2f, ширина (X) %.2f, высота (Z) %.2f" % (nums["length"], nums["width"], nums["height"]))
-    out.append("CarConfig: length = %.2f, width = %.2f, height = %.2f%s" % (
-        nums.get("length", 0.0), nums.get("width", 0.0), nums.get("height", 0.0),
-        (", wheel_radius = %.2f" % nums["wheel_radius"]) if "wheel_radius" in nums else ""))
+    if "length" in nums:
+        out.append("Обёртка .tscn: BoxShape3D size = Vector3(%.2f, %.2f, %.2f), центр на высоте %.2f" % (
+            nums["width"], nums["height"], nums["length"], nums["height"] * 0.5))
     if "wheelbase" in nums:
         out.append("База (между крайними осями) %.2f, колея %.2f" % (nums["wheelbase"], nums.get("track", 0.0)))
     out.append("Треугольников: %d" % nums.get("triangles", 0))
@@ -821,6 +907,15 @@ if HAVE_BPY:
     def _opts(scene):
         s = settings(scene)
         return {"unit_scale": scene.unit_settings.scale_length, "variant": s.car_class if s.kind == "car" else s.ind_style}
+
+    def _ref_size(s):
+        return {"length": s.ref_length, "width": s.ref_width, "height": s.ref_height, "wheelbase": s.ref_wheelbase,
+                "wheel_radius": s.ref_wheel_d * 0.5}
+
+    def _fill_ref(self, context=None):
+        c = CAR_CLASSES[self.car_class]
+        self.ref_length, self.ref_width, self.ref_height = c["length"], c["width"], c["height"]
+        self.ref_wheelbase, self.ref_wheel_d = c["wheelbase"], 2.0 * c["wheel_radius"]
 
     def do_check(scene=None):
         scene = scene or bpy.context.scene
@@ -939,8 +1034,9 @@ if HAVE_BPY:
                 ax = ys.index(round(o.matrix_world.translation.y / TOL_AXIS))
                 front = ax == 0
                 rear = ax == len(ys) - 1
-                o["steer"] = 1 if (front and s.steer_front) else 0
-                o["driven"] = 1 if (s.drive == "ALL" or (s.drive == "FRONT" and front) or (s.drive == "REAR" and rear)) else 0
+                towed = s.car_class in TOWED
+                o["steer"] = 1 if (front and s.steer_front and not towed) else 0
+                o["driven"] = 0 if towed else 1 if (s.drive == "ALL" or (s.drive == "FRONT" and front) or (s.drive == "REAR" and rear)) else 0
             self.report({"INFO"}, "Колёс: %d, осей: %d" % (len(order), len(ys)))
             return {"FINISHED"}
 
@@ -1011,7 +1107,7 @@ if HAVE_BPY:
         col = bpy.data.collections.get(REF_COLLECTION) or bpy.data.collections.new(REF_COLLECTION)
         if col.name not in scene.collection.children:
             scene.collection.children.link(col)
-        refs = KINDS[s.kind].refs(_opts(scene)["variant"])
+        refs = KINDS[s.kind].refs(_opts(scene)["variant"], _ref_size(s))
         for name, shape, center, size in refs:
             ob = bpy.data.objects.new(REF_PREFIX + name, _ref_mesh(REF_PREFIX + name, shape, size))
             ob.location = center
@@ -1181,7 +1277,7 @@ if HAVE_BPY:
                 self.report({"ERROR"}, err)
                 return {"CANCELLED"}
             try:
-                tgt = class_target(s.car_class, s.scale_src) if s.target_mode == "CLASS" else size_in_units(s.target_value, s.target_mode)
+                tgt = class_target(s.car_class, s.scale_src, _ref_size(s)) if s.target_mode == "CLASS" else size_in_units(s.target_value, s.target_mode)
                 s.scale_factor = scale_factor(val, tgt)
             except ValueError as e:
                 self.report({"ERROR"}, str(e))
@@ -1229,6 +1325,139 @@ if HAVE_BPY:
                 o.name = "Lamp%d" % i
                 _parent_keep(o, body)
             self.report({"INFO"}, "Ламп: %d" % len(sel))
+            return {"FINISHED"}
+
+    # ---------------------------------------------------------------- копии и сборка (как в ec_model_tools)
+    def _adopt(child, parent):
+        bpy.context.view_layer.update()
+        _parent_keep(child, parent)
+
+    def _model_collection(scene):
+        col = bpy.data.collections.get("MODEL") or bpy.data.collections.new("MODEL")
+        if col.name not in scene.collection.children:
+            scene.collection.children.link(col)
+        return col
+
+    def static_copies(context, meshes, to_center):
+        """Чистые копии мешей в позе текущего кадра: данные в мировых координатах, без родителей, анимации, поворота и масштаба.
+        Свойства и роль переходят на копию (у источника роль снимается, чтобы не было двух)"""
+        col = _model_collection(context.scene)
+        context.view_layer.update()
+        dg = context.evaluated_depsgraph_get()
+        out = []
+        for src in meshes:
+            ev = src.evaluated_get(dg)
+            world = ev.matrix_world.copy()
+            me = bpy.data.meshes.new_from_object(ev)
+            for i, slot in enumerate(src.material_slots):   # материал может висеть на объекте, а не на меше
+                if i < len(me.materials):
+                    me.materials[i] = slot.material
+            me.transform(world)
+            if world.determinant() < 0.0:
+                me.flip_normals()
+            name = DUP_SUFFIX.sub("", src.name)
+            other = bpy.data.objects.get(name)
+            if other is not None and other.get("ec_copy") is None:
+                other.name = name + "_src"
+            ob = bpy.data.objects.new(name, me)
+            col.objects.link(ob)
+            me.name = ob.name
+            for k in ("role", "radius", "steer", "driven", "light_color"):
+                if k in src.keys():
+                    ob[k] = src[k]
+            if "role" in src.keys():
+                del src["role"]
+            if to_center and me.vertices:
+                cs = [v.co for v in me.vertices]
+                c = Vector([(min(p[i] for p in cs) + max(p[i] for p in cs)) * 0.5 for i in range(3)])
+                me.transform(Matrix.Translation(-c))
+                ob.location = c
+            ob["ec_copy"] = "copy"
+            out.append(ob)
+        context.view_layer.update()
+        return out
+
+    class EC_OT_road_static_body(bpy.types.Operator):
+        bl_idname = "ec_road.static_body"
+        bl_label = "Склеить статику в body"
+        bl_description = ("Выделенные меши неподвижной части копируются в коллекцию MODEL и склеиваются в body (роль body, origin в нуле). "
+                          "Меши не меняются; повторный запуск заменяет прежний body, его дети переходят к новому")
+        bl_options = {"REGISTER", "UNDO"}
+
+        def execute(self, context):
+            scene = context.scene
+            meshes = [o for o in _selected_meshes(context) if o.get("ec_copy") != "body"]
+            if not meshes:
+                self.report({"ERROR"}, "Выделите меши неподвижной части кузова")
+                return {"CANCELLED"}
+            old = [o for o in scene.objects if o.get("ec_copy") == "body"]
+            foreign = [o for o in scene.objects if _role(o) == "body" and o not in old and o not in meshes]
+            if foreign:
+                self.report({"ERROR"}, "В сцене уже есть другой объект с role = body: «%s»" % foreign[0].name)
+                return {"CANCELLED"}
+            kids = []
+            for o in old:
+                for c in list(o.children):
+                    mw = c.matrix_world.copy()
+                    c.parent = None
+                    c.matrix_world = mw
+                    kids.append(c)
+                bpy.data.objects.remove(o, do_unlink=True)
+            copies = static_copies(context, meshes, False)
+            body = copies[0]
+            if len(copies) > 1:
+                with context.temp_override(active_object=body, selected_editable_objects=list(copies), selected_objects=list(copies)):
+                    bpy.ops.object.join()
+            for k in ("radius", "steer", "driven"):
+                if k in body.keys():
+                    del body[k]
+            body.name = "body"
+            body.data.name = "body"
+            body["role"] = "body"
+            body["ec_copy"] = "body"
+            for c in kids:
+                _adopt(c, body)
+            self.report({"INFO"}, "body собран из мешей: %d" % len(meshes))
+            return {"FINISHED"}
+
+    class EC_OT_road_clean_copy(bpy.types.Operator):
+        bl_idname = "ec_road.clean_copy"
+        bl_label = "Чистые копии мешей"
+        bl_description = "Копии выделенных мешей в MODEL без родителей, анимации, поворота и масштаба; если есть body, копии становятся его детьми"
+        bl_options = {"REGISTER", "UNDO"}
+
+        def execute(self, context):
+            meshes = [o for o in _selected_meshes(context) if o.get("ec_copy") is None]
+            if not meshes:
+                self.report({"ERROR"}, "Выделите меши (колёса, фонари, двери)")
+                return {"CANCELLED"}
+            copies = static_copies(context, meshes, settings().copy_center)
+            body = _body(context.scene)
+            if body is not None:
+                for c in copies:
+                    if c is not body:
+                        _adopt(c, body)
+            self.report({"INFO"}, "Копий: %d%s" % (len(copies), ", дети body" if body else ""))
+            return {"FINISHED"}
+
+    class EC_OT_road_parent_body(bpy.types.Operator):
+        bl_idname = "ec_road.parent_body"
+        bl_label = "Выделенное: детьми body"
+        bl_description = "Как Ctrl+P, Keep Transform, но без выбора родителя вручную"
+        bl_options = {"REGISTER", "UNDO"}
+
+        def execute(self, context):
+            body = _body(context.scene)
+            if body is None:
+                self.report({"ERROR"}, "Нужен ровно один объект с role = body")
+                return {"CANCELLED"}
+            n = 0
+            for o in context.selected_objects:
+                if o is body or o.parent is body:
+                    continue
+                _adopt(o, body)
+                n += 1
+            self.report({"INFO"}, "Детьми body: %d" % n)
             return {"FINISHED"}
 
     class EC_OT_road_check(bpy.types.Operator):
@@ -1322,11 +1551,17 @@ if HAVE_BPY:
         role_template: EnumProperty(name="Шаблон роли", items=_role_items)
         custom_role: StringProperty(name="Своя роль", default="")
         car_class: EnumProperty(name="Класс", items=[(k, v["title"], "") for k, v in CAR_CLASSES.items()], default="car",
-                                description="Задаёт эталон, диапазоны проверки и типовые размеры масштаба")
+                                update=_fill_ref, description="Задаёт эталон, диапазоны проверки и типовые размеры масштаба")
+        ref_length: FloatProperty(name="Длина", default=5.2, min=0.0, precision=2)
+        ref_width: FloatProperty(name="Ширина", default=2.1, min=0.0, precision=2)
+        ref_height: FloatProperty(name="Высота", default=1.7, min=0.0, precision=2)
+        ref_wheelbase: FloatProperty(name="База", default=3.1, min=0.0, precision=2)
+        ref_wheel_d: FloatProperty(name="Диаметр колеса", default=0.72, min=0.0, precision=2, description="Единицы: 1 ед. = 10 мм модели")
+        copy_center: BoolProperty(name="Origin копии в центре", default=True, description="Для колёс: origin в центре габарита копии")
         ind_style: EnumProperty(name="Вид", items=[(k, v["title"], "") for k, v in INDICATOR_STYLES.items()], default="signal")
         scale_src: EnumProperty(name="Измерять", items=[("LENGTH", "Длина (Y)", ""), ("WIDTH", "Ширина (X)", ""), ("HEIGHT", "Высота (Z)", ""),
                                 ("WHEELBASE", "База", ""), ("WHEEL_D", "Диаметр активного колеса", ""), ("VERTS", "Две вершины", "")], default="LENGTH")
-        target_mode: EnumProperty(name="Нужный размер", items=[("CLASS", "Типовой для класса", ""), ("REAL", "Метры натуры (1:87)", ""),
+        target_mode: EnumProperty(name="Нужный размер", items=[("CLASS", "Как у эталона", ""), ("REAL", "Метры натуры (1:87)", ""),
                                   ("MM", "Мм модели H0", "")], default="CLASS")
         target_value: FloatProperty(name="Значение", default=4.5, min=0.001, precision=3)
         scale_factor: FloatProperty(name="Множитель", default=1.0, min=0.001, max=1000.0, precision=5)
@@ -1350,6 +1585,12 @@ if HAVE_BPY:
             lay.prop(s, "kind")
             car = kind.key == "car"
             lay.prop(s, "car_class" if car else "ind_style")
+            if car:
+                col = lay.column(align=True)
+                col.label(text="Эталон, ед. (1 ед. = 10 мм модели)")
+                for k in ("ref_length", "ref_width", "ref_height", "ref_wheelbase", "ref_wheel_d"):
+                    if k != "ref_wheelbase" or s.car_class not in TOWED:
+                        col.prop(s, k)
             row = lay.row(align=True)
             row.operator("ec_road.refs", icon="MESH_GRID")
             row.operator("ec_road.refs_clear", text="", icon="X")
@@ -1377,14 +1618,20 @@ if HAVE_BPY:
             b.operator("ec_road.clear_role")
             b = lay.box()
             b.label(text="2. Подготовка")
+            if car:
+                b.operator("ec_road.static_body")
+                b.operator("ec_road.clean_copy")
+                b.prop(s, "copy_center")
+            b.operator("ec_road.parent_body")
             b.operator("ec_road.apply_transforms")
             row = b.row(align=True)
             row.operator("ec_road.place").turn = 0.0
             row.operator("ec_road.place", text="+90°").turn = 90.0
             row.operator("ec_road.place", text="−90°").turn = -90.0
             if car:
-                b.prop(s, "steer_front")
-                b.prop(s, "drive")
+                if s.car_class not in TOWED:
+                    b.prop(s, "steer_front")
+                    b.prop(s, "drive")
                 b.operator("ec_road.make_wheels")
                 b.operator("ec_road.make_points")
                 sc = lay.box()
@@ -1419,6 +1666,7 @@ if HAVE_BPY:
 
     CLASSES = (ECRoadSettings, EC_OT_road_assign_role, EC_OT_road_clear_role, EC_OT_road_apply, EC_OT_road_wheels, EC_OT_road_points,
                EC_OT_road_refs, EC_OT_road_refs_clear, EC_OT_road_place, EC_OT_road_measure, EC_OT_road_scale, EC_OT_road_lamps,
+               EC_OT_road_static_body, EC_OT_road_clean_copy, EC_OT_road_parent_body,
                EC_OT_road_check, EC_OT_road_export, EC_OT_road_copy, EC_PT_road)
 
     def register():
