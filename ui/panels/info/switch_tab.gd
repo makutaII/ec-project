@@ -3,7 +3,7 @@ class_name InfoSwitchTab extends InfoTab
 ###########################
 ## Блок «Стрелка» во вкладке «Настройки» (отладка, XX claude-switch, U5a.4)
 ###########################
-## Встроен в InfoSettingsTab (embed), создается кодом. Меняет СОСТОЯНИЕ C_Switch в игре, паспорт (SwitchConfig) не трогает.
+## Встроен в InfoSettingsTab (embed), вид в сцене layouts/blocks/switch.tscn (ATTN_17 §17.10, IP5). Меняет СОСТОЯНИЕ C_Switch в игре, паспорт (SwitchConfig) не трогает.
 ## Кнопка «Переложить» переехала в подвал InfoPanel (throw_switch).
 
 const SWITCH_REASONS := {
@@ -16,49 +16,42 @@ const SWITCH_REASONS := {
 	&"no_power": "нет питания привода (шина аксессуаров)",
 }
 
-var _sw_status: Label
+const LAYOUT := preload("res://ui/panels/info/layouts/blocks/switch.tscn")
+## Подписи списков по значениям C_Switch.Drive и C_Switch.Frog
+const CONTROL_ITEMS := ["Ручное (рычаг у носка)", "Дистанционное (пульт, клавиша T)"]
+const FROG_ITEMS := ["Пластиковая (КЗ нет)", "Токопроводящая, привязана к пути 0", "Токопроводящая, переключаемая"]
+
+var _sw_route: Label
+var _sw_state: Label
+var _sw_lock: Label
+var _sw_contour: Label
+var _sw_frog_at: Label
 var _sw_control: OptionButton
-var _sw_routing: CheckBox
+var _sw_routing: BaseButton
 var _sw_frog: OptionButton
 var _sw_syncing := false   # идет программная расстановка виджетов: сигналы не обрабатываем
 
 
 func _setup() -> void:
-	var box := make_page("Стрелка")
-	block_heading(box, "Стрелка")
-
-	_sw_status = Label.new()
-	_sw_status.mouse_filter = Control.MOUSE_FILTER_PASS
-	_sw_status.tooltip_text = "Отладка: настройки меняют состояние стрелки в игре, паспорт (SwitchConfig) не трогают"
-	box.add_child(_sw_status)
-
-	var l1 := Label.new()
-	l1.text = "Управление"
-	box.add_child(l1)
-	_sw_control = OptionButton.new()
-	_sw_control.tooltip_text = "Ручное: рычаг у носка. Дистанционное: пульт или клавиша T"
-	_sw_control.add_item("Ручное (рычаг у носка)")
-	_sw_control.add_item("Дистанционное (пульт, клавиша T)")
+	var layout := make_layout_block(LAYOUT)
+	_sw_route = layout.get_node("%RouteValue") as Label
+	_sw_state = layout.get_node("%StateValue") as Label
+	_sw_lock = layout.get_node("%LockValue") as Label
+	_sw_contour = layout.get_node("%ContourValue") as Label
+	_sw_frog_at = layout.get_node("%FrogValue") as Label
+	_sw_control = layout.get_node("%Control") as OptionButton
+	_sw_routing = layout.get_node("%Routing") as BaseButton
+	_sw_frog = layout.get_node("%FrogMode") as OptionButton
+	# в сцене образцы: пункты списков ставит код, их порядок это значения C_Switch
+	_sw_control.clear()
+	for title: String in CONTROL_ITEMS:
+		_sw_control.add_item(title)
 	_sw_control.item_selected.connect(_on_switch_control_selected)
-	box.add_child(_sw_control)
-
-	_sw_routing = CheckBox.new()
-	_sw_routing.text = "Power routing (E1)"
-	_sw_routing.tooltip_text = "Ток идёт только на выбранную ветку"
-	_sw_routing.toggled.connect(_on_switch_routing_toggled)
-	box.add_child(_sw_routing)
-
-	var l2 := Label.new()
-	l2.text = "Крестовина (E2)"
-	box.add_child(l2)
-	_sw_frog = OptionButton.new()
-	_sw_frog.tooltip_text = "Пластиковая: КЗ нет. Токопроводящая: привязана к пути 0 или переключается вместе со стрелкой"
-	_sw_frog.add_item("Пластиковая (КЗ нет)")
-	_sw_frog.add_item("Токопроводящая, привязана к пути 0")
-	_sw_frog.add_item("Токопроводящая, переключаемая")
+	_sw_frog.clear()
+	for title: String in FROG_ITEMS:
+		_sw_frog.add_item(title)
 	_sw_frog.item_selected.connect(_on_switch_frog_selected)
-	box.add_child(_sw_frog)
-
+	_sw_routing.toggled.connect(_on_switch_routing_toggled)
 
 
 func can_show(entity: Entity) -> bool:
@@ -96,8 +89,11 @@ func _update_switch_tab() -> void:
 	var frog_txt := "нет"
 	if sw.frog_s.size() >= 2 and sw.frog_s[1] >= 0.0:
 		frog_txt = "%.1f ю (прямо), %.1f ю (ответвление)" % [sw.frog_s[0], sw.frog_s[1]]
-	_sw_status.text = "Положение: %s\nСостояние: %s\nЗамок: %s\nКонтур: %s\nКрестовина на: %s" % [
-			route_txt, state_txt, lock_txt, pt.contour_text() if pt else "-", frog_txt]
+	_sw_route.text = route_txt
+	_sw_state.text = state_txt
+	_sw_lock.text = lock_txt
+	_sw_contour.text = pt.contour_text() if pt else "-"
+	_sw_frog_at.text = frog_txt
 	_sw_syncing = true
 	_sw_control.select(int(sw.control))
 	_sw_routing.set_pressed_no_signal(sw.power_routing)

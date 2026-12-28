@@ -169,6 +169,14 @@ func make_page(title: String) -> VBoxContainer:
 	return box
 
 
+## Блок из сцены раскладки (ATTN_17 §17.10, IP5): корень сцены и есть контейнер блока. Только у встроенного блока
+func make_layout_block(scene: PackedScene) -> Control:
+	var layout := scene.instantiate() as Control
+	host._blocks_box.add_child(layout)
+	control = layout
+	return layout
+
+
 # --- подвал вкладки ---
 
 ## Содержимое страницы кладёт в прокрутку: высота вкладки не растягивает панель, лишнее прокручивается,

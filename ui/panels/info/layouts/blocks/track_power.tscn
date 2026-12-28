@@ -1,0 +1,65 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://ui/panels/info/rows/section_head.tscn" id="head"]
+
+[node name="TrackPowerBlock" type="VBoxContainer"]
+offset_right = 340.0
+offset_bottom = 300.0
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Head" parent="." instance=ExtResource("head")]
+layout_mode = 2
+text = "Питание трака"
+
+[node name="Clip" type="CheckButton" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Подаёт питание от выбранного вывода пульта на этот трак. Клип можно поставить и на уже питаемый трак: это второй питающий провод цепи"
+text = "Клипса питания"
+
+[node name="ContourRow" type="HBoxContainer" parent="."]
+layout_mode = 2
+
+[node name="ContourCaption" type="Label" parent="ContourRow"]
+layout_mode = 2
+theme_type_variation = &"InfoFactCaption"
+text = "Номер: "
+
+[node name="Contour" type="OptionButton" parent="ContourRow"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Вывод пульта, от которого питается клип. Меняется, когда клипса включена"
+selected = 0
+item_count = 1
+popup/item_0/text = "1: свободен"
+popup/item_0/id = 0
+
+[node name="Reversed" type="CheckBox" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Меняет полярность проводов клипа"
+text = "Поменять полярность"
+
+[node name="GapTitle" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InfoFactCaption"
+mouse_filter = 1
+tooltip_text = "Разрыв цепи на стыке трака. Доступен и без клипа"
+text = "Изостыки"
+
+[node name="GapRow" type="HFlowContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="GapSample" type="CheckBox" parent="GapRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "0: стык"
+
+[node name="Sensor" type="CheckBox" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Сообщает, что на участке есть вагон. Состояние участка видно во вкладке «Сеть»"
+text = "Датчик занятости участка"

@@ -6,17 +6,22 @@ class_name InfoTrackPowerTab extends InfoTab
 ###########################
 ## Бывшие элементы вкладки «Сеть» (D1, D6): клипса питания, номер контура клипа, «Поменять полярность», изостыки и датчик занятости.
 ## «Сеть» теперь только читается: контур, напряжение, полярность, состояние цепи и сброс защиты (подвал) остались там.
+## Вид блока в сцене layouts/blocks/track_power.tscn (ATTN_17 §17.10, IP5): там положение, подписи и подсказки.
 ## Пояснения лежат в подсказках элементов. После каждого действия «Сеть» обновляется сигналом PGM.power_tab_updated.
 
-var _clip: CheckButton
+const LAYOUT := preload("res://ui/panels/info/layouts/blocks/track_power.tscn")
+
+var _clip: BaseButton
 var _contour: OptionButton
-var _rev_box: CheckBox
-var _gap_title: Label
-var _gap_row: HFlowContainer
-var _gap_boxes: Array[CheckBox] = []
+var _rev_box: BaseButton
+var _gap_title: Control
+var _gap_row: Control
+## Скрытый образец чекбокса изостыка из сцены: копии по числу сокетов
+var _gap_sample: BaseButton
+var _gap_boxes: Array[BaseButton] = []
 ## Для какой сущности построены чекбоксы изостыков
 var _gap_for: Entity
-var _sensor_box: CheckBox
+var _sensor_box: BaseButton
 ## Идёт программная расстановка виджетов: сигналы не обрабатываем
 var _syncing := false
 ## Состав списка контуров: список пересобирается, только когда он изменился (не закрывать открытый список раз в 0,1 с)
@@ -24,44 +29,20 @@ var _list_key := ""
 
 
 func _setup() -> void:
-	var box := make_page("Питание трака")
-	block_heading(box, "Питание трака")
-
-	_clip = CheckButton.new()
-	_clip.text = "Клипса питания"
-	_clip.tooltip_text = "Подаёт питание от выбранного вывода пульта на этот трак. Клип можно поставить и на уже питаемый трак: это второй питающий провод цепи"
+	var layout := make_layout_block(LAYOUT)
+	_clip = layout.get_node("%Clip") as BaseButton
 	_clip.toggled.connect(_on_clip_toggled)
-	box.add_child(_clip)
-
-	var row := HBoxContainer.new()
-	box.add_child(row)
-	var caption := Label.new()
-	caption.text = "Номер: "
-	row.add_child(caption)
-	_contour = OptionButton.new()
-	_contour.tooltip_text = "Вывод пульта, от которого питается клип. Меняется, когда клипса включена"
+	_contour = layout.get_node("%Contour") as OptionButton
+	_contour.clear()   # в сцене образец
 	_contour.item_selected.connect(_on_contour_selected)
-	row.add_child(_contour)
-
-	_rev_box = CheckBox.new()
-	_rev_box.text = "Поменять полярность"
-	_rev_box.tooltip_text = "Меняет полярность проводов клипа"
+	_rev_box = layout.get_node("%Reversed") as BaseButton
 	_rev_box.toggled.connect(_on_reversed_toggled)
-	box.add_child(_rev_box)
-
-	_gap_title = Label.new()
-	_gap_title.text = "Изостыки"
-	_gap_title.mouse_filter = Control.MOUSE_FILTER_PASS
-	_gap_title.tooltip_text = "Разрыв цепи на стыке трака. Доступен и без клипа"
-	box.add_child(_gap_title)
-	_gap_row = HFlowContainer.new()
-	box.add_child(_gap_row)
-
-	_sensor_box = CheckBox.new()
-	_sensor_box.text = "Датчик занятости участка"
-	_sensor_box.tooltip_text = "Сообщает, что на участке есть вагон. Состояние участка видно во вкладке «Сеть»"
+	_gap_title = layout.get_node("%GapTitle") as Control
+	_gap_row = layout.get_node("%GapRow") as Control
+	_gap_sample = layout.get_node("%GapSample") as BaseButton
+	_gap_sample.hide()
+	_sensor_box = layout.get_node("%Sensor") as BaseButton
 	_sensor_box.toggled.connect(_on_sensor_toggled)
-	box.add_child(_sensor_box)
 
 
 func can_show(entity: Entity) -> bool:
@@ -139,8 +120,9 @@ func _rebuild_gap_boxes(sock: C_Socket, count: int) -> void:
 	_gap_boxes.clear()
 	_gap_for = target
 	for i in count:
-		var box := CheckBox.new()
+		var box := _gap_sample.duplicate() as Button
 		box.text = "%d: %s" % [i, sock.socket_label(i)]
+		box.show()
 		box.toggled.connect(_on_gap_toggled.bind(i))
 		_gap_row.add_child(box)
 		_gap_boxes.append(box)

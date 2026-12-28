@@ -1,0 +1,109 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://ui/panels/info/rows/section_head.tscn" id="head"]
+
+[node name="SwitchBlock" type="VBoxContainer"]
+offset_right = 340.0
+offset_bottom = 300.0
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Head" parent="." instance=ExtResource("head")]
+layout_mode = 2
+text = "Стрелка"
+
+[node name="Status" type="GridContainer" parent="."]
+layout_mode = 2
+mouse_filter = 1
+tooltip_text = "Отладка: настройки меняют состояние стрелки в игре, паспорт (SwitchConfig) не трогают"
+theme_override_constants/h_separation = 8
+columns = 2
+
+[node name="RouteCaption" type="Label" parent="Status"]
+layout_mode = 2
+theme_type_variation = &"InfoFactCaption"
+text = "Положение:"
+
+[node name="RouteValue" type="Label" parent="Status"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InfoValue"
+text = "Прямо (0)"
+
+[node name="StateCaption" type="Label" parent="Status"]
+layout_mode = 2
+theme_type_variation = &"InfoFactCaption"
+text = "Состояние:"
+
+[node name="StateValue" type="Label" parent="Status"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InfoValue"
+text = "готова"
+
+[node name="LockCaption" type="Label" parent="Status"]
+layout_mode = 2
+theme_type_variation = &"InfoFactCaption"
+text = "Замок:"
+
+[node name="LockValue" type="Label" parent="Status"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InfoValue"
+text = "свободна"
+
+[node name="ContourCaption" type="Label" parent="Status"]
+layout_mode = 2
+theme_type_variation = &"InfoFactCaption"
+text = "Контур:"
+
+[node name="ContourValue" type="Label" parent="Status"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InfoValue"
+text = "1"
+
+[node name="FrogCaption" type="Label" parent="Status"]
+layout_mode = 2
+theme_type_variation = &"InfoFactCaption"
+text = "Крестовина на:"
+
+[node name="FrogValue" type="Label" parent="Status"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InfoValue"
+text = "нет"
+
+[node name="ControlCaption" type="Label" parent="."]
+layout_mode = 2
+theme_type_variation = &"InfoFactCaption"
+text = "Управление"
+
+[node name="Control" type="OptionButton" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Ручное: рычаг у носка. Дистанционное: пульт или клавиша T"
+selected = 0
+item_count = 1
+popup/item_0/text = "Ручное (рычаг у носка)"
+popup/item_0/id = 0
+
+[node name="Routing" type="CheckBox" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Ток идёт только на выбранную ветку"
+text = "Power routing (E1)"
+
+[node name="FrogCaption" type="Label" parent="."]
+layout_mode = 2
+theme_type_variation = &"InfoFactCaption"
+text = "Крестовина (E2)"
+
+[node name="FrogMode" type="OptionButton" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Пластиковая: КЗ нет. Токопроводящая: привязана к пути 0 или переключается вместе со стрелкой"
+selected = 0
+item_count = 1
+popup/item_0/text = "Пластиковая (КЗ нет)"
+popup/item_0/id = 0
