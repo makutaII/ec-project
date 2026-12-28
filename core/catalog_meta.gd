@@ -55,7 +55,7 @@ const DEFAULT_TAG := {
 const TAGS := {
 	&"train": [&"loco", &"boxcar", &"parts", &"consist"],
 	&"track": [&"straight", &"curve", &"junction", &"special"],
-	&"road": [&"straight", &"curve", &"flex", &"junction", &"special", &"ramp", &"control"],   # XX claude-car CS1, ramp: CS1c, control: CS4a
+	&"road": [&"straight", &"curve", &"flex", &"junction", &"special", &"ramp", &"control", &"crossing"],   # XX claude-car CS1, ramp: CS1c, control: CS4a
 	&"car": [&"passenger", &"bus"],   # XX claude-car CS2, bus: CS4c
 	&"building": [&"house", &"mybuildings"],
 	&"terrain": [&"foam", &"cut", &"field", &"relief", &"water"],   # XX claude-terra 13.14: field (H1b), relief (H2)
@@ -106,6 +106,7 @@ const TAG_META := {
 		&"junction": {"name": "Развилки", "tooltip": "Развилки и съезды"},   # XX claude-car CS4b
 		&"special": {"name": "Особые", "tooltip": "Автобусная остановка, U-разворот"},   # XX claude-car CS4d
 		&"ramp": {"name": "Пандусы"},   # XX claude-car CS1c
+		&"crossing": {"name": "Переезды"},
 		&"control": {"name": "Управление", "tooltip": "Стоп-секция, парковка, датчик"},   # XX claude-car CS4a
 	},
 	&"car": {   # XX claude-car CS2

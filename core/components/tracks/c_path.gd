@@ -147,7 +147,7 @@ func _generate_path() -> Path3D:
 	# Середина кривой
 	var _new_offset = Vector3.ZERO   # XX claude-terra
 	if centered:
-		_new_offset = - _path_n.curve.sample_baked_with_rotation(curve_length/2).origin
+		_new_offset = center_offset(_path_n.curve)
 	
 	# И пересчет offset по новой кривой
 	_path_n.position = _new_offset
@@ -157,6 +157,16 @@ func _generate_path() -> Path3D:
 
 	return _path_n
 
+
+
+## Сдвиг Path3D, при котором origin сущности оказывается в середине кривой. Переезд держит origin на уровне концов
+func center_offset(c: Curve3D) -> Vector3:
+	return - c.sample_baked_with_rotation(c.get_baked_length() / 2.0).origin
+
+
+## Свои разрезы кривой на коробки коллизии основания (расстояния вдоль кривой). Пусто: обычные
+func collision_cuts_override(_inset: float) -> PackedFloat32Array:
+	return PackedFloat32Array()
 
 
 ## Синхронизируем ноду "Ballast" с нодой сцены внутри C_TrackVisual

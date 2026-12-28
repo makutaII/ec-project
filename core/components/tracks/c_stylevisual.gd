@@ -112,7 +112,10 @@ func _build_collision(curve: Curve3D, L: float) -> void:
 
 func _build_collision_part(curve: Curve3D, width: float, rails: bool) -> void:
 	var L := curve.get_baked_length()
-	var cuts := TrackMeshBuilder.collision_cuts(curve, L, false, true, style.collision_end_inset)   # прямая: одна коллизия
+	var own := get_comp(C_Path) as C_Path
+	var cuts := own.collision_cuts_override(style.collision_end_inset) if own != null else PackedFloat32Array()
+	if cuts.is_empty():
+		cuts = TrackMeshBuilder.collision_cuts(curve, L, false, true, style.collision_end_inset)   # прямая: одна коллизия
 	for i in cuts.size() - 1:
 		var bx := TrackMeshBuilder.segment_boxes(style, curve, L, cuts[i], cuts[i + 1], width)
 		var cb := TrackMeshBuilder.new_shape(bx.ballast_size)
