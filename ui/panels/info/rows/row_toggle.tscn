@@ -1,14 +1,14 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://rr8lxmmk8hek"]
 
-[ext_resource type="Script" path="res://ui/panels/info/rows/info_row.gd" id="1_row"]
+[ext_resource type="Script" uid="uid://fyqij42o0vsp" path="res://ui/panels/info/rows/info_row.gd" id="1_row"]
 
-[node name="RowToggle" type="HBoxContainer"]
+[node name="RowToggle" type="HBoxContainer" unique_id=1310488073]
 size_flags_horizontal = 3
 theme_override_constants/separation = 8
 script = ExtResource("1_row")
 kind = &"toggle"
 
-[node name="Caption" type="Label" parent="."]
+[node name="Caption" type="Label" parent="." unique_id=941383641]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(100, 0)
 layout_mode = 2
@@ -18,7 +18,7 @@ text = "Подпись"
 clip_text = true
 text_overrun_behavior = 3
 
-[node name="Control" type="CheckButton" parent="."]
+[node name="Control" type="CheckButton" parent="." unique_id=2028056552]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3

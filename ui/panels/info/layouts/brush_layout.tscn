@@ -1,159 +1,159 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://bfsosarg8ayec"]
 
 [ext_resource type="PackedScene" path="res://ui/panels/info/rows/row_button.tscn" id="button"]
 [ext_resource type="PackedScene" path="res://ui/panels/info/rows/row_color.tscn" id="color"]
+[ext_resource type="PackedScene" path="res://ui/panels/info/rows/section_head.tscn" id="head"]
 [ext_resource type="PackedScene" path="res://ui/panels/info/rows/row_list.tscn" id="list"]
 [ext_resource type="PackedScene" path="res://ui/panels/info/rows/row_pick.tscn" id="pick"]
 [ext_resource type="PackedScene" path="res://ui/panels/info/rows/row_slider.tscn" id="slider"]
-[ext_resource type="PackedScene" path="res://ui/panels/info/rows/row_toggle.tscn" id="toggle"]
-[ext_resource type="PackedScene" path="res://ui/panels/info/rows/section_head.tscn" id="head"]
+[ext_resource type="PackedScene" uid="uid://rr8lxmmk8hek" path="res://ui/panels/info/rows/row_toggle.tscn" id="toggle"]
 
-[node name="BrushLayout" type="VBoxContainer"]
+[node name="BrushLayout" type="VBoxContainer" unique_id=2036422804]
 offset_right = 340.0
 offset_bottom = 900.0
 size_flags_horizontal = 3
 theme_override_constants/separation = 6
 
-[node name="SecForm" type="VBoxContainer" parent="."]
+[node name="SecForm" type="VBoxContainer" parent="." unique_id=1365746739]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="Head" parent="SecForm" instance=ExtResource("head")]
+[node name="Head" parent="SecForm" unique_id=1527541159 instance=ExtResource("head")]
 layout_mode = 2
 text = "Форма кисти"
 
-[node name="mode" parent="SecForm" instance=ExtResource("list")]
+[node name="mode" parent="SecForm" unique_id=208536769 instance=ExtResource("list")]
 layout_mode = 2
 caption = "Режим"
 
-[node name="preset" parent="SecForm" instance=ExtResource("pick")]
+[node name="preset" parent="SecForm" unique_id=2018572543 instance=ExtResource("pick")]
 layout_mode = 2
 caption = "Пресет"
 
-[node name="pass_walls" parent="SecForm" instance=ExtResource("toggle")]
+[node name="pass_walls" parent="SecForm" unique_id=1308876794 instance=ExtResource("toggle")]
 layout_mode = 2
 caption = "Лепить за стеной"
 
-[node name="radius" parent="SecForm" instance=ExtResource("slider")]
+[node name="radius" parent="SecForm" unique_id=714528009 instance=ExtResource("slider")]
 layout_mode = 2
 caption = "Радиус, ю"
 
-[node name="angle" parent="SecForm" instance=ExtResource("slider")]
+[node name="angle" parent="SecForm" unique_id=1805539600 instance=ExtResource("slider")]
 layout_mode = 2
 caption = "Угол склона, °"
 
-[node name="objects" parent="SecForm" instance=ExtResource("list")]
+[node name="objects" parent="SecForm" unique_id=2107420874 instance=ExtResource("list")]
 layout_mode = 2
 caption = "Объекты в зоне"
 
-[node name="SecRelief" type="VBoxContainer" parent="."]
+[node name="SecRelief" type="VBoxContainer" parent="." unique_id=1675314612]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="Head" parent="SecRelief" instance=ExtResource("head")]
+[node name="Head" parent="SecRelief" unique_id=122373366 instance=ExtResource("head")]
 layout_mode = 2
 text = "Рельеф"
 
-[node name="notch" parent="SecRelief" instance=ExtResource("slider")]
+[node name="notch" parent="SecRelief" unique_id=484990502 instance=ExtResource("slider")]
 layout_mode = 2
 caption = "Шаг щелчка, слоёв"
 
-[node name="max_layers" parent="SecRelief" instance=ExtResource("slider")]
+[node name="max_layers" parent="SecRelief" unique_id=1847552114 instance=ExtResource("slider")]
 layout_mode = 2
 caption = "Предел толщины, слоёв"
 
-[node name="strength" parent="SecRelief" instance=ExtResource("slider")]
+[node name="strength" parent="SecRelief" unique_id=225938150 instance=ExtResource("slider")]
 layout_mode = 2
 caption = "Сила подтягивания"
 
-[node name="plateau" parent="SecRelief" instance=ExtResource("slider")]
+[node name="plateau" parent="SecRelief" unique_id=323467449 instance=ExtResource("slider")]
 layout_mode = 2
 caption = "Мин. площадка, ю"
 
-[node name="tol_frac" parent="SecRelief" instance=ExtResource("slider")]
+[node name="tol_frac" parent="SecRelief" unique_id=676518880 instance=ExtResource("slider")]
 layout_mode = 2
 caption = "Допуск склона, доля радиуса"
 
-[node name="tol_max" parent="SecRelief" instance=ExtResource("slider")]
+[node name="tol_max" parent="SecRelief" unique_id=196711012 instance=ExtResource("slider")]
 layout_mode = 2
 caption = "Допуск склона, макс. ю"
 
-[node name="SecSurface" type="VBoxContainer" parent="."]
+[node name="SecSurface" type="VBoxContainer" parent="." unique_id=1765758408]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="Head" parent="SecSurface" instance=ExtResource("head")]
+[node name="Head" parent="SecSurface" unique_id=1081735511 instance=ExtResource("head")]
 layout_mode = 2
 text = "Поверхность"
 
-[node name="material" parent="SecSurface" instance=ExtResource("pick")]
+[node name="material" parent="SecSurface" unique_id=2087613656 instance=ExtResource("pick")]
 layout_mode = 2
 caption = "Материал"
 
-[node name="tint" parent="SecSurface" instance=ExtResource("color")]
+[node name="tint" parent="SecSurface" unique_id=1317319217 instance=ExtResource("color")]
 layout_mode = 2
 caption = "Оттенок"
 
-[node name="tile" parent="SecSurface" instance=ExtResource("slider")]
+[node name="tile" parent="SecSurface" unique_id=1824233670 instance=ExtResource("slider")]
 layout_mode = 2
 caption = "Повтор текстуры, ю"
 
-[node name="bump" parent="SecSurface" instance=ExtResource("slider")]
+[node name="bump" parent="SecSurface" unique_id=235959401 instance=ExtResource("slider")]
 layout_mode = 2
 caption = "Сила рельефа текстуры (все)"
 
-[node name="slope_own" parent="SecSurface" instance=ExtResource("toggle")]
+[node name="slope_own" parent="SecSurface" unique_id=1320516028 instance=ExtResource("toggle")]
 layout_mode = 2
 caption = "На склонах цвет кисти"
 
-[node name="sheet_from_brush" parent="SecSurface" instance=ExtResource("button")]
+[node name="sheet_from_brush" parent="SecSurface" unique_id=1210170183 instance=ExtResource("button")]
 layout_mode = 2
 caption = "Лист: как для поля"
 
-[node name="sheet_path" parent="SecSurface" instance=ExtResource("pick")]
+[node name="sheet_path" parent="SecSurface" unique_id=1318672680 instance=ExtResource("pick")]
 layout_mode = 2
 caption = "Материал по листу"
 
-[node name="sheet_tile" parent="SecSurface" instance=ExtResource("slider")]
+[node name="sheet_tile" parent="SecSurface" unique_id=1942915266 instance=ExtResource("slider")]
 layout_mode = 2
 caption = "Повтор по листу, ю"
 
-[node name="sheet_color" parent="SecSurface" instance=ExtResource("color")]
+[node name="sheet_color" parent="SecSurface" unique_id=861203906 instance=ExtResource("color")]
 layout_mode = 2
 caption = "Цвет по листу"
 
-[node name="sheet_radius" parent="SecSurface" instance=ExtResource("slider")]
+[node name="sheet_radius" parent="SecSurface" unique_id=70576961 instance=ExtResource("slider")]
 layout_mode = 2
 caption = "Пятно по листу, ю"
 
-[node name="sheet_erase" parent="SecSurface" instance=ExtResource("toggle")]
+[node name="sheet_erase" parent="SecSurface" unique_id=2118821923 instance=ExtResource("toggle")]
 layout_mode = 2
 caption = "Стирать краску листа"
 
-[node name="opacity" parent="SecSurface" instance=ExtResource("slider")]
+[node name="opacity" parent="SecSurface" unique_id=1600558885 instance=ExtResource("slider")]
 layout_mode = 2
 caption = "Непрозрачность"
 
-[node name="feather" parent="SecSurface" instance=ExtResource("slider")]
+[node name="feather" parent="SecSurface" unique_id=863095714 instance=ExtResource("slider")]
 layout_mode = 2
 caption = "Перо, ю"
 
-[node name="blend" parent="SecSurface" instance=ExtResource("slider")]
+[node name="blend" parent="SecSurface" unique_id=661703180 instance=ExtResource("slider")]
 layout_mode = 2
 caption = "Переход, ю"
 
-[node name="kind" parent="SecSurface" instance=ExtResource("list")]
+[node name="kind" parent="SecSurface" unique_id=99580819 instance=ExtResource("list")]
 layout_mode = 2
 caption = "Фактура рельефа"
 
-[node name="reset" parent="SecSurface" instance=ExtResource("button")]
+[node name="reset" parent="SecSurface" unique_id=9757336 instance=ExtResource("button")]
 layout_mode = 2
 caption = "Сбросить к карточке"
 
-[node name="Rest" type="VBoxContainer" parent="."]
+[node name="Rest" type="VBoxContainer" parent="." unique_id=744424176]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="Notes" type="VBoxContainer" parent="."]
+[node name="Notes" type="VBoxContainer" parent="." unique_id=1866754129]
 layout_mode = 2
 theme_override_constants/separation = 6
