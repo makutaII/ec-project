@@ -1,4 +1,4 @@
-устарело
+устарело - почистить текст
 # GDD — Simulator of Tabletop Railway
 
 
