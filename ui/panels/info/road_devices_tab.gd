@@ -207,10 +207,12 @@ func _build_params(box: Control, h: C_RoadDevices, dev: RoadDevice) -> void:
 		RoadDevice.KIND_STOP:
 			InfoSectionView.check_row(box, "Катушка включена", dev.enabled, _on_enabled_toggled.bind(dev))
 			InfoSectionView.spin_row(box, "Время остановки, с (0: пока включена)", dev.hold_time, 0.0, 600.0, 0.5, _on_hold_changed.bind(dev))
+			_heading_row(box, dev)
 		RoadDevice.KIND_DRIVE:
 			InfoSectionView.spin_row(box, "Маршрут при срабатывании", float(dev.target_route), 0.0, last_route, 1.0, _on_target_changed.bind(dev))
 			InfoSectionView.spin_row(box, "Маршрут по умолчанию", float(dev.idle_route), 0.0, last_route, 1.0, _on_idle_changed.bind(dev))
 		RoadDevice.KIND_PARKING:
+			_heading_row(box, dev)
 			var go_row := (InfoSectionView.ROWS[&"button"] as PackedScene).instantiate() as InfoRow
 			go_row.caption = "Поехали (импульс)"
 			(go_row.get_node("%Control") as BaseButton).pressed.connect(_on_release_pressed.bind(dev))
@@ -233,6 +235,21 @@ func _build_params(box: Control, h: C_RoadDevices, dev: RoadDevice) -> void:
 			InfoSectionView.spin_row(box, "Зона зарядки, ю", dev.zone, 0.5, 20.0, 0.5, _on_zone_changed.bind(dev))
 			InfoSectionView.spin_row(box, "Мощность, ×", dev.power, 0.1, 20.0, 0.1, _on_power_changed.bind(dev))
 			InfoSectionView.spin_row(box, "Заряжает не быстрее, ю/с", dev.crawl, 0.0, 20.0, 0.5, _on_crawl_changed.bind(dev))
+
+
+## Направление хода, для которого действует стоп или парковка (порядок пунктов: 0, 1, -1)
+const HEADINGS := [0, 1, -1]
+
+
+func _heading_row(box: Control, dev: RoadDevice) -> void:
+	InfoSectionView.list_row(box, "Действует", ["В обе стороны", "По ходу маршрута", "Против хода"], maxi(HEADINGS.find(dev.heading), 0), _on_heading_selected.bind(dev))
+
+
+func _on_heading_selected(index: int, dev: RoadDevice) -> void:
+	var h := _get_host()
+	if h != null:
+		dev.heading = int(HEADINGS[index])
+		_changed(h)
 
 
 func _on_fold_changed(is_folded: bool, dev: RoadDevice) -> void:

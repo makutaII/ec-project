@@ -79,7 +79,7 @@ group = &"bus"
 
 [sub_resource type="Resource" id="Resource_dv3"]
 script = ExtResource("43_dc")
-s = 29.8
+s = 35.8
 route = 1
 hold_time = 1.0
 

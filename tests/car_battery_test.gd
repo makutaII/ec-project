@@ -101,6 +101,7 @@ func _ready() -> void:
 	var c := await new_car(Vector3(0, 20, 60))
 	c.add_device(&"battery")
 	c.set_charge(0.2)
+	hold.s = st.s + c.body_length() * 0.5   # линия стопа по носу: центр встаёт над станцией
 	c.snap_to(short, 0, 1.0, Vector3.FORWARD)
 	for i in 600:
 		if c.mode == C_RoadVehicle.Mode.HALTED and c.hold_device == hold:

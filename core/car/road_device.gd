@@ -50,8 +50,10 @@ const CHARGER_WATTS := 6.0
 
 var host: C_RoadDevices
 var kind: StringName = KIND_STOP
-## Положение вдоль маршрута от его начала, ю. Стоп и парковка: точка остановки центра кузова; сенсор: центр зоны
+## Положение вдоль маршрута от его начала, ю. Стоп и парковка: стоп-линия, у неё встаёт нос машины; сенсор: центр зоны
 var s := 0.0
+## Стоп и парковка: для какого направления хода. 0 оба, 1 по маршруту (s растёт), -1 против
+var heading := 0
 ## На каком маршруте сегмента действует (индекс активного маршрута); -1: на любом (общие участки, сенсор у входа)
 var route := -1
 ## Метка группы: связь сенсора с переводом и стопом
@@ -91,6 +93,7 @@ var last_action := ""
 
 var _released := {}          # машина -> отпущена (стоп после hold_time, парковка после команды)
 var _waited := {}            # машина -> секунд ожидания у стопа
+var _seen := {}              # машина -> отпущенная или ждущая уже была центром на куске хозяина
 ## Вид индикатора на столе (F2, из паспорта RoadDeviceConfig.visual; пусто: по виду навеса). В сейв не пишется, паспорт задаёт его заново
 var visual: RoadIndicatorVisual
 var _ind: RoadIndicatorFactory.Built
@@ -119,6 +122,7 @@ static func make_from_config(cfg: RoadDeviceConfig) -> RoadDevice:
 func apply(d: Dictionary) -> void:
 	kind = StringName(d.get("kind", kind))
 	s = float(d.get("s", s))
+	heading = int(d.get("heading", heading))
 	route = int(d.get("route", route))
 	group = StringName(d.get("group", group))
 	flag = StringName(d.get("flag", flag))
@@ -137,7 +141,7 @@ func apply(d: Dictionary) -> void:
 
 
 func to_dict() -> Dictionary:
-	return {"kind": String(kind), "s": s, "route": route, "group": String(group), "flag": String(flag), "zone": zone,
+	return {"kind": String(kind), "s": s, "heading": heading, "route": route, "group": String(group), "flag": String(flag), "zone": zone,
 		"enabled": enabled, "hold_time": hold_time, "target_route": target_route, "idle_route": idle_route, "power": power, "crawl": crawl,
 		"command": String(command), "limit": limit, "light_on": light_on}
 
@@ -168,6 +172,11 @@ func can_hold() -> bool:
 ## Действует ли навес при активном маршруте сегмента active_route
 func applies(active_route: int) -> bool:
 	return route < 0 or route == active_route
+
+
+## Действует ли навес на машину, идущую в направлении dir (знак вдоль маршрута)
+func faces(dir: float) -> bool:
+	return heading == 0 or signf(dir) == float(heading)
 
 
 ## Действует ли наложение программы контроллера: сегмент подключён к её контроллеру и тот запитан
@@ -336,7 +345,7 @@ func _tick_charger(dt: float, vehicles: Array) -> void:
 func _tick_parking_charge(dt: float, vehicles: Array) -> void:
 	var any := false
 	if power > 0.0 and bus_ok():
-		for v in vehicles:
+		for v in CSM.get_vehicles():
 			if v.hold_device == self and v.mode == C_RoadVehicle.Mode.HALTED and v.receive_charge(dt, power):
 				any = true
 	if any != charging:
@@ -348,19 +357,25 @@ func _tick_stop(dt: float, vehicles: Array) -> void:
 	var hold := hold_time_eff()
 	if hold <= 0.0:
 		return
-	for v in vehicles:
+	for v in CSM.get_vehicles():   # центр кузова может стоять ещё на предыдущем куске
 		if v.hold_device == self and v.mode == C_RoadVehicle.Mode.HALTED and v.halt_reason == &"control":
 			_waited[v] = float(_waited.get(v, 0.0)) + dt
 			if float(_waited[v]) >= hold:
 				_released[v] = true
 
 
-## Забываем машины, которые уехали с куска
+## Забываем машины, которые уехали с куска или сошли с провода. Отпущенную, чей центр ещё не доехал до куска, помним, иначе стоп поймает её снова
 func _prune(vehicles: Array) -> void:
 	for dict in [_released, _waited]:
 		for v in dict.keys():
-			if not is_instance_valid(v) or not vehicles.has(v):
+			var gone: bool = not is_instance_valid(v) or (v.mode != C_RoadVehicle.Mode.DRIVING and v.mode != C_RoadVehicle.Mode.HALTED)
+			if not gone and vehicles.has(v):
+				_seen[v] = true
+			elif gone or _seen.has(v):
 				dict.erase(v)
+	for v in _seen.keys():
+		if not _released.has(v) and not _waited.has(v):
+			_seen.erase(v)
 
 
 func _tick_drive() -> void:

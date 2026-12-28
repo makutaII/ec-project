@@ -119,7 +119,7 @@ func _ready() -> void:
 	var stop_dev := _host(a1).devices[0]
 	var v1 := await _car(car_s, a0, 1.0)
 	var held := await wait_until(func(): return v1.mode == C_RoadVehicle.Mode.HALTED and v1.halt_reason == &"control")
-	check("включённая катушка остановила машину в середине куска (z около -15)", held and absf(v1.entity.global_position.z + 15.0) < 0.6 and v1.state.track == a1)
+	check("включённая катушка остановила машину носом у линии (z около -15)", held and absf(v1.entity.global_position.z - v1.body_length() * 0.5 + 15.0) < 0.6 and v1.state.track == a1)
 	await frames(60)
 	check("и держит её", v1.mode == C_RoadVehicle.Mode.HALTED)
 	stop_dev.set_enabled(false)
@@ -153,13 +153,43 @@ func _ready() -> void:
 	dwell.s = 10.0
 	var v3 := await _car(car_s, b0, 1.0)
 	var parked := await wait_until(func(): return v3.mode == C_RoadVehicle.Mode.HALTED and v3.halt_reason == &"control")
-	check("стоп на обычном сегменте остановил машину в точке навеса (10 ю от начала)", parked and absf(float(v3.state.dist) - 10.0) < 0.3)
+	check("стоп на обычном сегменте остановил машину в точке навеса (нос в 10 ю от начала)", parked and absf(float(v3.state.dist) + v3.body_length() * 0.5 - 10.0) < 0.3)
 	var t0 := Time.get_ticks_msec()
 	var left := await wait_until(func(): return v3.mode == C_RoadVehicle.Mode.DRIVING)
 	var waited := float(Time.get_ticks_msec() - t0) / 1000.0
 	check("через время остановки отпустил сам (около 1.5 с)", left and waited > 1.0 and waited < 3.5)
 	await frames(60)
-	check("и машина не встала снова на том же месте", v3.mode == C_RoadVehicle.Mode.DRIVING and float(v3.state.dist) > 10.5 or v3.state.track != b1)
+	check("и машина не встала снова на том же месте", v3.mode == C_RoadVehicle.Mode.DRIVING and float(v3.state.dist) > 8.5 or v3.state.track != b1)
+
+	print("== 3а. линия в начале куска и направление стопа")
+	await clear()
+	var n0 := piece(s20, Vector3(0, 0, 0))
+	var n1 := piece(s20, Vector3(0, 0, -20))
+	var n2 := piece(s20, Vector3(0, 0, -40))
+	await frames(5)
+	var near := _host(n1).add_device(RoadDevice.KIND_STOP)
+	near.s = 1.0
+	near.hold_time = 1.5
+	var n_v := await _car(car_s, n0, 1.0)
+	near.s = 1.0 if int(n_v.state.dir) > 0 else 19.0   # 1 ю от въезда при любом направлении кривой
+	var n_held := await wait_until(func(): return n_v.mode == C_RoadVehicle.Mode.HALTED and n_v.halt_reason == &"control")
+	check("центр на предыдущем куске, нос в 1 ю за стыком", n_held and n_v.state.track == n0 and absf(n_v.entity.global_position.z - n_v.body_length() * 0.5 + 11.0) < 0.3)
+	check("отпустил по времени и не поймал снова", await wait_until(func(): return n_v.state.has("track") and n_v.state.track == n2))
+	await clear()
+	n0 = piece(s20, Vector3(0, 0, 0))
+	n1 = piece(s20, Vector3(0, 0, -20))
+	n2 = piece(s20, Vector3(0, 0, -40))
+	await frames(5)
+	var one := _host(n1).add_device(RoadDevice.KIND_STOP)
+	one.s = 10.0
+	var o_v := await _car(car_s, n0, 1.0)
+	one.heading = -int(o_v.state.dir)
+	check("стоп чужого направления машину не держит", await wait_until(func(): return o_v.state.has("track") and o_v.state.track == n2))
+	one.heading = int(o_v.state.dir)
+	var back := RoadDevice.make(RoadDevice.KIND_STOP, one.to_dict())
+	check("направление сохраняется", back.heading == one.heading)
+	var o_v2 := await _car(car_s, n0, 1.0)
+	check("стоп своего направления держит", await wait_until(func(): return o_v2.mode == C_RoadVehicle.Mode.HALTED and o_v2.halt_reason == &"control"))
 
 	print("== 4. парковка на обычном сегменте")
 	await clear()
@@ -171,7 +201,7 @@ func _ready() -> void:
 	park.s = 10.0
 	var p1 := await _car(car_s, c0, 1.0)
 	var parked1 := await wait_until(func(): return p1.mode == C_RoadVehicle.Mode.HALTED and p1.halt_reason == &"control")
-	check("парковка держит машину в точке навеса", parked1 and absf(float(p1.state.dist) - 10.0) < 0.3)
+	check("парковка держит машину носом у линии", parked1 and absf(float(p1.state.dist) + p1.body_length() * 0.5 - 10.0) < 0.3)
 	await frames(120)
 	check("и стоит, пока нет импульса", p1.mode == C_RoadVehicle.Mode.HALTED)
 	check("импульс «поехали» принят (шина есть)", park.release())
@@ -218,7 +248,7 @@ func _ready() -> void:
 	var bv := await _car(bus_s, before, 3.0, dm)
 	var bay_halt := await wait_until(func(): return bv.mode == C_RoadVehicle.Mode.HALTED and bv.halt_reason == &"control" and bv.state.track == bs)
 	check("автобус с флагом ушёл в карман: перевод сработал, маршрут 1", bay_halt and bsw.route == 1)
-	check("и встал в точке стопа (29.8 ю по маршруту кармана)", absf(float(bv.state.dist) - 29.8) < 0.5)
+	check("и встал в точке стопа (нос в 35.8 ю по маршруту кармана)", absf(float(bv.state.dist) + bv.body_length() * 0.5 - 35.8) < 0.5)
 	var out := await wait_until(func(): return bv.state.has("track") and bv.state.track == after)
 	check("постояв (время остановки), автобус выехал на выход B", out)
 	check("стрелка вернулась на маршрут 0, когда автобус уехал", await wait_until(func(): return bsw.route == 0))

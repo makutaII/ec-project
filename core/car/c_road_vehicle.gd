@@ -86,7 +86,10 @@ var motor_cut := &""
 var _prot_t := 0.0          # D7: сколько мотор тянет впустую (после аварии), с
 var _saved_on_road := false
 var _held := false          # машина призрак или в драге: не едет
-var _hold_s := -1.0         # точка остановки по элементу управления на текущем маршруте (dist), -1 нет
+var _hold_s := -1.0         # положение центра кузова у стопа на текущем маршруте (dist), -1 нет
+## Стоп, перед которым машина уже тормозит: небольшой проскок носа за линию (смена куска между решениями) не отменяет остановку
+var _stop_commit: RoadDevice = null
+const STOP_SLACK := 0.5
 var _cfg: CarConfig
 var _flags: Array[StringName] = []     # флаги, назначенные в игре (CS4g)
 var _flags_custom := false
@@ -605,6 +608,7 @@ func snap_to(track: Entity, route: int, dist: float, world_dir: Vector3) -> bool
 	hold_device = null
 	halt_reason = &""
 	_hold_s = -1.0
+	_stop_commit = null
 	mode = Mode.DRIVING
 	speed = 0.0
 	target_speed = max_speed()
@@ -634,6 +638,7 @@ func _lose_road() -> void:
 	hold_device = null
 	halt_reason = &""
 	_hold_s = -1.0
+	_stop_commit = null
 	mode = Mode.OFF_ROAD
 	speed = 0.0
 	target_speed = 0.0
@@ -726,7 +731,7 @@ func decide(_dt: float) -> void:
 			if not _road_valid():
 				_road_lost()
 			elif halt_reason == &"control":
-				if hold_device == null or hold_device.host == null or not hold_device.holds_for(self):
+				if hold_device == null or hold_device.host == null or not hold_device.holds_for(self) or not hold_device.faces(_dir):
 					_resume()   # катушку выключили, вышло время стопа, на парковке дали «поехали» или пропало питание
 			elif not PathWalker.advance(state, RESUME_PROBE, ROAD_LAYER, _cross).is_empty():
 				_resume()   # дорогу достроили
@@ -767,18 +772,18 @@ func plan_constraints(use_snapshot := false) -> ConstraintSet:
 		_add_leaders(cs, state, 0.0, br)   # CS4g, ворота G2 `distance_assist`, D3: не наезжаем на машину впереди, которую видим
 	if CSM.merge_on():
 		_add_zone_constraints(cs, br)   # CS6 A2, ворота G2: без помощи уступку на слиянии должны давать устройства (C3: по броням зон конфликта)
-	# Элемент управления на текущем куске (стоп-секция, парковка): тормозим до точки остановки
+	# Элемент управления на текущем куске (стоп-секция, парковка): тормозим так, чтобы у линии остановился нос
+	var committed := _stop_commit
+	_stop_commit = null
 	_hold_s = -1.0
 	hold_device = null
-	var cd := _control_dist(state)
+	var cd := _control_dist(state, 0.0, committed)
 	if cd >= 0.0:
-		hold_device = _cand
-		_hold_s = hold_device.s
-		cs.add(Constraint.stop(cd, br, &"control", hold_device))
+		_aim_stop(cs, cd, br)
 		return cs
 	# Вперёд по плану пути: шаг LOOK_STEP внутри куска, на стыке вход на следующий кусок. Запас LOOK_STEP + JOINT к дальности нужен, чтобы в плане был кусок,
 	# на который прежний просмотр успевал перейти, пока пройденное меньше дальности
-	var look := look_distance()
+	var look := look_distance() + body_length() * 0.5   # линия в начале дальнего куска может быть ближе к центру, чем сам стык
 	var pa := _plan_cached(look + LOOK_STEP + PathAhead.JOINT)
 	var n := pa.size()
 	var d := 0.0
@@ -806,9 +811,9 @@ func plan_constraints(use_snapshot := false) -> ConstraintSet:
 		if dmode != &"none":
 			_add_leaders(cs, entry, d, br)
 		# Элемент управления на следующем куске: остановка у его точки
-		var cd_next := _control_dist(entry)
+		var cd_next := _control_dist(entry, d, committed)
 		if cd_next >= 0.0:
-			cs.add(Constraint.stop(d + cd_next, br, &"control", _cand))
+			_aim_stop(cs, cd_next, br)
 			return cs
 		cs.add(Constraint.ceiling(_limit_at(entry), d, br, &"ahead"))
 	return cs
@@ -1006,9 +1011,9 @@ func _limit_at(st: Dictionary) -> float:
 	return v
 
 
-## Расстояние до ближайшей точки остановки навеса на куске состояния st, ю; -1: навеса нет, он не держит эту машину, его маршрут не активен
-## или точку уже проехали. Лучший навес остаётся в _cand
-func _control_dist(st: Dictionary) -> float:
+## Сколько центру кузова ехать до остановки у ближайшего стопа куска st, ю (нос встаёт на линию `s`); before: путь от машины до состояния st.
+## -1: навеса нет, он не держит эту машину, не тот маршрут или направление, или нос уже за линией. Лучший навес остаётся в _cand
+func _control_dist(st: Dictionary, before := 0.0, committed: RoadDevice = null) -> float:
 	_cand = null
 	var host = CSM.devices_of(st.track)
 	if host == null:
@@ -1017,18 +1022,29 @@ func _control_dist(st: Dictionary) -> float:
 	var active := pc.active_route if pc != null else 0
 	if pc != null and pc.per_vehicle_route():
 		active = int(st.route)   # развилка с выбором маршрута машиной: навес действует для тех, кто едет по его маршруту
+	var half := body_length() * 0.5
 	var best := -1.0
 	for d in host.devices:
-		if not d.can_hold() or not d.applies(active) or not d.holds_for(self):
+		if not d.can_hold() or not d.applies(active) or not d.faces(float(st.dir)) or not d.holds_for(self):
 			continue
-		var to = (d.s - float(st.dist)) * float(st.dir)
-		if to < -0.02:
+		var to: float = before + (d.s - float(st.dist)) * float(st.dir) - half
+		if to < (-STOP_SLACK if d == committed else -0.02):
 			continue
 		to = maxf(to, 0.0)
 		if best < 0.0 or to < best:
 			best = to
 			_cand = d
 	return best
+
+
+## Ограничение перед найденным стопом. Если точка остановки центра лежит на текущем куске, запоминаем её: _physics_process встанет ровно в ней
+func _aim_stop(cs: ConstraintSet, to: float, br: float) -> void:
+	_stop_commit = _cand
+	cs.add(Constraint.stop(to, br, &"control", _cand))
+	var target := _dist + _dir * to
+	if target >= -0.001 and target <= _len + 0.001:
+		hold_device = _cand
+		_hold_s = clampf(target, 0.0, _len)
 
 
 ## Дошли до точки остановки: встаём ровно в ней
