@@ -25,6 +25,7 @@ func _setup() -> void:
 	_limit.value_changed.connect(_on_limit_changed)
 	(layout.get_node("%Power") as BaseButton).pressed.connect(_on_power_pressed)
 	(layout.get_node("%Reset") as BaseButton).pressed.connect(_on_reset_pressed)
+	_list = layout.get_node("%List") as Label
 
 
 func can_show(entity: Entity) -> bool:
