@@ -1,6 +1,6 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://dco7ot6piqsdr"]
 
-[node name="MainLayout" type="MarginContainer"]
+[node name="MainLayout" type="MarginContainer" unique_id=1615441467]
 offset_right = 360.0
 offset_bottom = 300.0
 size_flags_horizontal = 3
@@ -8,210 +8,210 @@ theme_override_constants/margin_left = 10
 theme_override_constants/margin_top = 4
 theme_override_constants/margin_right = 10
 
-[node name="Box" type="VBoxContainer" parent="."]
+[node name="Box" type="VBoxContainer" parent="." unique_id=2118233263]
 layout_mode = 2
 
-[node name="TrackLine" type="HBoxContainer" parent="Box"]
+[node name="TrackLine" type="HBoxContainer" parent="Box" unique_id=1259256109]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="LenCaption" type="Label" parent="Box/TrackLine"]
+[node name="LenCaption" type="Label" parent="Box/TrackLine" unique_id=50980783]
 layout_mode = 2
 theme_type_variation = &"InfoFactCaption"
 text = "Длина:"
 
-[node name="LenLabel" type="Label" parent="Box/TrackLine"]
+[node name="LenLabel" type="Label" parent="Box/TrackLine" unique_id=1717791938]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"InfoValue"
 text = "32 u/sm"
 
-[node name="Gap" type="Control" parent="Box/TrackLine"]
-layout_mode = 2
+[node name="Gap" type="Control" parent="Box/TrackLine" unique_id=1827585279]
 custom_minimum_size = Vector2(18, 0)
+layout_mode = 2
 
-[node name="RadiusCaption" type="Label" parent="Box/TrackLine"]
+[node name="RadiusCaption" type="Label" parent="Box/TrackLine" unique_id=650659201]
 layout_mode = 2
 theme_type_variation = &"InfoFactCaption"
 text = "Радиус:"
 
-[node name="RadiusLabel" type="Label" parent="Box/TrackLine"]
+[node name="RadiusLabel" type="Label" parent="Box/TrackLine" unique_id=1791649562]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"InfoValue"
 text = "120 u/sm"
 
-[node name="IconRow" type="HBoxContainer" parent="Box"]
+[node name="IconRow" type="HBoxContainer" parent="Box" unique_id=401268652]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="Icon" type="TextureRect" parent="Box/IconRow"]
+[node name="Icon" type="TextureRect" parent="Box/IconRow" unique_id=1558539150]
 unique_name_in_owner = true
-layout_mode = 2
 custom_minimum_size = Vector2(50, 50)
+layout_mode = 2
 size_flags_vertical = 4
 expand_mode = 1
 stretch_mode = 5
 
-[node name="TrackFacts" type="GridContainer" parent="Box/IconRow"]
+[node name="TrackFacts" type="GridContainer" parent="Box/IconRow" unique_id=1441189052]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/h_separation = 8
 columns = 2
 
-[node name="DegCaption" type="Label" parent="Box/IconRow/TrackFacts"]
+[node name="DegCaption" type="Label" parent="Box/IconRow/TrackFacts" unique_id=756016001]
 layout_mode = 2
 theme_type_variation = &"InfoFactCaption"
 text = "Угол:"
 
-[node name="DegLabel" type="Label" parent="Box/IconRow/TrackFacts"]
+[node name="DegLabel" type="Label" parent="Box/IconRow/TrackFacts" unique_id=903893811]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"InfoValue"
 text = "22.5°"
 
-[node name="LvlCaption" type="Label" parent="Box/IconRow/TrackFacts"]
+[node name="LvlCaption" type="Label" parent="Box/IconRow/TrackFacts" unique_id=1512564102]
 layout_mode = 2
 theme_type_variation = &"InfoFactCaption"
 text = "Уровень:"
 
-[node name="LvlLabel" type="Label" parent="Box/IconRow/TrackFacts"]
+[node name="LvlLabel" type="Label" parent="Box/IconRow/TrackFacts" unique_id=297739374]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"InfoValue"
 text = "1.0 сл. (4.0 ю)"
 
-[node name="RiseCaption" type="Label" parent="Box/IconRow/TrackFacts"]
+[node name="RiseCaption" type="Label" parent="Box/IconRow/TrackFacts" unique_id=1173413132]
 layout_mode = 2
 theme_type_variation = &"InfoFactCaption"
 text = "Подъём:"
 
-[node name="RiseLabel" type="Label" parent="Box/IconRow/TrackFacts"]
+[node name="RiseLabel" type="Label" parent="Box/IconRow/TrackFacts" unique_id=1841208423]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"InfoValue"
 text = "+4.0 ю"
 
-[node name="SlopeCaption" type="Label" parent="Box/IconRow/TrackFacts"]
+[node name="SlopeCaption" type="Label" parent="Box/IconRow/TrackFacts" unique_id=1396273786]
 layout_mode = 2
 theme_type_variation = &"InfoFactCaption"
 text = "Уклон:"
 
-[node name="SlopeLabel" type="Label" parent="Box/IconRow/TrackFacts"]
+[node name="SlopeLabel" type="Label" parent="Box/IconRow/TrackFacts" unique_id=942941569]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"InfoValue"
 text = "3.00% (1.7°)"
 
-[node name="StyleCaption" type="Label" parent="Box/IconRow/TrackFacts"]
+[node name="StyleCaption" type="Label" parent="Box/IconRow/TrackFacts" unique_id=1285754434]
 layout_mode = 2
 theme_type_variation = &"InfoFactCaption"
 text = "Стиль:"
 
-[node name="StyleLabel" type="Label" parent="Box/IconRow/TrackFacts"]
+[node name="StyleLabel" type="Label" parent="Box/IconRow/TrackFacts" unique_id=723770507]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"InfoValue"
 text = "стиль"
 
-[node name="TrainFacts" type="GridContainer" parent="Box/IconRow"]
+[node name="TrainFacts" type="GridContainer" parent="Box/IconRow" unique_id=1834419754]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/h_separation = 8
 columns = 2
 
-[node name="MassCaption" type="Label" parent="Box/IconRow/TrainFacts"]
+[node name="MassCaption" type="Label" parent="Box/IconRow/TrainFacts" unique_id=1879539087]
 layout_mode = 2
 theme_type_variation = &"InfoFactCaption"
 text = "Масса:"
 
-[node name="MassLabel" type="Label" parent="Box/IconRow/TrainFacts"]
+[node name="MassLabel" type="Label" parent="Box/IconRow/TrainFacts" unique_id=2097354853]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"InfoValue"
 text = "120"
 
-[node name="PowerCaption" type="Label" parent="Box/IconRow/TrainFacts"]
+[node name="PowerCaption" type="Label" parent="Box/IconRow/TrainFacts" unique_id=1320766749]
 layout_mode = 2
 theme_type_variation = &"InfoFactCaption"
 text = "Тяга:"
 
-[node name="PowerLabel" type="Label" parent="Box/IconRow/TrainFacts"]
+[node name="PowerLabel" type="Label" parent="Box/IconRow/TrainFacts" unique_id=1822980150]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"InfoValue"
 text = "40"
 
-[node name="SpeedCaption" type="Label" parent="Box/IconRow/TrainFacts"]
+[node name="SpeedCaption" type="Label" parent="Box/IconRow/TrainFacts" unique_id=1656610060]
 layout_mode = 2
 theme_type_variation = &"InfoFactCaption"
 text = "Макс. скорость:"
 
-[node name="SpeedLabel" type="Label" parent="Box/IconRow/TrainFacts"]
+[node name="SpeedLabel" type="Label" parent="Box/IconRow/TrainFacts" unique_id=1336871902]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"InfoValue"
 text = "700"
 
-[node name="Couplers" type="GridContainer" parent="Box"]
+[node name="Couplers" type="GridContainer" parent="Box" unique_id=1810145670]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/h_separation = 8
 columns = 3
 
-[node name="Coupler1Caption" type="Label" parent="Box/Couplers"]
+[node name="Coupler1Caption" type="Label" parent="Box/Couplers" unique_id=898675809]
 layout_mode = 2
 theme_type_variation = &"InfoFactCaption"
 text = "Сцепка 1:"
 
-[node name="Coupler1Label" type="Label" parent="Box/Couplers"]
+[node name="Coupler1Label" type="Label" parent="Box/Couplers" unique_id=319500164]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 theme_type_variation = &"InfoValue"
 text = "свободна"
-size_flags_horizontal = 3
 text_overrun_behavior = 3
 
-[node name="Spacer" type="Control" parent="Box/Couplers"]
+[node name="Spacer" type="Control" parent="Box/Couplers" unique_id=1138562041]
 layout_mode = 2
 
-[node name="Coupler2Caption" type="Label" parent="Box/Couplers"]
+[node name="Coupler2Caption" type="Label" parent="Box/Couplers" unique_id=2049784746]
 layout_mode = 2
 theme_type_variation = &"InfoFactCaption"
 text = "Сцепка 2:"
 
-[node name="Coupler2Label" type="Label" parent="Box/Couplers"]
+[node name="Coupler2Label" type="Label" parent="Box/Couplers" unique_id=1148675419]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 theme_type_variation = &"InfoValue"
 text = "свободна"
-size_flags_horizontal = 3
 text_overrun_behavior = 3
 
-[node name="RecordButton" type="Button" parent="Box/Couplers"]
+[node name="RecordButton" type="Button" parent="Box/Couplers" unique_id=401613678]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 8
-theme_type_variation = &"ButtonSmall"
 tooltip_text = "Сохранить все сцепленные вагоны как кнопку «Составы» в каталоге"
+theme_type_variation = &"ButtonSmall"
 text = "В шаблон"
 
-[node name="Separator" type="HSeparator" parent="Box"]
+[node name="Separator" type="HSeparator" parent="Box" unique_id=616501923]
 layout_mode = 2
 
-[node name="DescLabel" type="Label" parent="Box"]
+[node name="DescLabel" type="Label" parent="Box" unique_id=1350587070]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"InfoValue"
-text = "Описание объекта не длиннее двух строк, полный текст в подсказке."
 size_flags_horizontal = 3
 mouse_filter = 1
+theme_type_variation = &"InfoValue"
+text = "Описание объекта не длиннее двух строк, полный текст в подсказке."
 autowrap_mode = 3
 text_overrun_behavior = 3
 max_lines_visible = 2
 
-[node name="TerrainLabel" type="Label" parent="Box"]
+[node name="TerrainLabel" type="Label" parent="Box" unique_id=821645625]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"InfoValue"
