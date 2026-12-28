@@ -9,6 +9,9 @@ class_name InfoTableTab extends InfoTab
 ## Всё меняет LYM; отказ (кронштейны без стены) идёт в подвал вкладки красным и возвращает прежний выбор,
 ## предупреждение об опорах там же (тип warn).
 
+## Вид блока в сцене layouts/blocks/table.tscn (ATTN_17 §17.10, IP5): положение, подписи, подсказки
+const LAYOUT := preload("res://ui/panels/info/layouts/blocks/table.tscn")
+
 const SUPPORTS := [LayoutConfig.Support.LEGS, LayoutConfig.Support.PLINTH, LayoutConfig.Support.WALL]
 
 var _info: Label
@@ -16,51 +19,30 @@ var _support_option: OptionButton
 var _height_spin: SpinBox
 var _aisle_spin: SpinBox
 # XX claude-wire W2: подрамник под плитой (только при ножках)
-var _apron_check: CheckBox
+var _apron_check: BaseButton
 ## Идёт запись значений в контролы: их сигналы (SpinBox сам правит значение при смене пределов) в LYM не идут
 var _syncing := false
 
 
 func _setup() -> void:
-	var box := make_page("Стол")
-	block_heading(box, "Стол")
-	_info = Label.new()
-	box.add_child(_info)
-	var lbl := Label.new()
-	lbl.text = "Опоры"
-	box.add_child(lbl)
-	_support_option = OptionButton.new()
+	var layout := make_layout_block(LAYOUT)
+	_info = layout.get_node("%Info") as Label
+	_support_option = layout.get_node("%Support") as OptionButton
+	_support_option.clear()   # в сцене образец
 	for s in SUPPORTS:
 		_support_option.add_item(LYM.support_name(s))
 	_support_option.item_selected.connect(_on_support_selected)
-	box.add_child(_support_option)
-	_apron_check = CheckBox.new()
-	_apron_check.text = "Подрамник и нижняя полка"
-	_apron_check.tooltip_text = "Царги по контуру под плитой и вторая столешница (полка) по размеру подрамника, при ножках. На полку ставят блоки и кладут провода в режиме «Монтаж»"
+	_apron_check = layout.get_node("%Apron") as BaseButton
 	_apron_check.toggled.connect(_on_apron_toggled)
-	box.add_child(_apron_check)
-	var row := HBoxContainer.new()
-	var row_lbl := Label.new()
-	row_lbl.text = "Высота стола, u  "
-	row.add_child(row_lbl)
-	_height_spin = SpinBox.new()
+	_height_spin = layout.get_node("%Height") as SpinBox
 	_height_spin.step = LYM.HEIGHT_STEP
 	_height_spin.rounded = false
 	_height_spin.value_changed.connect(_on_height_changed)
-	row.add_child(_height_spin)
-	box.add_child(row)
-	var row2 := HBoxContainer.new()
-	var row2_lbl := Label.new()
-	row2_lbl.text = "Проход у стен, u  "
-	row2_lbl.tooltip_text = "Ножки и рама: ближе этого расстояния к стене секцию не поставить. Кронштейны: с рабочих сторон"
-	row2.add_child(row2_lbl)
-	_aisle_spin = SpinBox.new()
+	_aisle_spin = layout.get_node("%Aisle") as SpinBox
 	_aisle_spin.min_value = 0.0
 	_aisle_spin.max_value = 150.0
 	_aisle_spin.step = 5.0
 	_aisle_spin.value_changed.connect(_on_aisle_changed)
-	row2.add_child(_aisle_spin)
-	box.add_child(row2)
 
 
 func can_show(entity: Entity) -> bool:

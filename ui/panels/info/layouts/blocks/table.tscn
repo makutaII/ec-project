@@ -1,0 +1,66 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://ui/panels/info/rows/section_head.tscn" id="head"]
+
+[node name="TableBlock" type="VBoxContainer"]
+offset_right = 340.0
+offset_bottom = 300.0
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Head" parent="." instance=ExtResource("head")]
+layout_mode = 2
+text = "Стол"
+
+[node name="Info" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InfoValue"
+text = "Секций: 1
+Габарит: 50 × 50 u
+Площадь: 2500 u²"
+
+[node name="SupportCaption" type="Label" parent="."]
+layout_mode = 2
+theme_type_variation = &"InfoFactCaption"
+text = "Опоры"
+
+[node name="Support" type="OptionButton" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+selected = 0
+item_count = 1
+popup/item_0/text = "Ножки"
+popup/item_0/id = 0
+
+[node name="Apron" type="CheckBox" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Царги по контуру под плитой и вторая столешница (полка) по размеру подрамника, при ножках. На полку ставят блоки и кладут провода в режиме «Монтаж»"
+text = "Подрамник и нижняя полка"
+
+[node name="HeightRow" type="HBoxContainer" parent="."]
+layout_mode = 2
+
+[node name="HeightCaption" type="Label" parent="HeightRow"]
+layout_mode = 2
+theme_type_variation = &"InfoFactCaption"
+text = "Высота стола, u"
+
+[node name="Height" type="SpinBox" parent="HeightRow"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="AisleRow" type="HBoxContainer" parent="."]
+layout_mode = 2
+
+[node name="AisleCaption" type="Label" parent="AisleRow"]
+layout_mode = 2
+theme_type_variation = &"InfoFactCaption"
+text = "Проход у стен, u"
+mouse_filter = 1
+tooltip_text = "Ножки и рама: ближе этого расстояния к стене секцию не поставить. Кронштейны: с рабочих сторон"
+
+[node name="Aisle" type="SpinBox" parent="AisleRow"]
+unique_name_in_owner = true
+layout_mode = 2

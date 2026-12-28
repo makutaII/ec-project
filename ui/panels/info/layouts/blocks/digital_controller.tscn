@@ -1,0 +1,55 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://ui/panels/info/rows/section_head.tscn" id="head"]
+
+[node name="DigitalControllerBlock" type="VBoxContainer"]
+offset_right = 340.0
+offset_bottom = 300.0
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Head" parent="." instance=ExtResource("head")]
+layout_mode = 2
+text = "Цифровой контроллер (Car System)"
+
+[node name="Info" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InfoValue"
+text = "Номер контроллера: 1
+шина включена"
+custom_minimum_size = Vector2(120, 0)
+autowrap_mode = 3
+
+[node name="LimitRow" type="HBoxContainer" parent="."]
+layout_mode = 2
+
+[node name="LimitCaption" type="Label" parent="LimitRow"]
+layout_mode = 2
+theme_type_variation = &"InfoFactCaption"
+text = "Предел тока шины, А"
+
+[node name="Limit" type="SpinBox" parent="LimitRow"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Power" type="Button" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Включить / выключить"
+
+[node name="Reset" type="Button" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Сбросить защиту"
+
+[node name="Separator" type="HSeparator" parent="."]
+layout_mode = 2
+
+[node name="List" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InfoValue"
+text = "Машин на дороге: 0"
+custom_minimum_size = Vector2(120, 0)
+autowrap_mode = 3

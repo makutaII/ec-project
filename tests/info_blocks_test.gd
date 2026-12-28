@@ -1,6 +1,6 @@
 extends Node
 
-## Блоки «Машина» и «Навесы» из сцен и общие строки карточек (ATTN_17 §17.10, IP5).
+## Блоки «Настроек» и «Сети» из сцен и общие строки карточек (ATTN_17 §17.10, IP5).
 ## Запуск: открыть tests/info_blocks_test.tscn и нажать F6. Результат в Output: во всех строках OK, в конце ИТОГ: OK.
 
 var _bad := 0
@@ -33,6 +33,17 @@ func _ready() -> void:
 	_nodes(dir + "road_devices.tscn", ["Ctrl", "CtrlState", "Empty", "List", "AddKind", "AddButton"])
 	_nodes(dir + "road_device_card.tscn", ["Title", "Remove", "Pos", "PosStart", "PosMid", "PosEnd", "RouteRow", "Route",
 			"Group", "Params", "Status"])
+
+	_nodes(dir + "foam_settings.tscn", ["Levels", "WallRow", "Wall", "BatterRow", "Side", "Batter"])
+	_nodes(dir + "table.tscn", ["Info", "Support", "Apron", "Height", "Aisle"])
+	_nodes(dir + "wire_settings.tscn", ["Twist", "Color"])
+	_nodes(dir + "switchbox.tscn", ["PosBox", "PosSample", "FuseBox", "Limit", "Replace", "CountRow", "CountLabel", "Count", "Latching", "Accessory", "OutRow", "OutLimit"])
+	_nodes(dir + "road_controller.tscn", ["Info", "Limit", "Power", "Program", "TimeARow", "TimeALabel", "TimeA", "TimeBRow", "TimeBLabel", "TimeB", "ProgState", "List"])
+	_nodes(dir + "digital_controller.tscn", ["Info", "Limit", "Power", "Reset", "List"])
+	_nodes(dir + "source_net.tscn", ["Info"])
+	_nodes(dir + "wire_net.tscn", ["Info"])
+	_nodes(dir + "device_net.tscn", ["State"])
+	_nodes(dir + "table_net.tscn", ["Info", "Problems"])
 
 	var box := VBoxContainer.new()
 	add_child(box)

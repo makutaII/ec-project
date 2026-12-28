@@ -7,31 +7,25 @@ class_name InfoDevicesTab extends InfoTab
 ## сетей читаются в блоке «Провод» вкладки «Сеть» (InfoWireNetTab). Состояние пульта тоже в «Сети» (InfoSourceNetTab), «Проводка обязательна»
 ## убрана из инфопанели: правило остаётся в правилах электрики (Difficulty, D-17).
 
-var _twist: CheckBox
+## Вид блока в сцене layouts/blocks/wire_settings.tscn (ATTN_17 §17.10, IP5): положение, подписи, подсказки
+const LAYOUT := preload("res://ui/panels/info/layouts/blocks/wire_settings.tscn")
+
+var _twist: BaseButton
 # XX claude-wire W9b: цвет провода
 var _color: OptionButton
 var _syncing := false
 
 
 func _setup() -> void:
-	var box := make_page("Провод")
-	block_heading(box, "Провод", "Удалить провод: Del")
-	_twist = CheckBox.new()
-	_twist.text = "Скрутка"
-	_twist.tooltip_text = "Меняет полярность провода"
+	var layout := make_layout_block(LAYOUT)
+	_twist = layout.get_node("%Twist") as BaseButton
 	_twist.toggled.connect(_on_twist_toggled)
-	box.add_child(_twist)
-	var color_row := HBoxContainer.new()
-	box.add_child(color_row)
-	var color_label := Label.new()
-	color_label.text = "Цвет провода"
-	color_row.add_child(color_label)
-	_color = OptionButton.new()
+	_color = layout.get_node("%Color") as OptionButton
+	_color.clear()   # в сцене образец
 	_color.add_item("Авто", 0)
 	for i in C_Wire.PALETTES.size():
 		_color.add_item(String(C_Wire.PALETTES[i]["name"]), i + 1)
 	_color.item_selected.connect(_on_color_selected)
-	color_row.add_child(_color)
 
 
 func can_show(entity: Entity) -> bool:

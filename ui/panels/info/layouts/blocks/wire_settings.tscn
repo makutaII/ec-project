@@ -1,0 +1,37 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://ui/panels/info/rows/section_head.tscn" id="head"]
+
+[node name="WireSettingsBlock" type="VBoxContainer"]
+offset_right = 340.0
+offset_bottom = 300.0
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Head" parent="." instance=ExtResource("head")]
+layout_mode = 2
+mouse_filter = 1
+tooltip_text = "Удалить провод: Del"
+text = "Провод"
+
+[node name="Twist" type="CheckBox" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Меняет полярность провода"
+text = "Скрутка"
+
+[node name="ColorRow" type="HBoxContainer" parent="."]
+layout_mode = 2
+
+[node name="ColorCaption" type="Label" parent="ColorRow"]
+layout_mode = 2
+theme_type_variation = &"InfoFactCaption"
+text = "Цвет провода"
+
+[node name="Color" type="OptionButton" parent="ColorRow"]
+unique_name_in_owner = true
+layout_mode = 2
+selected = 0
+item_count = 1
+popup/item_0/text = "Авто"
+popup/item_0/id = 0

@@ -6,6 +6,9 @@ class_name InfoDigitalControllerTab extends InfoTab
 ## Встроен в InfoSettingsTab (embed), создаётся кодом. У цифрового контроллера (C_DigitalController): номер, состояние шины, нагрузка к пределу тока, кнопки «Включить / выключить»
 ## и «Сбросить защиту», предел тока, сводка по машинам (едут, стоят, остановлены, в аварии, застряли), список застрявших со временем простоя, статус цифровой системы.
 
+## Вид блока в сцене layouts/blocks/digital_controller.tscn (ATTN_17 §17.10, IP5): положение, подписи, подсказки
+const LAYOUT := preload("res://ui/panels/info/layouts/blocks/digital_controller.tscn")
+
 var _info: Label
 var _limit: SpinBox
 var _list: Label
@@ -13,36 +16,15 @@ var _syncing := false
 
 
 func _setup() -> void:
-	var box := make_page("Цифровой контроллер")
-	block_heading(box, "Цифровой контроллер (Car System)")
-	_info = Label.new()
-	_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_info.custom_minimum_size = Vector2(120, 0)
-	box.add_child(_info)
-	var row := HBoxContainer.new()
-	var lab := Label.new()
-	lab.text = "Предел тока шины, А"
-	row.add_child(lab)
-	_limit = SpinBox.new()
+	var layout := make_layout_block(LAYOUT)
+	_info = layout.get_node("%Info") as Label
+	_limit = layout.get_node("%Limit") as SpinBox
 	_limit.min_value = 0.1
 	_limit.max_value = 20.0
 	_limit.step = 0.1
 	_limit.value_changed.connect(_on_limit_changed)
-	row.add_child(_limit)
-	box.add_child(row)
-	var power_btn := Button.new()
-	power_btn.text = "Включить / выключить"
-	power_btn.pressed.connect(_on_power_pressed)
-	box.add_child(power_btn)
-	var reset_btn := Button.new()
-	reset_btn.text = "Сбросить защиту"
-	reset_btn.pressed.connect(_on_reset_pressed)
-	box.add_child(reset_btn)
-	box.add_child(HSeparator.new())
-	_list = Label.new()
-	_list.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_list.custom_minimum_size = Vector2(120, 0)
-	box.add_child(_list)
+	(layout.get_node("%Power") as BaseButton).pressed.connect(_on_power_pressed)
+	(layout.get_node("%Reset") as BaseButton).pressed.connect(_on_reset_pressed)
 
 
 func can_show(entity: Entity) -> bool:

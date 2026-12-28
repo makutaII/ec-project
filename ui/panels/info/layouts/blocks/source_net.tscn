@@ -1,0 +1,22 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://ui/panels/info/rows/section_head.tscn" id="head"]
+
+[node name="SourceNetBlock" type="VBoxContainer"]
+offset_right = 340.0
+offset_bottom = 300.0
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Head" parent="." instance=ExtResource("head")]
+layout_mode = 2
+text = "Пульт"
+
+[node name="Info" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InfoValue"
+text = "Модель: пульт, источник 1
+Вывод 1: +0%, 0.00 А из 1.0 А, норма"
+custom_minimum_size = Vector2(120, 0)
+autowrap_mode = 3

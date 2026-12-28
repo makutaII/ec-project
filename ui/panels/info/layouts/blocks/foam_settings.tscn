@@ -1,0 +1,60 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://ui/panels/info/rows/section_head.tscn" id="head"]
+
+[node name="FoamSettingsBlock" type="VBoxContainer"]
+offset_right = 340.0
+offset_bottom = 300.0
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Head" parent="." instance=ExtResource("head")]
+layout_mode = 2
+text = "Лист пенопласта"
+
+[node name="LevelsRow" type="HBoxContainer" parent="."]
+layout_mode = 2
+
+[node name="LevelsCaption" type="Label" parent="LevelsRow"]
+layout_mode = 2
+theme_type_variation = &"InfoFactCaption"
+text = "Высота, слоёв"
+
+[node name="Levels" type="SpinBox" parent="LevelsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Верх листа растёт, низ остаётся на месте"
+
+[node name="WallRow" type="HBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="WallCaption" type="Label" parent="WallRow"]
+layout_mode = 2
+theme_type_variation = &"InfoFactCaption"
+text = "Толщина стены, ю"
+
+[node name="Wall" type="SpinBox" parent="WallRow"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="BatterRow" type="HBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="BatterCaption" type="Label" parent="BatterRow"]
+layout_mode = 2
+theme_type_variation = &"InfoFactCaption"
+text = "Уклон"
+
+[node name="Side" type="OptionButton" parent="BatterRow"]
+unique_name_in_owner = true
+layout_mode = 2
+selected = 0
+item_count = 1
+popup/item_0/text = "грань"
+popup/item_0/id = 0
+
+[node name="Batter" type="SpinBox" parent="BatterRow"]
+unique_name_in_owner = true
+layout_mode = 2

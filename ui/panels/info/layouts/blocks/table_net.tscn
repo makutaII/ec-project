@@ -1,0 +1,30 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://ui/panels/info/rows/section_head.tscn" id="head"]
+
+[node name="TableNetBlock" type="VBoxContainer"]
+offset_right = 340.0
+offset_bottom = 300.0
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Head" parent="." instance=ExtResource("head")]
+layout_mode = 2
+text = "Проводка секции"
+
+[node name="Info" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InfoValue"
+text = "Проводка секции: блоков 0, пультов 0, проводов 0"
+custom_minimum_size = Vector2(120, 0)
+autowrap_mode = 3
+
+[node name="Problems" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"LampWarn"
+text = "Проблемы проводки:
+образец"
+custom_minimum_size = Vector2(120, 0)
+autowrap_mode = 3

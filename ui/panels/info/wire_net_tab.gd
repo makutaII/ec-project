@@ -6,16 +6,15 @@ class_name InfoWireNetTab extends InfoTab
 ###########################
 ## Встроен в InfoPowerTab (embed). Скрутку и цвет меняет блок «Провод» во вкладке «Настройки» (InfoDevicesTab).
 
+## Вид блока в сцене layouts/blocks/wire_net.tscn (ATTN_17 §17.10, IP5): положение, подписи, подсказки
+const LAYOUT := preload("res://ui/panels/info/layouts/blocks/wire_net.tscn")
+
 var _info: Label
 
 
 func _setup() -> void:
-	var box := make_page("Провод")
-	block_heading(box, "Провод")
-	_info = Label.new()
-	_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_info.custom_minimum_size = Vector2(120, 0)
-	box.add_child(_info)
+	var layout := make_layout_block(LAYOUT)
+	_info = layout.get_node("%Info") as Label
 
 
 func can_show(entity: Entity) -> bool:

@@ -6,23 +6,17 @@ class_name InfoTableNetTab extends InfoTab
 ###########################
 ## Встроен в InfoPowerTab (embed). Опоры, высоту и проход меняет блок «Стол» во вкладке «Настройки» (InfoTableTab).
 
+## Вид блока в сцене layouts/blocks/table_net.tscn (ATTN_17 §17.10, IP5): положение, подписи, подсказки
+const LAYOUT := preload("res://ui/panels/info/layouts/blocks/table_net.tscn")
+
 var _info: Label
 var _problems: Label
 
 
 func _setup() -> void:
-	var box := make_page("Проводка секции")
-	block_heading(box, "Проводка секции")
-	# XX claude-wire W6: секция хранит проводку: что на ней и что осталось без опоры
-	_info = Label.new()
-	_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_info.custom_minimum_size = Vector2(120, 0)
-	box.add_child(_info)
-	_problems = Label.new()
-	_problems.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_problems.custom_minimum_size = Vector2(120, 0)
-	_problems.add_theme_color_override("font_color", Color(1.0, 0.75, 0.25))
-	box.add_child(_problems)
+	var layout := make_layout_block(LAYOUT)
+	_info = layout.get_node("%Info") as Label
+	_problems = layout.get_node("%Problems") as Label
 
 
 func can_show(entity: Entity) -> bool:

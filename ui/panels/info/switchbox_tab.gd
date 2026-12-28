@@ -6,77 +6,57 @@ class_name InfoSwitchboxTab extends InfoTab
 ## Встроен в InfoSettingsTab (embed). У универсального переключателя, кнопки, реверсора и предохранителя: положение, замена предохранителя, лимит тока, число клемм, вид клемм (рельсы или шина).
 ## Состояние прибора читается в блоке «Прибор» вкладки «Сеть» (InfoDeviceNetTab, W10p).
 
-var _pos_box: HBoxContainer
-var _fuse_box: VBoxContainer
+## Вид блока в сцене layouts/blocks/switchbox.tscn (ATTN_17 §17.10, IP5): положение, подписи, подсказки
+const LAYOUT := preload("res://ui/panels/info/layouts/blocks/switchbox.tscn")
+
+var _pos_box: Control
+## Скрытый образец кнопки положения из сцены и её копии по числу положений
+var _pos_sample: Button
+var _pos_buttons: Array[Button] = []
+var _fuse_box: Control
 var _limit: SpinBox
-var _replace: Button
+var _replace: BaseButton
 # XX claude-wire W6: клеммник: число клемм
-var _count_box: HBoxContainer
+var _count_box: Control
 var _count: SpinBox
 var _count_label: Label
-var _accessory: CheckBox
+var _accessory: BaseButton
 # XX claude-wire W9b: кнопка (с фиксацией) и пульт шины (предел тока вывода)
-var _latching: CheckBox
-var _limit_box: HBoxContainer
+var _latching: BaseButton
+var _limit_box: Control
 var _out_limit: SpinBox
 var _syncing := false
 
 
 func _setup() -> void:
-	var box := make_page("Коммутатор")
-	block_heading(box, "Коммутатор")
-	_pos_box = HBoxContainer.new()
-	box.add_child(_pos_box)
-
-	_fuse_box = VBoxContainer.new()
-	box.add_child(_fuse_box)
-	var row := HBoxContainer.new()
-	_fuse_box.add_child(row)
-	var l := Label.new()
-	l.text = "Лимит, А"
-	row.add_child(l)
-	_limit = SpinBox.new()
+	var layout := make_layout_block(LAYOUT)
+	_pos_box = layout.get_node("%PosBox") as Control
+	_pos_sample = layout.get_node("%PosSample") as Button
+	_pos_sample.hide()
+	_fuse_box = layout.get_node("%FuseBox") as Control
+	_limit = layout.get_node("%Limit") as SpinBox
 	_limit.min_value = 0.1
 	_limit.max_value = 10.0
 	_limit.step = 0.1
 	_limit.value_changed.connect(_on_limit_changed)
-	row.add_child(_limit)
-	_replace = Button.new()
-	_replace.text = "Заменить предохранитель"
+	_replace = layout.get_node("%Replace") as BaseButton
 	_replace.pressed.connect(_on_replace)
-	_fuse_box.add_child(_replace)
-
 	# строка параметров устройства: число клемм, входов или выводов; вид клемм; с фиксацией (кнопка); предел вывода (пульт шины)
-	_count_box = HBoxContainer.new()
-	box.add_child(_count_box)
-	_count_label = Label.new()
-	_count_box.add_child(_count_label)
-	_count = SpinBox.new()
+	_count_box = layout.get_node("%CountRow") as Control
+	_count_label = layout.get_node("%CountLabel") as Label
+	_count = layout.get_node("%Count") as SpinBox
 	_count.step = 1
 	_count.value_changed.connect(_on_count_changed)
-	_count_box.add_child(_count)
-	_latching = CheckBox.new()
-	_latching.text = "С фиксацией"
-	_latching.tooltip_text = "Кнопка с фиксацией: нажатие переключает. Без фиксации: замыкает на 0.4 с"
+	_latching = layout.get_node("%Latching") as BaseButton
 	_latching.toggled.connect(_on_latching_toggled)
-	_count_box.add_child(_latching)
-	_accessory = CheckBox.new()
-	_accessory.text = "Шина 12 В"
-	_accessory.tooltip_text = "Клеммы на шину аксессуаров (дома, лампы, приводы) вместо рельсовой проводки. Менять можно, пока нет проводов"
+	_accessory = layout.get_node("%Accessory") as BaseButton
 	_accessory.toggled.connect(_on_accessory_toggled)
-	_count_box.add_child(_accessory)
-	_limit_box = HBoxContainer.new()
-	box.add_child(_limit_box)
-	var ol := Label.new()
-	ol.text = "Предел вывода, А"
-	_limit_box.add_child(ol)
-	_out_limit = SpinBox.new()
+	_limit_box = layout.get_node("%OutRow") as Control
+	_out_limit = layout.get_node("%OutLimit") as SpinBox
 	_out_limit.min_value = C_BusSource.MIN_LIMIT
 	_out_limit.max_value = C_BusSource.MAX_LIMIT
 	_out_limit.step = 0.1
 	_out_limit.value_changed.connect(_on_out_limit_changed)
-	_limit_box.add_child(_out_limit)
-
 
 
 func can_show(entity: Entity) -> bool:
@@ -94,14 +74,17 @@ func _on_bind() -> void:
 
 ## Кнопки положений: по числу положений прибора (у переключателя оно меняется с числом входов)
 func _build_positions(dev: C_PowerDevice) -> void:
-	for c in _pos_box.get_children():
+	for c in _pos_buttons:
 		_pos_box.remove_child(c)
 		c.queue_free()
+	_pos_buttons.clear()
 	for i in dev.positions():
-		var b := Button.new()
+		var b := _pos_sample.duplicate() as Button
+		b.show()
 		b.text = dev.pos_text(i)
 		b.pressed.connect(_on_pos.bind(i))
 		_pos_box.add_child(b)
+		_pos_buttons.append(b)
 
 
 func _dev() -> C_PowerDevice:
@@ -112,7 +95,7 @@ func refresh() -> void:
 	var dev := _dev()
 	if dev == null:
 		return
-	if _pos_box.get_child_count() != dev.positions():
+	if _pos_buttons.size() != dev.positions():
 		_build_positions(dev)
 	var fuse := dev as C_Fuse
 	_fuse_box.visible = fuse != null

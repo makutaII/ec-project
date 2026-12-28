@@ -8,6 +8,9 @@ class_name InfoRoadControllerTab extends InfoTab
 ## там же в подвале «Сбросить защиту шины» (W10o, D-14).
 ## Подключение навесов делается у самого сегмента (блок «Навесы», строка «Питание от»).
 
+## Вид блока в сцене layouts/blocks/road_controller.tscn (ATTN_17 §17.10, IP5): положение, подписи, подсказки
+const LAYOUT := preload("res://ui/panels/info/layouts/blocks/road_controller.tscn")
+
 var _info: Label
 var _limit: SpinBox
 var _list: Label
@@ -19,74 +22,42 @@ var _ta_label: Label
 var _ta: SpinBox
 var _tb_label: Label
 var _tb: SpinBox
+var _ta_row: Control
+var _tb_row: Control
 var _prog_sig := ""
 
 
 func _setup() -> void:
-	var box := make_page("Контроллер дорог")
-	block_heading(box, "Контроллер дорог")
-	_info = Label.new()
-	_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_info.custom_minimum_size = Vector2(120, 0)
-	box.add_child(_info)
-	var row := HBoxContainer.new()
-	var lab := Label.new()
-	lab.text = "Предел тока шины, А"
-	row.add_child(lab)
-	_limit = SpinBox.new()
-	_limit.tooltip_text = "Шина отключается защитой, когда нагрузка превышает предел"
+	var layout := make_layout_block(LAYOUT)
+	_info = layout.get_node("%Info") as Label
+	_limit = layout.get_node("%Limit") as SpinBox
 	_limit.min_value = 0.1
 	_limit.max_value = 20.0
 	_limit.step = 0.1
 	_limit.value_changed.connect(_on_limit_changed)
-	row.add_child(_limit)
-	box.add_child(row)
-	var power_btn := Button.new()
-	power_btn.text = "Включить / выключить шину"
-	power_btn.tooltip_text = "Включает и выключает шину контроллера. Если шина отключена защитой, сначала сбрасывает защиту"
-	power_btn.pressed.connect(_on_power_pressed)
-	box.add_child(power_btn)
-	var psep := HSeparator.new()
-	box.add_child(psep)
-	var prow := HBoxContainer.new()
-	var plab := Label.new()
-	plab.text = "Программа"
-	prow.add_child(plab)
-	_prog_opt = OptionButton.new()
+	(layout.get_node("%Power") as BaseButton).pressed.connect(_on_power_pressed)
+	_prog_opt = layout.get_node("%Program") as OptionButton
+	_prog_opt.clear()   # в сцене образец
 	_prog_opt.item_selected.connect(_on_program_selected)
-	prow.add_child(_prog_opt)
-	box.add_child(prow)
-	var arow := HBoxContainer.new()
-	_ta_label = Label.new()
-	arow.add_child(_ta_label)
-	_ta = _make_time_spin()
+	_ta_row = layout.get_node("%TimeARow") as Control
+	_ta_label = layout.get_node("%TimeALabel") as Label
+	_ta = layout.get_node("%TimeA") as SpinBox
+	_setup_time_spin(_ta)
 	_ta.value_changed.connect(_on_time_a_changed)
-	arow.add_child(_ta)
-	box.add_child(arow)
-	var brow := HBoxContainer.new()
-	_tb_label = Label.new()
-	brow.add_child(_tb_label)
-	_tb = _make_time_spin()
+	_tb_row = layout.get_node("%TimeBRow") as Control
+	_tb_label = layout.get_node("%TimeBLabel") as Label
+	_tb = layout.get_node("%TimeB") as SpinBox
+	_setup_time_spin(_tb)
 	_tb.value_changed.connect(_on_time_b_changed)
-	brow.add_child(_tb)
-	box.add_child(brow)
-	_prog_state = Label.new()
-	_prog_state.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_prog_state.custom_minimum_size = Vector2(120, 0)
-	box.add_child(_prog_state)
-	_list = Label.new()
-	_list.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_list.custom_minimum_size = Vector2(120, 0)
-	box.add_child(_list)
+	_prog_state = layout.get_node("%ProgState") as Label
+	_list = layout.get_node("%List") as Label
 
 
-func _make_time_spin() -> SpinBox:
-	var sp := SpinBox.new()
+func _setup_time_spin(sp: SpinBox) -> void:
 	sp.min_value = 0.5
 	sp.max_value = 120.0
 	sp.step = 0.5
 	sp.suffix = "с"
-	return sp
 
 
 func can_show(entity: Entity) -> bool:
@@ -166,8 +137,8 @@ func _sync_program(c: C_RoadController) -> void:
 	_prog_opt.tooltip_text = p.description()   # описание программы подсказкой на списке
 	_ta_label.text = p.label_a()
 	_tb_label.text = p.label_b()
-	_ta_label.get_parent().visible = p.label_a() != ""
-	_tb_label.get_parent().visible = p.label_b() != ""
+	_ta_row.visible = p.label_a() != ""
+	_tb_row.visible = p.label_b() != ""
 	_ta.set_value_no_signal(p.time_a)
 	_tb.set_value_no_signal(p.time_b)
 	var st := p.status()

@@ -1,0 +1,103 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://ui/panels/info/rows/section_head.tscn" id="head"]
+
+[node name="RoadControllerBlock" type="VBoxContainer"]
+offset_right = 340.0
+offset_bottom = 300.0
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Head" parent="." instance=ExtResource("head")]
+layout_mode = 2
+text = "Контроллер дорог"
+
+[node name="Info" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InfoValue"
+text = "Номер контроллера: 1"
+custom_minimum_size = Vector2(120, 0)
+autowrap_mode = 3
+
+[node name="LimitRow" type="HBoxContainer" parent="."]
+layout_mode = 2
+
+[node name="LimitCaption" type="Label" parent="LimitRow"]
+layout_mode = 2
+theme_type_variation = &"InfoFactCaption"
+text = "Предел тока шины, А"
+
+[node name="Limit" type="SpinBox" parent="LimitRow"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Шина отключается защитой, когда нагрузка превышает предел"
+
+[node name="Power" type="Button" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Включает и выключает шину контроллера. Если шина отключена защитой, сначала сбрасывает защиту"
+text = "Включить / выключить шину"
+
+[node name="Separator" type="HSeparator" parent="."]
+layout_mode = 2
+
+[node name="ProgRow" type="HBoxContainer" parent="."]
+layout_mode = 2
+
+[node name="ProgCaption" type="Label" parent="ProgRow"]
+layout_mode = 2
+theme_type_variation = &"InfoFactCaption"
+text = "Программа"
+
+[node name="Program" type="OptionButton" parent="ProgRow"]
+unique_name_in_owner = true
+layout_mode = 2
+selected = 0
+item_count = 1
+popup/item_0/text = "программа"
+popup/item_0/id = 0
+
+[node name="TimeARow" type="HBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="TimeALabel" type="Label" parent="TimeARow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InfoFactCaption"
+text = "Время A"
+
+[node name="TimeA" type="SpinBox" parent="TimeARow"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="TimeBRow" type="HBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="TimeBLabel" type="Label" parent="TimeBRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InfoFactCaption"
+text = "Время B"
+
+[node name="TimeB" type="SpinBox" parent="TimeBRow"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="ProgState" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InfoValue"
+text = "состояние программы"
+custom_minimum_size = Vector2(120, 0)
+autowrap_mode = 3
+
+[node name="List" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InfoValue"
+text = "Подключено сегментов: 0"
+custom_minimum_size = Vector2(120, 0)
+autowrap_mode = 3

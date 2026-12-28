@@ -7,61 +7,44 @@ class_name InfoFoamSettingsTab extends InfoTab
 ## Встроен в InfoSettingsTab (embed). Виден только у настоящего листа (C_TerrainLayer без C_Ghost). Стадия отделки осталась во вкладке «Вид»
 ## (InfoTerrainTab). Причина отказа в изменении толщины идёт в подвал вкладки.
 
+## Вид блока в сцене layouts/blocks/foam_settings.tscn (ATTN_17 §17.10, IP5): положение, подписи, подсказки
+const LAYOUT := preload("res://ui/panels/info/layouts/blocks/foam_settings.tscn")
+
 var _levels_spin: SpinBox
-var _wall_row: HBoxContainer
+var _wall_row: Control
 var _wall_spin: SpinBox
-var _batter_box: HBoxContainer
+var _batter_box: Control
 var _side_opt: OptionButton
 var _batter_spin: SpinBox
 var _sides: Array = []
 
 
 func _setup() -> void:
-	var box := make_page("Лист")
-	block_heading(box, "Лист пенопласта")
-	# XX claude-terra 13.2 B4: толщина листа в слоях (верх растёт, низ на месте)
-	var row := HBoxContainer.new()
-	var row_lbl := Label.new()
-	row_lbl.text = "Высота, слоёв  "
-	row.add_child(row_lbl)
-	_levels_spin = SpinBox.new()
+	var layout := make_layout_block(LAYOUT)
+	_levels_spin = layout.get_node("%Levels") as SpinBox
 	_levels_spin.min_value = 1
 	_levels_spin.max_value = C_TerrainLayer.MAX_LEVELS
 	_levels_spin.step = 1
 	_levels_spin.rounded = true
-	_levels_spin.tooltip_text = "Верх листа растёт, низ остаётся на месте"
 	_levels_spin.value_changed.connect(_on_levels_changed)
-	row.add_child(_levels_spin)
-	box.add_child(row)
+	_wall_row = layout.get_node("%WallRow") as Control
+	_wall_spin = layout.get_node("%Wall") as SpinBox
 	# ATTN_31 TM5: толщина стены (только у листа с флагом «Стена»)
-	_wall_row = HBoxContainer.new()
-	var wall_lbl := Label.new()
-	wall_lbl.text = "Толщина стены, ю  "
-	_wall_row.add_child(wall_lbl)
-	_wall_spin = SpinBox.new()
 	_wall_spin.min_value = C_TerrainLayer.WALL_THICK_MIN
 	_wall_spin.max_value = C_TerrainLayer.WALL_THICK_MAX
 	_wall_spin.step = 0.5
 	_wall_spin.value_changed.connect(_on_wall_changed)
-	_wall_row.add_child(_wall_spin)
-	box.add_child(_wall_row)
-	# ATTN_31 TM9: уклон граней стены (контур это верх)
-	_batter_box = HBoxContainer.new()
-	var batter_lbl := Label.new()
-	batter_lbl.text = "Уклон  "
-	_batter_box.add_child(batter_lbl)
-	_side_opt = OptionButton.new()
+	_batter_box = layout.get_node("%BatterRow") as Control
+	_side_opt = layout.get_node("%Side") as OptionButton
+	_side_opt.clear()   # в сцене образец
 	_side_opt.focus_mode = Control.FOCUS_NONE
 	_side_opt.item_selected.connect(_on_side_selected)
-	_batter_box.add_child(_side_opt)
-	_batter_spin = SpinBox.new()
+	_batter_spin = layout.get_node("%Batter") as SpinBox
 	_batter_spin.min_value = 0.0
 	_batter_spin.max_value = C_TerrainLayer.BATTER_MAX
 	_batter_spin.step = 1.0
 	_batter_spin.suffix = "°"
 	_batter_spin.value_changed.connect(_on_batter_changed)
-	_batter_box.add_child(_batter_spin)
-	box.add_child(_batter_box)
 
 
 func can_show(entity: Entity) -> bool:

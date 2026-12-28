@@ -1,0 +1,82 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://ui/panels/info/rows/section_head.tscn" id="head"]
+
+[node name="SwitchboxBlock" type="VBoxContainer"]
+offset_right = 340.0
+offset_bottom = 300.0
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Head" parent="." instance=ExtResource("head")]
+layout_mode = 2
+text = "Коммутатор"
+
+[node name="PosBox" type="HBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="PosSample" type="Button" parent="PosBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Положение"
+
+[node name="FuseBox" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LimitRow" type="HBoxContainer" parent="FuseBox"]
+layout_mode = 2
+
+[node name="LimitCaption" type="Label" parent="FuseBox/LimitRow"]
+layout_mode = 2
+theme_type_variation = &"InfoFactCaption"
+text = "Лимит, А"
+
+[node name="Limit" type="SpinBox" parent="FuseBox/LimitRow"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Replace" type="Button" parent="FuseBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Заменить предохранитель"
+
+[node name="CountRow" type="HBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="CountLabel" type="Label" parent="CountRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InfoFactCaption"
+text = "Клемм"
+
+[node name="Count" type="SpinBox" parent="CountRow"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Latching" type="CheckBox" parent="CountRow"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Кнопка с фиксацией: нажатие переключает. Без фиксации: замыкает на 0.4 с"
+text = "С фиксацией"
+
+[node name="Accessory" type="CheckBox" parent="CountRow"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Клеммы на шину аксессуаров (дома, лампы, приводы) вместо рельсовой проводки. Менять можно, пока нет проводов"
+text = "Шина 12 В"
+
+[node name="OutRow" type="HBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="OutCaption" type="Label" parent="OutRow"]
+layout_mode = 2
+theme_type_variation = &"InfoFactCaption"
+text = "Предел вывода, А"
+
+[node name="OutLimit" type="SpinBox" parent="OutRow"]
+unique_name_in_owner = true
+layout_mode = 2

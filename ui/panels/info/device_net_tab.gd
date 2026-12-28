@@ -6,16 +6,15 @@ class_name InfoDeviceNetTab extends InfoTab
 ###########################
 ## Встроен в InfoPowerTab (embed). Только чтение: положения, лимит, число клемм меняет блок «Коммутатор» во вкладке «Настройки».
 
+## Вид блока в сцене layouts/blocks/device_net.tscn (ATTN_17 §17.10, IP5): положение, подписи, подсказки
+const LAYOUT := preload("res://ui/panels/info/layouts/blocks/device_net.tscn")
+
 var _state: Label
 
 
 func _setup() -> void:
-	var box := make_page("Прибор")
-	block_heading(box, "Прибор")
-	_state = Label.new()
-	_state.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_state.custom_minimum_size = Vector2(120, 0)
-	box.add_child(_state)
+	var layout := make_layout_block(LAYOUT)
+	_state = layout.get_node("%State") as Label
 
 
 func can_show(entity: Entity) -> bool:
