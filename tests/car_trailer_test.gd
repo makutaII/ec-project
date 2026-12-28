@@ -61,4 +61,24 @@ func _ready() -> void:
 	await _frames(3)
 	check("тягач опрокинулся: прицеп отцепился", not t.is_coupled())
 
+	# Дорога над столом: пол на 0.8 ниже машин (как под щелью стыка), прицеп не должен проваливаться на него
+	var floor_body := StaticBody3D.new()
+	floor_body.collision_layer = Global.active_layers([&"ground"])
+	var shape := CollisionShape3D.new()
+	var slab := BoxShape3D.new()
+	slab.size = Vector3(60, 0.2, 60)
+	shape.shape = slab
+	floor_body.add_child(shape)
+	add_child(floor_body)
+	floor_body.global_position = Vector3(200, 4.1, 0)
+	var truck2 := _spawn(TRUCK, Vector3(200, 5, 0))
+	var trailer2 := _spawn(TRAILER, Vector3(200, 5, 9.5))
+	await _frames(6)
+	var lowest := 100.0
+	for i in 120:
+		truck2.global_position += Vector3(0, 0, -0.1)
+		await get_tree().physics_frame
+		lowest = minf(lowest, trailer2.global_position.y)
+	check("без дороги под осью прицеп держит высоту тягача", lowest > 4.95)
+
 	print("== Итого: %s" % ("всё прошло" if _fails == 0 else "провалено проверок: %d" % _fails))

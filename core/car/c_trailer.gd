@@ -18,10 +18,16 @@ const HITCH_HEIGHT := 0.8
 ## Крюк ушёл дальше этого за кадр: тягача переставили, прицеп встаёт прямо за ним
 const JUMP := 5.0
 const LOAD_FRAMES := 30
+## След тягача: шаг записи и сколько точек хранить (хватает на самый длинный полуприцеп и задний ход)
+const TRAIL_STEP := 0.25
+const TRAIL_POINTS := 160
+## Точка следа дальше этого по высоте от оси это другой уровень (мост над дорогой)
+const TRAIL_LEVEL := 1.5
 
 var tractor: Entity
 var speed := 0.0                # вдоль носа со знаком, ю/с: вращение колёс
 var _axle := Vector3.ZERO       # ось в мире
+var _trail := PackedVector3Array()   # где прошёл тягач: по нему высота оси, а не лучом (на стыках луч проходит мимо дороги)
 var _pending := true            # ещё не решено, сцепляться или стать телом
 var _frames := 0
 var _want_at := Vector3.INF     # из сейва: где стоял тягач
@@ -161,7 +167,10 @@ func _link_bodies(on: bool) -> void:
 func _stand_behind() -> void:
 	var fwd := _flat(-tractor.global_basis.z, Vector3.FORWARD)
 	var hitch := tractor.global_transform * hitch_point(tractor)
-	_axle = hitch - fwd * absf(axle_point().z - coupler_point().z)
+	var arm := absf(axle_point().z - coupler_point().z)
+	_axle = hitch - fwd * arm
+	_axle.y = _surface_near(_axle, arm)
+	_trail = PackedVector3Array([_axle, tractor.global_position])
 	_follow(0.0)
 
 
@@ -177,6 +186,40 @@ func _surface(at: Vector3, fallback: float) -> float:
 	return hit.position.y if not hit.is_empty() else fallback
 
 
+## Поверхность под точкой, если она на уровне тягача (подъём до 12%), иначе уровень тягача: под мостом и в щели стыка стол не в счёт
+func _surface_near(at: Vector3, arm: float) -> float:
+	var level := tractor.global_position.y
+	var y := _surface(at, level)
+	return y if absf(y - level) <= 0.1 + arm * 0.12 else level
+
+
+func _record(at: Vector3) -> void:
+	if not _trail.is_empty() and _trail[_trail.size() - 1].distance_to(at) < TRAIL_STEP:
+		return
+	_trail.append(at)
+	if _trail.size() > TRAIL_POINTS:
+		_trail.remove_at(0)
+
+
+## Высота оси: ближайшая по плану точка следа на том же уровне. Следа рядом нет: поверхность под осью
+func _trail_height(at: Vector3, arm: float) -> float:
+	var best := arm
+	var res := NAN
+	var p := Vector2(at.x, at.z)
+	for i in range(_trail.size() - 1):
+		var a := _trail[i]
+		var b := _trail[i + 1]
+		var a2 := Vector2(a.x, a.z)
+		var seg := Vector2(b.x, b.z) - a2
+		var k := clampf((p - a2).dot(seg) / maxf(seg.length_squared(), 0.0001), 0.0, 1.0)
+		var d := p.distance_to(a2 + seg * k)
+		var y := lerpf(a.y, b.y, k)
+		if d < best and absf(y - _axle.y) < TRAIL_LEVEL:
+			best = d
+			res = y
+	return res if not is_nan(res) else _surface_near(at, arm)
+
+
 ## Один шаг трактрисы: петля на крюке, ось смотрит на неё
 func _follow(delta: float) -> void:
 	var cp := coupler_point()
@@ -190,7 +233,8 @@ func _follow(delta: float) -> void:
 		dir = lead.rotated(Vector3.UP, clampf(angle, -MAX_ANGLE, MAX_ANGLE))
 	var flat := absf(arm.z)
 	var axle := hitch - dir * flat
-	axle.y = _surface(axle, tractor.global_position.y)
+	_record(tractor.global_position)
+	axle.y = _trail_height(axle, arm.length())
 	var rise := clampf(hitch.y - axle.y, -arm.length() * 0.7, arm.length() * 0.7)
 	var run := sqrt(maxf(arm.length_squared() - rise * rise, 0.01))
 	var pitch := atan2(rise, run) - atan2(arm.y, -arm.z)
