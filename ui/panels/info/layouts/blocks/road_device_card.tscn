@@ -1,0 +1,99 @@
+[gd_scene format=3]
+
+[node name="RoadDeviceCard" type="FoldableContainer"]
+offset_right = 340.0
+offset_bottom = 220.0
+size_flags_horizontal = 3
+title = "Навес"
+
+[node name="Body" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="TitleRow" type="HBoxContainer" parent="Body"]
+layout_mode = 2
+
+[node name="Title" type="Label" parent="Body/TitleRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InfoValue"
+text = "Навес"
+mouse_filter = 1
+
+[node name="Spacer" type="Control" parent="Body/TitleRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Remove" type="Button" parent="Body/TitleRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Убрать"
+
+[node name="PosRow" type="HBoxContainer" parent="Body"]
+layout_mode = 2
+
+[node name="PosCaption" type="Label" parent="Body/PosRow"]
+layout_mode = 2
+theme_type_variation = &"InfoFactCaption"
+text = "Положение, ю"
+
+[node name="Pos" type="SpinBox" parent="Body/PosRow"]
+unique_name_in_owner = true
+layout_mode = 2
+step = 0.1
+
+[node name="PosStart" type="Button" parent="Body/PosRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Начало"
+
+[node name="PosMid" type="Button" parent="Body/PosRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Середина"
+
+[node name="PosEnd" type="Button" parent="Body/PosRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Конец"
+
+[node name="RouteRow" type="HBoxContainer" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="RouteCaption" type="Label" parent="Body/RouteRow"]
+layout_mode = 2
+theme_type_variation = &"InfoFactCaption"
+text = "Маршрут"
+
+[node name="Route" type="OptionButton" parent="Body/RouteRow"]
+unique_name_in_owner = true
+layout_mode = 2
+selected = 0
+item_count = 1
+popup/item_0/text = "Любой"
+popup/item_0/id = 0
+
+[node name="GroupRow" type="HBoxContainer" parent="Body"]
+layout_mode = 2
+
+[node name="GroupCaption" type="Label" parent="Body/GroupRow"]
+layout_mode = 2
+theme_type_variation = &"InfoFactCaption"
+text = "Группа"
+
+[node name="Group" type="LineEdit" parent="Body/GroupRow"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(120, 0)
+placeholder_text = "связь по метке"
+
+[node name="Params" type="VBoxContainer" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Status" type="Label" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InfoNote"
+text = "свободен; шина есть"

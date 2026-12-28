@@ -4,104 +4,64 @@ class_name InfoRoadVehicleTab extends InfoTab
 ###########################
 ## Блок «Машина» во вкладке «Настройки» (ATTN_28, CS4g)
 ###########################
-## Встроен в InfoSettingsTab (embed), создаётся кодом. У машины с C_RoadVehicle: состояние, скорость и флаги-магниты. Флаги по умолчанию из паспорта (CarConfig.flags),
+## Встроен в InfoSettingsTab (embed), вид в сценах layouts/blocks/road_vehicle.tscn и car_device_card.tscn (ATTN_17 §17.10, IP5). У машины с C_RoadVehicle: состояние, скорость и флаги-магниты. Флаги по умолчанию из паспорта (CarConfig.flags),
 ## здесь их можно назначить своей машине (bus1, bus2 и так далее): сенсор ловит машину по флагу, который записан в его настройках, и передаёт сигнал в свою группу.
+
+const LAYOUT := preload("res://ui/panels/info/layouts/blocks/road_vehicle.tscn")
+const DEVICE_CARD := preload("res://ui/panels/info/layouts/blocks/car_device_card.tscn")
 
 var _info: Label
 var _flags: LineEdit
 var _syncing := false
-var _charge_btn: Button   # XX claude-car CS6 D4: ручная зарядка
+var _charge_btn: BaseButton   # XX claude-car CS6 D4: ручная зарядка
 var _motor_btn: Button    # ATTN_28: выключатель мотора вне дороги
 ## XX claude-car CS6 D2: блок «Устройства» (карточки по списку C_RoadVehicle.devices, перестраиваются по devices_version)
-var _dev_list: VBoxContainer
+var _dev_list: Control
 var _dev_add: OptionButton
-var _dev_reset: Button
+var _dev_reset: BaseButton
 var _dev_hint: Label
+var _dev_empty: Control
 var _dev_ver := -1
 ## Свет машины: по строке на группу ламп (C_CarSignals)
-var _light_box: VBoxContainer
-var _light_opts: Dictionary = {}   # StringName группы -> OptionButton
-var _power_btn: CheckButton
+var _light_box: Control
+var _power_btn: BaseButton
 
 
 func _setup() -> void:
-	var box := make_page("Машина")
-	block_heading(box, "Машина")
-	_info = Label.new()
-	_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_info.custom_minimum_size = Vector2(120, 0)
-	box.add_child(_info)
-	var row := HBoxContainer.new()
-	var lab := Label.new()
-	lab.text = "Флаги"
-	row.add_child(lab)
-	_flags = LineEdit.new()
-	_flags.custom_minimum_size.x = 140.0
+	var layout := make_layout_block(LAYOUT)
+	_info = layout.get_node("%Info") as Label
+	_flags = layout.get_node("%Flags") as LineEdit
 	_flags.text_submitted.connect(_on_flags_submitted)
 	_flags.focus_exited.connect(_on_flags_exited)
-	row.add_child(_flags)
-	box.add_child(row)
-	var reset := Button.new()
-	reset.text = "Флаги как в паспорте"
-	reset.tooltip_text = "Возвращает флаги из паспорта машины (CarConfig.flags)"
-	reset.pressed.connect(_on_reset_pressed)
-	box.add_child(reset)
-	_charge_btn = Button.new()
-	_charge_btn.text = "Зарядить аккумулятор"
-	_charge_btn.tooltip_text = "Ручная зарядка: заряд до 100 %"
+	(layout.get_node("%FlagsReset") as BaseButton).pressed.connect(_on_reset_pressed)
+	_charge_btn = layout.get_node("%Charge") as BaseButton
 	_charge_btn.pressed.connect(func() -> void:
 		var vv := _veh()
 		if vv != null:
 			vv.set_charge(1.0))
-	box.add_child(_charge_btn)
-	_motor_btn = Button.new()
-	_motor_btn.tooltip_text = "Мотор машины вне дороги: включённый толкает её по столу"
+	_motor_btn = layout.get_node("%Motor") as Button
 	_motor_btn.pressed.connect(func() -> void:
 		var vv := _veh()
 		if vv != null:
 			vv.set_table_motor(not vv.table_motor_running())
 			refresh())
-	box.add_child(_motor_btn)
-	_power_btn = CheckButton.new()
-	_power_btn.text = "Машина включена"
-	_power_btn.tooltip_text = "Выключатель: выключенная машина не едет и не светит. То же кликом по выключателю на крыше выделенной машины"
+	_power_btn = layout.get_node("%Power") as BaseButton
 	_power_btn.toggled.connect(func(on: bool) -> void:
 		var vv := _veh()
 		if vv != null:
 			vv.power_on = on)
-	box.add_child(_power_btn)
-	var back := Button.new()
-	back.text = "Сдать назад"
-	back.tooltip_text = "Короткий задний ход по той же полосе, потом машина едет дальше. Того, что сзади, она не видит"
-	back.pressed.connect(func() -> void:
+	(layout.get_node("%Reverse") as BaseButton).pressed.connect(func() -> void:
 		var vv := _veh()
 		if vv != null and not vv.start_reverse():
 			Toasts.say("Задний ход: машина должна быть на дороге с тянущим мотором", Toasts.WARN))
-	box.add_child(back)
-	_light_box = VBoxContainer.new()
-	box.add_child(_light_box)
-	# XX claude-car CS6 D2: устройства машины
-	block_heading(box, "Устройства машины")
-	_dev_hint = Label.new()
-	_dev_hint.theme_type_variation = &"LabelDim"
-	_dev_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_dev_hint.custom_minimum_size = Vector2(120, 0)
-	box.add_child(_dev_hint)
-	_dev_list = VBoxContainer.new()
-	_dev_list.add_theme_constant_override("separation", 8)
-	box.add_child(_dev_list)
-	var arow := HBoxContainer.new()
-	_dev_add = OptionButton.new()
-	arow.add_child(_dev_add)
-	var abtn := Button.new()
-	abtn.text = "Установить"
-	abtn.pressed.connect(_on_dev_add_pressed)
-	arow.add_child(abtn)
-	box.add_child(arow)
-	_dev_reset = Button.new()
-	_dev_reset.text = "Устройства как в паспорте"
+	_light_box = layout.get_node("%LightBox") as Control
+	_dev_hint = layout.get_node("%DevHint") as Label
+	_dev_empty = layout.get_node("%DevEmpty") as Control
+	_dev_list = layout.get_node("%DevList") as Control
+	_dev_add = layout.get_node("%DevAdd") as OptionButton
+	(layout.get_node("%DevInstall") as BaseButton).pressed.connect(_on_dev_add_pressed)
+	_dev_reset = layout.get_node("%DevReset") as BaseButton
 	_dev_reset.pressed.connect(_on_dev_reset_pressed)
-	box.add_child(_dev_reset)
 
 
 func can_show(entity: Entity) -> bool:
@@ -190,7 +150,6 @@ func _rebuild_lights() -> void:
 	for c in _light_box.get_children():
 		_light_box.remove_child(c)
 		c.queue_free()
-	_light_opts.clear()
 	var sig := _signals()
 	if sig == null:
 		return
@@ -199,47 +158,30 @@ func _rebuild_lights() -> void:
 		return
 	block_heading(_light_box, "Свет")
 	for g in groups:
-		var row := HBoxContainer.new()
-		var lab := Label.new()
-		lab.text = CarLights.GROUP_TITLES[g]
-		lab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(lab)
-		var opt := OptionButton.new()
-		for t in ["Авто", "Вкл", "Выкл"]:   # порядок CarLights.Mode
-			opt.add_item(t)
-		opt.select(sig.mode_of(g))
-		opt.item_selected.connect(_on_light_mode.bind(g))
-		row.add_child(opt)
-		_light_box.add_child(row)
-		_light_opts[g] = opt
+		InfoSectionView.list_row(_light_box, CarLights.GROUP_TITLES[g], ["Авто", "Вкл", "Выкл"],   # порядок CarLights.Mode
+				sig.mode_of(g), _on_light_mode.bind(g))
 	_add_gain_rows(sig)
 
 
 ## Яркость по группам ламп, как слайдеры света у вагона
 func _add_gain_rows(sig: C_CarSignals) -> void:
-	var head := Label.new()
-	head.text = "Яркость"
-	head.theme_type_variation = &"LabelDim"
-	_light_box.add_child(head)
+	_light_box.add_child(InfoSectionView.make_head("Яркость"))
 	for g in CarLights.GAIN_GROUPS:
 		if not sig.roles.any(func(id: StringName) -> bool: return CarLights.gain_group(String(id)) == g):
 			continue
-		var row := HBoxContainer.new()
-		var lab := Label.new()
-		lab.text = CarLights.GAIN_TITLES[g]
-		lab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(lab)
-		var slider := HSlider.new()
+		var row := (InfoSectionView.ROWS[&"slider"] as PackedScene).instantiate() as InfoRow
+		row.caption = CarLights.GAIN_TITLES[g]
+		var spin := row.get_node_or_null("%Spin") as Control
+		if spin != null:
+			spin.hide()
+		var slider := row.get_node("%Control") as Range
 		slider.max_value = LightConfig.GAIN_MAX
 		slider.step = 0.05
-		slider.custom_minimum_size.x = 80
-		slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		slider.set_value_no_signal(sig.gain_of(g))
 		slider.value_changed.connect(func(v: float) -> void:
 			var s := _signals()
 			if s != null:
 				s.set_gain(g, v))
-		row.add_child(slider)
 		_light_box.add_child(row)
 
 
@@ -260,11 +202,7 @@ func _rebuild_devices(v: C_RoadVehicle) -> void:
 	var list := v.devices()
 	_dev_hint.text = ("Устройства назначены в игре." if v.has_custom_devices() else "Устройства из паспорта.") \
 			+ (" Цифровая машина." if v.is_digital() else " Аналоговая машина, слепая.")
-	if list.is_empty():
-		var empty := Label.new()
-		empty.text = "Устройств нет"
-		empty.theme_type_variation = &"LabelDim"
-		_dev_list.add_child(empty)
+	_dev_empty.visible = list.is_empty()
 	for d in list:
 		_dev_list.add_child(_build_device(v, d))
 	_dev_add.clear()
@@ -277,46 +215,18 @@ func _rebuild_devices(v: C_RoadVehicle) -> void:
 
 
 func _build_device(v: C_RoadVehicle, d: CarDeviceConfig) -> Control:
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 2)
-	var head := HBoxContainer.new()
-	var name_l := Label.new()
-	name_l.text = String(CarDeviceConfig.NAMES.get(d.kind(), d.kind()))
-	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(name_l)
-	var del := Button.new()
-	del.text = "Снять"
-	del.pressed.connect(_on_dev_remove_pressed.bind(d.kind()))
-	head.add_child(del)
-	box.add_child(head)
-	var hint := Label.new()
-	hint.text = String(CarDeviceConfig.HINTS.get(d.kind(), ""))
-	hint.theme_type_variation = &"LabelDim"
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.custom_minimum_size = Vector2(120, 0)
-	box.add_child(hint)
+	var card := DEVICE_CARD.instantiate() as Control
+	(card.get_node("%Title") as Label).text = String(CarDeviceConfig.NAMES.get(d.kind(), d.kind()))
+	(card.get_node("%Remove") as BaseButton).pressed.connect(_on_dev_remove_pressed.bind(d.kind()))
+	(card.get_node("%Hint") as Label).text = String(CarDeviceConfig.HINTS.get(d.kind(), ""))
+	var params := card.get_node("%Params") as Control
 	for p in d.params():
-		var row := HBoxContainer.new()
+		var cb := _on_dev_param.bind(d.kind(), p.key)
 		if p.type == &"bool":
-			var cb := CheckBox.new()
-			cb.text = String(p.title)
-			cb.button_pressed = bool(d.get(p.key))
-			cb.toggled.connect(_on_dev_param.bind(d.kind(), p.key))
-			row.add_child(cb)
+			InfoSectionView.check_row(params, String(p.title), bool(d.get(p.key)), cb)
 		else:
-			var lab := Label.new()
-			lab.text = String(p.title)
-			lab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			row.add_child(lab)
-			var sp := SpinBox.new()
-			sp.min_value = float(p.min)
-			sp.max_value = float(p.max)
-			sp.step = float(p.step)
-			sp.value = float(d.get(p.key))
-			sp.value_changed.connect(_on_dev_param.bind(d.kind(), p.key))
-			row.add_child(sp)
-		box.add_child(row)
-	return box
+			InfoSectionView.spin_row(params, String(p.title), float(d.get(p.key)), float(p.min), float(p.max), float(p.step), cb)
+	return card
 
 
 func _on_dev_param(value: Variant, kind: StringName, key: StringName) -> void:

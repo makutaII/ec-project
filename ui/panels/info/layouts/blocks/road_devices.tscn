@@ -1,0 +1,70 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://ui/panels/info/rows/section_head.tscn" id="head"]
+[ext_resource type="PackedScene" path="res://ui/panels/info/layouts/blocks/road_device_card.tscn" id="card"]
+
+[node name="RoadDevicesBlock" type="VBoxContainer"]
+offset_right = 340.0
+offset_bottom = 420.0
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Head" parent="." instance=ExtResource("head")]
+layout_mode = 2
+mouse_filter = 1
+tooltip_text = "Электроустройства вешает моделист: тип и положение на сегменте. Срабатывают в точке установки"
+text = "Навесы"
+
+[node name="CtrlRow" type="HBoxContainer" parent="."]
+layout_mode = 2
+
+[node name="CtrlCaption" type="Label" parent="CtrlRow"]
+layout_mode = 2
+theme_type_variation = &"InfoFactCaption"
+text = "Питание от"
+
+[node name="Ctrl" type="OptionButton" parent="CtrlRow"]
+unique_name_in_owner = true
+layout_mode = 2
+selected = 0
+item_count = 1
+popup/item_0/text = "общая шина"
+popup/item_0/id = 0
+
+[node name="CtrlState" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InfoNote"
+text = "общая шина: питание есть"
+custom_minimum_size = Vector2(120, 0)
+autowrap_mode = 3
+
+[node name="Empty" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InfoNote"
+text = "Навесов нет"
+
+[node name="List" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Sample" parent="List" instance=ExtResource("card")]
+layout_mode = 2
+
+[node name="AddRow" type="HBoxContainer" parent="."]
+layout_mode = 2
+
+[node name="AddKind" type="OptionButton" parent="AddRow"]
+unique_name_in_owner = true
+layout_mode = 2
+selected = 0
+item_count = 1
+popup/item_0/text = "Сенсор"
+popup/item_0/id = 0
+
+[node name="AddButton" type="Button" parent="AddRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Навесить"

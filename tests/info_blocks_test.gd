@@ -1,0 +1,49 @@
+extends Node
+
+## Блоки «Машина» и «Навесы» из сцен и общие строки карточек (ATTN_17 §17.10, IP5).
+## Запуск: открыть tests/info_blocks_test.tscn и нажать F6. Результат в Output: во всех строках OK, в конце ИТОГ: OK.
+
+var _bad := 0
+var _got: Variant
+
+
+func check(label: String, cond: bool, detail: String = "") -> void:
+	if not cond:
+		_bad += 1
+	print("  %s %s %s" % ["OK " if cond else "ОШИБКА", label, detail])
+
+
+func _take(value: Variant) -> void:
+	_got = value
+
+
+func _nodes(path: String, names: Array) -> void:
+	var node := (load(path) as PackedScene).instantiate()
+	for unique: String in names:
+		check("%s: %%%s" % [path.get_file(), unique], node.get_node_or_null("%" + unique) != null)
+	node.free()
+
+
+func _ready() -> void:
+	print("### info_blocks_test")
+	var dir := "res://ui/panels/info/layouts/blocks/"
+	_nodes(dir + "road_vehicle.tscn", ["Info", "Flags", "FlagsReset", "Charge", "Motor", "Power", "Reverse", "LightBox",
+			"DevHint", "DevEmpty", "DevList", "DevAdd", "DevInstall", "DevReset"])
+	_nodes(dir + "car_device_card.tscn", ["Title", "Remove", "Hint", "Params"])
+	_nodes(dir + "road_devices.tscn", ["Ctrl", "CtrlState", "Empty", "List", "AddKind", "AddButton"])
+	_nodes(dir + "road_device_card.tscn", ["Title", "Remove", "Pos", "PosStart", "PosMid", "PosEnd", "RouteRow", "Route",
+			"Group", "Params", "Status"])
+
+	var box := VBoxContainer.new()
+	add_child(box)
+	var spin := InfoSectionView.spin_row(box, "Число", 5.0, 0.0, 10.0, 0.5, _take)
+	check("число: значение без вызова setter", is_equal_approx(spin.value, 5.0) and _got == null)
+	spin.value = 7.0
+	check("число: правка зовёт setter", _got != null and is_equal_approx(float(_got), 7.0))
+	var list := InfoSectionView.list_row(box, "Список", ["а", "б"], 1, _take)
+	check("список: пункты и выбор", list.item_count == 2 and list.selected == 1)
+	InfoSectionView.check_row(box, "Флажок", true, _take)
+	var edit := InfoSectionView.text_row(box, "Текст", "abc", "пусто")
+	check("текст", edit.text == "abc" and edit.placeholder_text == "пусто")
+	box.queue_free()
+	print("ИТОГ: ", "OK" if _bad == 0 else "ОШИБОК %d" % _bad)

@@ -12,6 +12,50 @@ const SWATCHES: PackedStringArray = ["ffffff", "bfbfbf", "808080", "404040", "d9
 		"c8732f", "d9b23a", "5f7d3a", "2f5d46", "4c7fa6", "2f4a7a"]
 
 
+## Строки для блоков с прямыми сигналами (карточки навесов и устройств): значение ставится до подключения
+const SPIN_ROW := preload("res://ui/panels/info/rows/row_spin.tscn")
+const TEXT_ROW := preload("res://ui/panels/info/rows/row_text.tscn")
+
+
+static func _row(box: Control, scene: PackedScene, caption: String) -> Control:
+	var row := scene.instantiate() as InfoRow
+	row.caption = caption
+	box.add_child(row)
+	return row.get_node("%Control") as Control
+
+
+static func spin_row(box: Control, caption: String, value: float, lo: float, hi: float, step: float, cb: Callable) -> SpinBox:
+	var sp := _row(box, SPIN_ROW, caption) as SpinBox
+	sp.min_value = lo
+	sp.max_value = hi
+	sp.step = step
+	sp.value = clampf(value, lo, hi)
+	sp.value_changed.connect(cb)
+	return sp
+
+
+static func check_row(box: Control, caption: String, on: bool, cb: Callable) -> void:
+	var b := _row(box, ROWS[&"toggle"], caption) as BaseButton
+	b.set_pressed_no_signal(on)
+	b.toggled.connect(cb)
+
+
+static func list_row(box: Control, caption: String, titles: Array, selected: int, cb: Callable) -> OptionButton:
+	var o := _row(box, ROWS[&"list"], caption) as OptionButton
+	for title in titles:
+		o.add_item(String(title))
+	o.select(selected)
+	o.item_selected.connect(cb)
+	return o
+
+
+static func text_row(box: Control, caption: String, text: String, placeholder: String) -> LineEdit:
+	var e := _row(box, TEXT_ROW, caption) as LineEdit
+	e.text = text
+	e.placeholder_text = placeholder
+	return e
+
+
 ## Шаблоны строк по типу InfoSection
 const ROWS := {
 	&"label": preload("res://ui/panels/info/rows/row_label.tscn"),

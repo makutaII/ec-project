@@ -1,0 +1,117 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://ui/panels/info/rows/section_head.tscn" id="head"]
+[ext_resource type="PackedScene" path="res://ui/panels/info/layouts/blocks/car_device_card.tscn" id="card"]
+
+[node name="RoadVehicleBlock" type="VBoxContainer"]
+offset_right = 340.0
+offset_bottom = 700.0
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Head" parent="." instance=ExtResource("head")]
+layout_mode = 2
+text = "Машина"
+
+[node name="Info" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InfoValue"
+text = "едет, скорость 12.0 ю/с"
+custom_minimum_size = Vector2(120, 0)
+autowrap_mode = 3
+
+[node name="FlagsRow" type="HBoxContainer" parent="."]
+layout_mode = 2
+
+[node name="FlagsCaption" type="Label" parent="FlagsRow"]
+layout_mode = 2
+theme_type_variation = &"InfoFactCaption"
+text = "Флаги"
+
+[node name="Flags" type="LineEdit" parent="FlagsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(140, 0)
+placeholder_text = "без флага"
+
+[node name="FlagsReset" type="Button" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Возвращает флаги из паспорта машины (CarConfig.flags)"
+text = "Флаги как в паспорте"
+
+[node name="Charge" type="Button" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Ручная зарядка: заряд до 100 %"
+text = "Зарядить аккумулятор"
+
+[node name="Motor" type="Button" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Мотор машины вне дороги: включённый толкает её по столу"
+text = "Включить мотор"
+
+[node name="Power" type="CheckButton" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Выключатель: выключенная машина не едет и не светит. То же кликом по выключателю на крыше выделенной машины"
+text = "Машина включена"
+
+[node name="Reverse" type="Button" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Короткий задний ход по той же полосе, потом машина едет дальше. Того, что сзади, она не видит"
+text = "Сдать назад"
+
+[node name="LightBox" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="DevicesHead" parent="." instance=ExtResource("head")]
+layout_mode = 2
+text = "Устройства машины"
+
+[node name="DevHint" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InfoNote"
+text = "Устройства из паспорта."
+custom_minimum_size = Vector2(120, 0)
+autowrap_mode = 3
+
+[node name="DevEmpty" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InfoNote"
+text = "Устройств нет"
+
+[node name="DevList" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Sample" parent="DevList" instance=ExtResource("card")]
+layout_mode = 2
+
+[node name="AddRow" type="HBoxContainer" parent="."]
+layout_mode = 2
+
+[node name="DevAdd" type="OptionButton" parent="AddRow"]
+unique_name_in_owner = true
+layout_mode = 2
+selected = 0
+item_count = 1
+popup/item_0/text = "Устройство"
+popup/item_0/id = 0
+
+[node name="DevInstall" type="Button" parent="AddRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Установить"
+
+[node name="DevReset" type="Button" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Устройства как в паспорте"

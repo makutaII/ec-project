@@ -1,0 +1,34 @@
+[gd_scene format=3]
+
+[node name="CarDeviceCard" type="VBoxContainer"]
+offset_right = 340.0
+offset_bottom = 90.0
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="TitleRow" type="HBoxContainer" parent="."]
+layout_mode = 2
+
+[node name="Title" type="Label" parent="TitleRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InfoValue"
+text = "Устройство"
+size_flags_horizontal = 3
+
+[node name="Remove" type="Button" parent="TitleRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Снять"
+
+[node name="Hint" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InfoNote"
+text = "Пояснение к устройству"
+custom_minimum_size = Vector2(120, 0)
+autowrap_mode = 3
+
+[node name="Params" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
