@@ -484,11 +484,12 @@ func _check_crashes() -> void:
 		if not grid.has(key):
 			grid[key] = []
 		(grid[key] as Array).append(v)
+	var reach := 1 if get_tree().get_nodes_in_group(&"trailers").is_empty() else 4   # прицеп уходит далеко от тягача
 	for a in list:
 		var pa := a.entity.global_position
 		var ka := Vector2i(floori(pa.x / CELL), floori(pa.z / CELL))
-		for ox in range(-1, 2):
-			for oz in range(-1, 2):
+		for ox in range(-reach, reach + 1):
+			for oz in range(-reach, reach + 1):
 				var cell: Array = grid.get(Vector2i(ka.x + ox, ka.y + oz), [])
 				for b in cell:
 					if b.get_instance_id() <= a.get_instance_id():
@@ -512,14 +513,18 @@ func _check_pair(a: C_RoadVehicle, b: C_RoadVehicle) -> void:
 	var b_dead := b.mode == C_RoadVehicle.Mode.CRASHED
 	if a_dead and b_dead:
 		return
-	var pa := a.entity.global_position
-	var pb := b.entity.global_position
-	if absf(pa.y - pb.y) > LEVEL_GAP:
-		return   # разные уровни (эстакада)
-	var fa := _flat(-a.entity.global_basis.z)
-	var fb := _flat(-b.entity.global_basis.z)
-	if not _boxes_overlap(pa, fa, a.body_length(), a.body_width(), pb, fb, b.body_length(), b.body_width()):
+	var hit := _overlap_of(a, b)
+	if hit.is_empty():
 		return
+	# коробки, которые пересеклись: кузов машины или её прицепа
+	var pa: Vector3 = hit[0][0]
+	var fa: Vector2 = hit[0][1]
+	var la: float = hit[0][2]
+	var wa: float = hit[0][3]
+	var pb: Vector3 = hit[1][0]
+	var fb: Vector2 = hit[1][1]
+	var lb: float = hit[1][2]
+	var wb: float = hit[1][3]
 	var same := fa.dot(fb)
 	var reason := &"side"
 	if same > 0.5:
@@ -547,8 +552,8 @@ func _check_pair(a: C_RoadVehicle, b: C_RoadVehicle) -> void:
 				victim = b if culprit == a else a
 				rel = a.speed + b.speed
 			_:
-				var a_hits := _front_inside(pa, fa, a.body_length(), pb, fb, b.body_length(), b.body_width())
-				var b_hits := _front_inside(pb, fb, b.body_length(), pa, fa, a.body_length(), a.body_width())
+				var a_hits := _front_inside(pa, fa, la, pb, fb, lb, wb)
+				var b_hits := _front_inside(pb, fb, lb, pa, fa, la, wa)
 				if a_hits != b_hits:
 					culprit = a if a_hits else b
 				else:
@@ -581,6 +586,30 @@ func _check_pair(a: C_RoadVehicle, b: C_RoadVehicle) -> void:
 	crashed.emit(culprit, victim, reason)
 	_toast_crash(culprit, victim, reason, rel, group)
 	_derail_crashed(culprit, victim, vc, vv, rel)
+
+
+## Первая пересёкшаяся пара коробок двух составов на одном уровне: [коробка a, коробка b] или пусто
+func _overlap_of(a: C_RoadVehicle, b: C_RoadVehicle) -> Array:
+	for ba in _boxes_of(a):
+		for bb in _boxes_of(b):
+			if absf((ba[0] as Vector3).y - (bb[0] as Vector3).y) > LEVEL_GAP:
+				continue   # разные уровни (эстакада)
+			if _boxes_overlap(ba[0], ba[1], ba[2], ba[3], bb[0], bb[1], bb[2], bb[3]):
+				return [ba, bb]
+	return []
+
+
+## Коробки состава [центр, курс, длина, ширина]: сама машина и её прицеп. Высота центра у всех на уровне дороги
+func _boxes_of(v: C_RoadVehicle) -> Array:
+	var res := [[v.entity.global_position, _flat(-v.entity.global_basis.z), v.body_length(), v.body_width()]]
+	var t := C_Trailer.towed_by(get_tree(), v.entity)
+	if t != null:
+		var box := t.world_box()
+		var at: Vector3 = box[0]
+		at.y = t.entity.global_position.y
+		box[0] = at
+		res.append(box)
+	return res
 
 
 ## Сильный удар (rel не меньше CarConfig.crash_derail_speed машины): она сходит с провода и получает скорость по обмену импульсом

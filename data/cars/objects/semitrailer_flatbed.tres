@@ -1,0 +1,67 @@
+[gd_resource type="Resource" script_class="EntitySetting" format=3]
+
+[ext_resource type="Script" path="res://core/component_setting.gd" id="1_cs"]
+[ext_resource type="Script" path="res://setting/car_config.gd" id="2_cc"]
+[ext_resource type="Script" path="res://core/components/comp_settings/identity_setting.gd" id="3_id"]
+[ext_resource type="Script" path="res://setting/light_config.gd" id="4_0d1v7"]
+[ext_resource type="Script" path="res://core/car/car_visual_setting.gd" id="4_cv"]
+[ext_resource type="Script" path="res://setting/mechanism_config.gd" id="5_34h8y"]
+[ext_resource type="Script" path="res://core/car/car_draggable_setting.gd" id="5_cd"]
+[ext_resource type="Script" path="res://core/car/trailer_setting.gd" id="6_rv"]
+[ext_resource type="Script" path="res://core/components/comp_settings/hoverable_setting.gd" id="7_hv"]
+[ext_resource type="Script" path="res://core/components/comp_settings/selectable_setting.gd" id="8_sl"]
+[ext_resource type="Texture2D" path="res://ui/icons/transport/mine-truck.svg" id="9_ic"]
+[ext_resource type="Script" path="res://core/entity_setting.gd" id="10_es"]
+[ext_resource type="Script" path="res://core/car/car_device_config.gd" id="20_cdc"]
+[ext_resource type="Script" path="res://core/car/car_decoder_config.gd" id="21_dec"]
+[ext_resource type="Script" path="res://core/car/car_signals_setting.gd" id="30_sig"]
+[ext_resource type="PackedScene" path="res://data/models/cars/semitrailer_flatbed.tscn" id="40_scene"]
+[ext_resource type="Script" path="res://core/car/car_kinematics_setting.gd" id="41_kin"]
+
+[sub_resource type="Resource" id="Resource_decoder"]
+script = ExtResource("21_dec")
+
+[sub_resource type="Resource" id="Resource_cfg"]
+script = ExtResource("2_cc")
+scene = ExtResource("40_scene")
+max_speed = 9.0
+mass = 2.5
+flags = Array[StringName]([&"trailer"])
+devices = Array[ExtResource("20_cdc")]([SubResource("Resource_decoder")])
+
+[sub_resource type="Resource" id="Resource_id"]
+script = ExtResource("3_id")
+object_config = SubResource("Resource_cfg")
+
+[sub_resource type="Resource" id="Resource_vis"]
+script = ExtResource("4_cv")
+
+[sub_resource type="Resource" id="Resource_sig"]
+script = ExtResource("30_sig")
+
+[sub_resource type="Resource" id="Resource_drag"]
+script = ExtResource("5_cd")
+
+[sub_resource type="Resource" id="Resource_veh"]
+script = ExtResource("6_rv")
+
+[sub_resource type="Resource" id="Resource_kin"]
+script = ExtResource("41_kin")
+
+[sub_resource type="Resource" id="Resource_hov"]
+script = ExtResource("7_hv")
+
+[sub_resource type="Resource" id="Resource_sel"]
+script = ExtResource("8_sl")
+
+[resource]
+script = ExtResource("10_es")
+key = &"road.passenger.semitrailer_flatbed"
+sort_order = 33
+name = "Полуприцеп бортовой"
+description = "Полуприцеп: бросить передней частью на седло тягача, и он сцепится"
+category = &"road"
+tag = &"passenger car"
+icon = ExtResource("9_ic")
+components = Array[ExtResource("1_cs")]([SubResource("Resource_id"), SubResource("Resource_vis"), SubResource("Resource_sig"), SubResource("Resource_drag"), SubResource("Resource_veh"), SubResource("Resource_kin"), SubResource("Resource_hov"), SubResource("Resource_sel")])
+pick_layers = Array[StringName]([&"ground", &"roads"])

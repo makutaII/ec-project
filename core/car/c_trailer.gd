@@ -36,6 +36,29 @@ func is_coupled() -> bool:
 	return tractor != null and is_instance_valid(tractor)
 
 
+## Насколько прицеп машины car выступает за её задний торец, ю (0: прицепа нет). Для дистанции и зон конфликта
+static func tail_of(tree: SceneTree, car: Entity) -> float:
+	var t := towed_by(tree, car)
+	if t == null:
+		return 0.0
+	var mine := car.get_comp(C_CarVisual) as C_CarVisual
+	var vis := t.entity.get_comp(C_CarVisual) as C_CarVisual
+	if mine == null or vis == null:
+		return 0.0
+	var reach := hitch_point(car).z + vis.body_size.z * 0.5 - t.coupler_point().z
+	return maxf(reach - mine.body_size.z * 0.5, 0.0)
+
+
+## Коробка кузова в мире для проверки аварий: [центр, курс, длина, ширина]
+func world_box() -> Array:
+	var vis := entity.get_comp(C_CarVisual) as C_CarVisual
+	var body := entity.get_comp(C_KinematicsCar) as C_KinematicsCar
+	var dims := vis.body_size if vis != null else C_CarVisual.DEFAULT_SIZE
+	var center := body.rb.center_of_mass if body != null and body.rb != null else Vector3.ZERO
+	var f := -entity.global_basis.z
+	return [entity.global_transform * center, Vector2(f.x, f.z).normalized(), dims.z, dims.x]
+
+
 # ---------- точки сцепки в осях своей машины ----------
 
 static func hitch_point(e: Entity) -> Vector3:

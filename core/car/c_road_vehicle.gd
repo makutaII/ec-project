@@ -497,7 +497,7 @@ func _sees_leader(e: TrafficIndex.Entry, total_ahead: float) -> bool:
 	var ir := ir_config()
 	if ir == null or e.v == null or not is_instance_valid(e.v) or not e.v.ir_transmits():
 		return false
-	return total_ahead - body_length() * 0.5 - e.half_len <= ir.range_dist
+	return total_ahead - body_length() * 0.5 - e.rear_len <= ir.range_dist
 
 
 ## Первая правка в игре: копируем паспортный список, дальше правим копию
@@ -566,6 +566,11 @@ func _body_size() -> Vector3:
 
 
 ## Габариты кузова для проверки аварий, ю
+## Выступ прицепа за задний торец, ю (0 без прицепа)
+func tail_length() -> float:
+	return C_Trailer.tail_of(entity.get_tree(), entity) if entity != null and entity.is_inside_tree() else 0.0
+
+
 func body_length() -> float:
 	return _body_size().z
 
@@ -857,6 +862,7 @@ func register_zones() -> void:
 		return
 	var moving := mode == Mode.DRIVING
 	var half := body_length() * 0.5
+	var tail := tail_length()   # прицеп держит зону, пока не выехал весь
 	var pa: PathAhead
 	if moving:
 		var reach := maxf(look_distance() + LOOK_STEP + PathAhead.JOINT, minf(speed * ConflictZone.HORIZON_T + 10.0, ConflictZone.HORIZON_MAX))
@@ -874,7 +880,7 @@ func register_zones() -> void:
 			var p: ConflictZone.Part = z.parts[pi]
 			var rel_in := seg.offset + (p.from_d - float(seg.from_dist))
 			var rel_out := seg.offset + (p.to_d - float(seg.from_dist))
-			if rel_out + half <= 0.0:
+			if rel_out + half + tail <= 0.0:
 				continue   # зону проехали целиком
 			if not moving and rel_in - half > 0.0:
 				continue   # стоящая машина вне зоны её не занимает
@@ -887,7 +893,7 @@ func register_zones() -> void:
 			if moving:
 				r.committed = rel_in <= 0.0
 				r.t_in = ConflictZone.travel_time(maxf(rel_in - half, 0.0), speed, accel(), max_speed())
-				r.t_out = ConflictZone.travel_time(rel_out + half, speed, accel(), max_speed())
+				r.t_out = ConflictZone.travel_time(rel_out + half + tail, speed, accel(), max_speed())
 			else:
 				r.committed = true
 				r.t_in = 0.0
@@ -939,7 +945,7 @@ func _add_leaders(cs: ConstraintSet, st: Dictionary, d0: float, br: float) -> vo
 func _add_leader(cs: ConstraintSet, e: TrafficIndex.Entry, d0: float, ahead: float, br: float) -> void:
 	if not _sees_leader(e, d0 + ahead):
 		return   # D3: ИК-датчик не видит (дальше дальности или у ведущей нет передатчика), слепая машина тем более
-	var gap := d0 + ahead - body_length() * 0.5 - e.half_len - FOLLOW_GAP - speed * FOLLOW_HEADWAY
+	var gap := d0 + ahead - body_length() * 0.5 - e.rear_len - FOLLOW_GAP - speed * FOLLOW_HEADWAY
 	var k := Constraint.Kind.OBSTACLE if e.crashed else Constraint.Kind.LEADER
 	cs.add(Constraint.leader(e.speed, gap, br, d0 + ahead, &"follow", e.v, k))
 

@@ -16,6 +16,7 @@ class Entry extends RefCounted:
 	var dir := 1.0           # направление движения по маршруту: 1 или -1
 	var speed := 0.0         # скорость, ю/с (у стоящей и аварийной 0)
 	var half_len := 0.0      # половина длины кузова, ю
+	var rear_len := 0.0      # от центра до заднего конца состава (с прицепом), ю
 	var moving := false      # едет (DRIVING)
 	var crashed := false     # в аварии (CRASHED): обломок, препятствие на полосе (C2)
 
@@ -48,6 +49,7 @@ func rebuild(vehicles: Array) -> void:
 		e.crashed = v.mode == C_RoadVehicle.Mode.CRASHED
 		e.speed = float(v.speed) if e.moving else 0.0
 		e.half_len = v.body_length() * 0.5
+		e.rear_len = e.half_len + v.tail_length()
 		var tid := track.get_instance_id()
 		if not _lanes.has(tid):
 			_lanes[tid] = {}
