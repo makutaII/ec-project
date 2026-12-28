@@ -209,6 +209,10 @@ static func build(cfg: CarConfig, parts: PartRegistry, model: Node3D) -> Array[L
 			res.append(_from_node(String(role), nodes[role], model, emergency))
 	if res.is_empty():
 		res = _defaults(C_CarVisual.size_of(model))
+		if cfg.flags.has(&"trailer"):   # у прицепа нет фар и передних поворотников
+			for i in range(res.size() - 1, -1, -1):
+				if String(res[i].id) in ["headlight_l", "headlight_r", "turn_fl", "turn_fr"]:
+					res.remove_at(i)
 	for extra in cfg.lights:
 		if extra == null:
 			continue
@@ -333,9 +337,6 @@ static func _defaults(size: Vector3) -> Array[LightConfig]:
 	var places := {"headlight_l": Vector3(-x, y, -z), "headlight_r": Vector3(x, y, -z), "taillight_l": Vector3(-x, y, z), "taillight_r": Vector3(x, y, z),
 			"turn_fl": Vector3(-side, y, -z), "turn_fr": Vector3(side, y, -z), "turn_rl": Vector3(-side, y, z), "turn_rr": Vector3(side, y, z),
 			"reverse_1": Vector3(0.0, y, z)}
-	if cfg.flags.has(&"trailer"):   # у прицепа нет фар и передних поворотников
-		for front in ["headlight_l", "headlight_r", "turn_fl", "turn_fr"]:
-			places.erase(front)
 	var res: Array[LightConfig] = []
 	for role in places:
 		var c := _make(role)
