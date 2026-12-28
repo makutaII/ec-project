@@ -31,5 +31,13 @@ func _ready() -> void:
 	header.text = "  прежний объект"
 	panel._main.unbind()
 	check("после снятия выбора заголовок пуст", header.text == "")
+	# IP4: вкладка собрана из сцены layouts/main_tab.tscn
+	check("значения связаны с узлами сцены", panel._main._len_label != null and panel._main._record_button != null
+			and panel._main._coupler_values.size() == 2)
+	check("до выбора группы скрыты", not panel._main._track_line.visible and not panel._main._coupler_grid.visible)
+	var base := panel._main._coupler_values[0].theme_type_variation
+	panel._main._set_lamp(0, true)
+	panel._main._set_lamp(0, false)
+	check("после подсветки сцепки вариация из сцены вернулась", panel._main._coupler_values[0].theme_type_variation == base)
 	panel.queue_free()
 	print("ИТОГ: ", "OK" if _bad == 0 else "ОШИБОК %d" % _bad)

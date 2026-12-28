@@ -444,6 +444,7 @@ InfoButton/base_type = &"Button"
 InfoCaption/base_type = &"Label"
 InfoCaption/colors/font_color = Color(0.7059, 0.7059, 0.7059, 1)
 InfoCaption/font_sizes/font_size = 14
+InfoFactCaption/base_type = &"Label"
 InfoHeading/base_type = &"Label"
 InfoHeading/colors/font_color = Color(0.7059, 0.7059, 0.7059, 1)
 InfoHeading/font_sizes/font_size = 16

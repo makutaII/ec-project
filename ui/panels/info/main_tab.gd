@@ -4,10 +4,13 @@ class_name InfoMainTab extends InfoTab
 ## Вкладка «Сведения»: иконка и описание объекта (до двух строк), для трака длина, радиус, угол, уровень,
 ## подъём, уклон, стиль, для вагона масса, тяга, макс. скорость и сцепки с кнопкой «В шаблон»
 ###########################
-## Страница строится кодом (в info_panel.tscn у MainTab только корень). Положение и поворот (кнопка «Позиция» в
+## Вид вкладки в сцене layouts/main_tab.tscn (ATTN_17 §17.10, IP4): там положение, размеры, подписи и вариации темы.
+## Код находит узлы по уникальным именам и ставит значения и видимость групп. Положение и поворот (кнопка «Позиция» в
 ## заголовке), метка «на траке», камера вагона, «Открыть в Library» и кнопки трака живут в самой панели (InfoPanel:
 ## заголовок и подвал, видны на всех вкладках), категория и тег здесь не показываются.
 ## Спидометр и тюнинг физики вагона убраны (DebugPanel, U14), скорость и центробежная сила из панели ушли совсем.
+
+const LAYOUT := preload("res://ui/panels/info/layouts/main_tab.tscn")
 
 ## Длина и радиус трака в одну строку
 var _track_line: Control
@@ -15,8 +18,8 @@ var _len_label: Label
 var _radius_label: Label
 var _icon: TextureRect
 ## Таблица трака (угол, уровень, подъём, уклон, стиль) и таблица вагона (масса, тяга, макс. скорость)
-var _track_facts: GridContainer
-var _train_facts: GridContainer
+var _track_facts: Control
+var _train_facts: Control
 var _deg_label: Label
 var _lvl_label: Label
 var _rise_label: Label
@@ -30,132 +33,45 @@ var _desc: Label
 var _terrain_label: Label
 
 var _coupler: C_Coupler
-## Таблица «Сцепка 1 / Сцепка 2» с кнопкой «В шаблон» в ряду второй сцепки
-var _coupler_grid: GridContainer
-## Строки сцепок: пары [подпись, значение] (индекс = торец)
-var _coupler_rows: Array = []
+## Таблица сцепок с кнопкой «В шаблон», без сцепленных вагонов кнопка неактивна
+var _coupler_grid: Control
+## Значения сцепок (индекс = торец) и их вариация темы из сцены
+var _coupler_values: Array[Label] = []
+var _coupler_variation: Array[StringName] = []
 var _record_button: Button
 
 
 func _setup() -> void:
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 10)
-	margin.add_theme_constant_override("margin_right", 10)
-	margin.add_theme_constant_override("margin_top", 4)
-	control.add_child(margin)
-	var box := VBoxContainer.new()
-	margin.add_child(box)
-	_build_track_line(box)
-	_build_icon_row(box)
-	_build_couplers(box)
-	box.add_child(HSeparator.new())
-	_build_description(box)
-	_terrain_label = Label.new()
-	_terrain_label.visible = false
-	box.add_child(_terrain_label)
-
-
-func _caption(text: String) -> Label:
-	var l := Label.new()
-	l.text = text
-	return l
-
-
-## Добавляет в таблицу пару подпись и значение, возвращает значение
-func _add_row(grid: GridContainer, title: String) -> Label:
-	grid.add_child(_caption(title))
-	var v := Label.new()
-	grid.add_child(v)
-	return v
-
-
-## «Длина: ... Радиус: ...» в одну строку, только у трака
-func _build_track_line(box: Control) -> void:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
-	row.visible = false
-	box.add_child(row)
-	row.add_child(_caption("Длина:"))
-	_len_label = Label.new()
-	row.add_child(_len_label)
-	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(18, 0)
-	row.add_child(gap)
-	row.add_child(_caption("Радиус:"))
-	_radius_label = Label.new()
-	row.add_child(_radius_label)
-	_track_line = row
-
-
-## Иконка слева, справа таблица трака или вагона (видна одна из двух)
-func _build_icon_row(box: Control) -> void:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	box.add_child(row)
-	_icon = TextureRect.new()
-	_icon.custom_minimum_size = Vector2(50, 50)
-	_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	row.add_child(_icon)
-
-	_track_facts = GridContainer.new()
-	_track_facts.columns = 2
-	_track_facts.add_theme_constant_override("h_separation", 8)
-	row.add_child(_track_facts)
-	_deg_label = _add_row(_track_facts, "Угол:")
-	_lvl_label = _add_row(_track_facts, "Уровень:")
-	_rise_label = _add_row(_track_facts, "Подъём:")
-	_slope_label = _add_row(_track_facts, "Уклон:")
-	_style_label = _add_row(_track_facts, "Стиль:")
-
-	_train_facts = GridContainer.new()
-	_train_facts.columns = 2
-	_train_facts.add_theme_constant_override("h_separation", 8)
-	row.add_child(_train_facts)
-	_mass_label = _add_row(_train_facts, "Масса:")
-	_power_label = _add_row(_train_facts, "Тяга:")
-	_speed_label = _add_row(_train_facts, "Макс. скорость:")
-
-
-## Сцепка 1 и сцепка 2 (торцы 0 и 1). Кнопка «В шаблон» стоит в ряду сцепки 2 у правого края,
-## без сцепленных вагонов она неактивна
-func _build_couplers(box: Control) -> void:
-	_coupler_grid = GridContainer.new()
-	_coupler_grid.columns = 3
-	_coupler_grid.add_theme_constant_override("h_separation", 8)
-	_coupler_grid.visible = false
-	box.add_child(_coupler_grid)
-	for end in 2:
-		var caption := _caption("Сцепка %d:" % (end + 1))
-		var value := Label.new()
-		value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		value.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		_coupler_grid.add_child(caption)
-		_coupler_grid.add_child(value)
-		if end == 0:
-			_coupler_grid.add_child(Control.new())
-		else:
-			_record_button = Button.new()
-			_record_button.text = "В шаблон"
-			_record_button.theme_type_variation = &"ButtonSmall"
-			_record_button.size_flags_horizontal = Control.SIZE_SHRINK_END
-			_record_button.tooltip_text = "Сохранить все сцепленные вагоны как кнопку «Составы» в каталоге"
-			_record_button.disabled = true
-			_record_button.pressed.connect(_on_record_pressed)
-			_coupler_grid.add_child(_record_button)
-		_coupler_rows.append([caption, value])
-
-
-## Описание не длиннее двух строк (лишнее обрезается многоточием, полный текст в подсказке)
-func _build_description(box: Control) -> void:
-	_desc = Label.new()
-	_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_desc.max_lines_visible = 2
-	_desc.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_desc.mouse_filter = Control.MOUSE_FILTER_PASS   # без этого нет подсказки
-	box.add_child(_desc)
+	var layout := LAYOUT.instantiate() as Control
+	control.add_child(layout)
+	_track_line = layout.get_node("%TrackLine") as Control
+	_len_label = layout.get_node("%LenLabel") as Label
+	_radius_label = layout.get_node("%RadiusLabel") as Label
+	_icon = layout.get_node("%Icon") as TextureRect
+	_track_facts = layout.get_node("%TrackFacts") as Control
+	_train_facts = layout.get_node("%TrainFacts") as Control
+	_deg_label = layout.get_node("%DegLabel") as Label
+	_lvl_label = layout.get_node("%LvlLabel") as Label
+	_rise_label = layout.get_node("%RiseLabel") as Label
+	_slope_label = layout.get_node("%SlopeLabel") as Label
+	_style_label = layout.get_node("%StyleLabel") as Label
+	_mass_label = layout.get_node("%MassLabel") as Label
+	_power_label = layout.get_node("%PowerLabel") as Label
+	_speed_label = layout.get_node("%SpeedLabel") as Label
+	_desc = layout.get_node("%DescLabel") as Label
+	_terrain_label = layout.get_node("%TerrainLabel") as Label
+	_coupler_grid = layout.get_node("%Couplers") as Control
+	for unique in ["%Coupler1Label", "%Coupler2Label"]:
+		var value := layout.get_node(unique) as Label
+		_coupler_values.append(value)
+		_coupler_variation.append(value.theme_type_variation)
+	_record_button = layout.get_node("%RecordButton") as Button
+	_record_button.disabled = true
+	_record_button.pressed.connect(_on_record_pressed)
+	# в сцене всё показано для правки вида
+	_track_line.hide()
+	_coupler_grid.hide()
+	_terrain_label.hide()
 
 
 ## Только у выбранного объекта. Без него (панель показывает настройки инструмента) вкладки нет, иначе она открывалась пустой, со старым заголовком
@@ -197,15 +113,15 @@ func _refresh_couplers() -> void:
 	if _coupler == null:
 		return
 	_record_button.disabled = _coupler.get_consist().size() < 2
-	for end in _coupler_rows.size():
-		var value := _coupler_rows[end][1] as Label
-		value.text = _coupler.end_status(end)
-		_set_lamp(value, _coupler.is_permanent(end))
+	for end in _coupler_values.size():
+		_coupler_values[end].text = _coupler.end_status(end)
+		_set_lamp(end, _coupler.is_permanent(end))
 
 
-## Подсветка «включено» цветом темы (вариация LampOn), иначе обычный цвет
-func _set_lamp(label: Label, on: bool) -> void:
-	var variation: StringName = &"LampOn" if on else &""
+## Подсветка «включено» цветом темы (вариация LampOn), иначе вариация из сцены
+func _set_lamp(end: int, on: bool) -> void:
+	var label := _coupler_values[end]
+	var variation: StringName = &"LampOn" if on else _coupler_variation[end]
 	if label.theme_type_variation != variation:
 		label.theme_type_variation = variation
 
