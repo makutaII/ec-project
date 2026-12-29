@@ -14,6 +14,8 @@ const LAMP_OUT := 0.9        # ю от края полотна
 const LEVER_SIZE := 1.4
 
 var devices: Array[RoadDevice] = []
+## Навесы самого куска (стопы переезда): не сохраняются, в инфопанели и на столе их нет
+var builtin: Array[RoadDevice] = []
 ## Растёт при любом изменении списка и состояния, по нему инфопанель перестраивает свои виджеты
 var version := 0
 ## Навесы из паспорта (RoadDevicesSettings), создаются при готовности сущности, если сейв их не задал
@@ -248,14 +250,19 @@ func _point_in_entity(node: Node3D, p: Vector3) -> Vector3:
 ## vehicles: машины, сейчас стоящие или едущие по этому куску
 func tick(dt: float, vehicles: Array) -> void:
 	_sync_routing()
-	for d in devices:
+	for d in holders():
 		d.tick(dt, vehicles)
+
+
+## Все действующие навесы: игрока и встроенные
+func holders() -> Array:
+	return devices if builtin.is_empty() else devices + builtin
 
 
 ## Мощность всех навесов, Вт (на какой бы шине они ни стояли)
 func device_watts() -> float:
 	var w := 0.0
-	for d in devices:
+	for d in holders():
 		w += d.bus_watts()
 	return w
 

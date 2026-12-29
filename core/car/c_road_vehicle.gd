@@ -1024,7 +1024,7 @@ func _control_dist(st: Dictionary, before := 0.0, committed: RoadDevice = null) 
 		active = int(st.route)   # развилка с выбором маршрута машиной: навес действует для тех, кто едет по его маршруту
 	var half := body_length() * 0.5
 	var best := -1.0
-	for d in host.devices:
+	for d in host.holders():
 		if not d.can_hold() or not d.applies(active) or not d.faces(float(st.dir)) or not d.holds_for(self):
 			continue
 		var to: float = before + (d.s - float(st.dist)) * float(st.dir) - half

@@ -24,6 +24,17 @@ class_name RoadCrossingConfig extends RoadConfig
 ## Ширина желобка, ю. 0: желобков нет
 @export_range(0.0, 0.5, 0.01) var groove_width := 0.12
 
+## Стоп-линия (нос машины) от оси крайнего пути, ю
+@export var stop_offset := 4.5
+## Свет и стопы до начала опускания, с
+@export var warn_time := 2.0
+@export var lower_time := 3.0
+@export var raise_time := 3.0
+## Пауза после освобождения перед открытием, с
+@export var release_delay := 1.0
+## «Простой»: на каком расстоянии вдоль рельсов переезд сам видит поезд, ю
+@export var auto_distance := 60.0
+
 
 func length() -> float:
 	return 2.0 * (ramp_length + flat_margin) + (maxi(track_count, 1) - 1) * track_spacing

@@ -17,6 +17,8 @@
 [ext_resource type="Script" uid="uid://cad4xa3jh5apr" path="res://core/car/road_devices_setting.gd" id="40_dv"]
 [ext_resource type="Script" uid="uid://dsk6058wf5qw0" path="res://core/components/comp_settings/road_lanes_setting.gd" id="41_ln"]
 
+[ext_resource type="Script" path="res://core/car/road_crossing_setting.gd" id="30_cr"]
+
 [sub_resource type="Resource" id="Resource_cfg"]
 script = ExtResource("2_rc")
 radius = 26.0
@@ -54,6 +56,9 @@ script = ExtResource("40_dv")
 [sub_resource type="Resource" id="Resource_lanes"]
 script = ExtResource("41_ln")
 
+[sub_resource type="Resource" id="Resource_cr"]
+script = ExtResource("30_cr")
+
 [resource]
 script = ExtResource("16_es")
 key = &"road.crossing.road_crossing_2w_2t"
@@ -63,6 +68,6 @@ description = "Переезд: полос 2, путей 2, длина 26 ю. Л�
 category = &"road"
 tag = &"crossing"
 icon = ExtResource("15_ic")
-components = Array[ExtResource("1_cs")]([SubResource("Resource_id"), SubResource("Resource_vis"), SubResource("Resource_drag"), SubResource("Resource_piv"), SubResource("Resource_hov"), SubResource("Resource_sel"), SubResource("Resource_blk"), SubResource("Resource_sock"), SubResource("Resource_dev"), SubResource("Resource_lanes")])
+components = Array[ExtResource("1_cs")]([SubResource("Resource_id"), SubResource("Resource_vis"), SubResource("Resource_drag"), SubResource("Resource_piv"), SubResource("Resource_hov"), SubResource("Resource_sel"), SubResource("Resource_blk"), SubResource("Resource_sock"), SubResource("Resource_dev"), SubResource("Resource_lanes"), SubResource("Resource_cr")])
 pick_layers = Array[StringName]([&"ground"])
 metadata/_custom_type_script = "uid://do5hjkm3r2pdg"

@@ -22,6 +22,13 @@ func frames(n: int) -> void:
 		await get_tree().physics_frame
 
 
+func wait_state(cr: C_RoadCrossing, s: int) -> void:
+	for i in MAX_FRAMES:
+		if cr.state == s:
+			return
+		await get_tree().physics_frame
+
+
 func clear() -> void:
 	for c in get_children():
 		c.free()
@@ -83,5 +90,72 @@ func _ready() -> void:
 			break
 	check("машина проехала переезд", done)
 	check("на настиле машина выше дороги на 0.53 (получено %.2f)" % top, absf(top - 0.53) < 0.06)
+
+	await clear()
+	var sensors := CSM.rules.sensors_required
+	var assist := CSM.rules.distance_assist
+	CSM.rules.sensors_required = true
+	CSM.rules.distance_assist = true
+
+	print("== 3. стопы и ручное управление")
+	for dir_z: float in [-1.0, 1.0]:
+		r0 = piece(s20, Vector3(0, 0, 0))
+		var x := piece(load(ROAD_DIR + "road_crossing_1w_1t.tres"), Vector3(0, 0, -20))
+		r2 = piece(s20, Vector3(0, 0, -40))
+		await frames(5)
+		var cr := x.get_comp(C_RoadCrossing) as C_RoadCrossing
+		check("два встроенных стопа, в списке навесов их нет", cr.stops().size() == 2 and (x.get_comp(C_RoadDevices) as C_RoadDevices).devices.is_empty())
+		cr.set_mode(C_RoadCrossing.Mode.CLOSE)
+		var from := r0 if dir_z < 0.0 else r2
+		var to := r2 if dir_z < 0.0 else r0
+		car = piece(load(CAR_PATH), Vector3(0, 0, 0.0 if dir_z < 0.0 else -40.0))   # середина подъезда
+		await frames(3)
+		v = car.get_comp(C_RoadVehicle) as C_RoadVehicle
+		v.snap_to(from, 0, 10.0, Vector3(0, 0, dir_z))
+		var held := false
+		for i in MAX_FRAMES:
+			await get_tree().physics_frame
+			if v.mode == C_RoadVehicle.Mode.HALTED:
+				held = true
+				break
+		# Ось пути в z = -20, линия в 4.5 ю от неё со стороны подъезда
+		var line := -20.0 - dir_z * 4.5
+		var nose := car.global_position.z + dir_z * v.body_length() * 0.5
+		check("закрыт: нос у линии (направление %s, нос %.2f, линия %.2f)" % [dir_z, nose, line], held and absf(nose - line) < 0.4)
+		await wait_state(cr, C_RoadCrossing.State.CLOSED)
+		check("после предупреждения шлагбаум опустился", cr.state == C_RoadCrossing.State.CLOSED and is_equal_approx(cr.progress, 1.0))
+		cr.set_mode(C_RoadCrossing.Mode.OPEN)
+		var passed := false
+		for i in MAX_FRAMES:
+			await get_tree().physics_frame
+			if v.state.has("track") and v.state.track == to:
+				passed = true
+				break
+		check("открыт: машина проехала", passed and cr.state == C_RoadCrossing.State.OPEN)
+		cr.set_mode(C_RoadCrossing.Mode.CLOSE)
+		var copy := C_RoadCrossing.new()
+		copy.load_data(cr.save_data())
+		check("режим сохраняется", copy.mode == C_RoadCrossing.Mode.CLOSE)
+		copy.free()
+		await clear()
+
+	print("== 4. поезд в «Простом»")
+	CSM.rules.sensors_required = false
+	var x4 := piece(load(ROAD_DIR + "road_crossing_1w_1t.tres"), Vector3(0, 0, -20))
+	await frames(5)
+	var c4 := x4.get_comp(C_RoadCrossing) as C_RoadCrossing
+	check("без поезда открыт", c4.state == C_RoadCrossing.State.OPEN)
+	var train := Entity.new()   # заглушка: переезду нужна только позиция участника группы тележек
+	add_child(train)
+	train.global_position = Vector3(30, 0.85, -20)
+	train.add_to_group(C_Bogie.GROUP)
+	await wait_state(c4, C_RoadCrossing.State.CLOSED)
+	check("поезд в зоне: закрылся", c4.state == C_RoadCrossing.State.CLOSED)
+	check("«Открыт» при поезде отклонён", not c4.set_mode(C_RoadCrossing.Mode.OPEN) and c4.mode == C_RoadCrossing.Mode.AUTO)
+	train.global_position = Vector3(200, 0.85, -20)
+	await wait_state(c4, C_RoadCrossing.State.OPEN)
+	check("поезд уехал: открылся", c4.state == C_RoadCrossing.State.OPEN and is_equal_approx(c4.progress, 0.0))
+	CSM.rules.sensors_required = sensors
+	CSM.rules.distance_assist = assist
 
 	print("ИТОГ: ", "всё OK" if _fails == 0 else "FAIL: %d" % _fails)
