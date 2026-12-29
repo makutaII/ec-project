@@ -154,4 +154,7 @@ static func _track_at(probe: Vector3, from_track: Entity, head_h: float, layer: 
 		break
 	if e == null or e == from_track or _path(e) == null:
 		return null
+	# Слой ghost общий: выделенная дорога не становится рельсами, и наоборот
+	if C_Path.network_family(C_Path.network_of(e)) != (&"road" if layer == &"roads" else &"rail"):
+		return null
 	return e

@@ -10,6 +10,7 @@ class_name C_RoadCrossingPath extends C_RoadPath
 ## Полуширина разрыва боковин под трак, ю (балласт 3.2)
 const TRACK_CLEAR := 1.7
 const WALL_STEP := 0.25
+const SHOULDER_CELLS := 8
 
 ## Подъём кривой на настиле, ю
 var deck_rise := 0.53
@@ -107,11 +108,11 @@ func is_flat() -> bool:
 
 ## Боковины и накладка по найденным путям. runs: [{"pts": PackedVector3Array в системе кривой, "extra": float, надбавка к колее}].
 ## Пустой список: боковины сплошные, накладки нет
-func rebuild_extras(runs: Array, overlay: bool) -> void:
+func rebuild_extras(runs: Array, overlay: bool, shoulders := false) -> void:
 	var cfg := _cfg()
 	if path_node == null or cfg == null:
 		return
-	for child_name in ["CrossingFill", "CrossingOverlay", "CrossingGrooves"]:
+	for child_name in ["CrossingFill", "CrossingOverlay", "CrossingGrooves", "CrossingShoulders"]:
 		var old := path_node.get_node_or_null(NodePath(child_name))
 		if old != null:
 			path_node.remove_child(old)
@@ -119,6 +120,8 @@ func rebuild_extras(runs: Array, overlay: bool) -> void:
 	_build_walls(cfg, runs)
 	if overlay and not runs.is_empty():
 		_build_overlay(cfg, runs)
+	if shoulders and cfg.shoulder_width > 0.0:
+		_build_shoulders(cfg, runs)
 
 
 func half_width() -> float:
@@ -143,6 +146,53 @@ func _build_walls(cfg: RoadCrossingConfig, runs: Array) -> void:
 			_quad(fill, Vector3(x, 0.0, -d0), Vector3(x, height_at(d0) + top, -d0),
 				Vector3(x, height_at(d1) + top, -d1), Vector3(x, 0.0, -d1))
 	_add_mesh(fill, "CrossingFill", Color(0.32, 0.32, 0.33))
+
+
+## Ширина обочины на расстоянии d от начала куска: у концов скруглена
+func shoulder_width_at(d: float) -> float:
+	var cfg := _cfg()
+	var w := cfg.shoulder_width
+	var r := clampf(cfg.shoulder_radius, 0.0, minf(w, cfg.length() * 0.5))
+	var edge := clampf(minf(d, cfg.length() - d), 0.0, r)
+	return w - r + sqrt(maxf(r * r - (r - edge) * (r - edge), 0.0))
+
+
+## Обочины по обе стороны полотна: верх на уровне дороги, стенка по внешнему краю. Клетки, где идёт путь, пропускаются
+func _build_shoulders(cfg: RoadCrossingConfig, runs: Array) -> void:
+	var tool_st := SurfaceTool.new()
+	tool_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var hw := half_width()
+	var top := _surface() - 0.02
+	var total := cfg.length()
+	var steps := ceili(total / WALL_STEP)
+	var used := false
+	for side: float in [-1.0, 1.0]:
+		for i in steps:
+			var d0 := total * i / steps
+			var d1 := total * (i + 1) / steps
+			var w0 := shoulder_width_at(d0)
+			var w1 := shoulder_width_at(d1)
+			var y0 := height_at(d0) + top
+			var y1 := height_at(d1) + top
+			for k in SHOULDER_CELLS:
+				var a := float(k) / SHOULDER_CELLS
+				var b := float(k + 1) / SHOULDER_CELLS
+				var centre := Vector2(side * (hw + (w0 + w1) * 0.5 * (a + b) * 0.5), -(d0 + d1) * 0.5)
+				if _blocked(runs, centre):
+					continue
+				used = true
+				_quad(tool_st, Vector3(side * (hw + w0 * a), y0, -d0), Vector3(side * (hw + w0 * b), y0, -d0),
+					Vector3(side * (hw + w1 * b), y1, -d1), Vector3(side * (hw + w1 * a), y1, -d1))
+				if k == SHOULDER_CELLS - 1:
+					_quad(tool_st, Vector3(side * (hw + w0), 0.0, -d0), Vector3(side * (hw + w0), y0, -d0),
+						Vector3(side * (hw + w1), y1, -d1), Vector3(side * (hw + w1), 0.0, -d1))
+		for d: float in [0.0, total]:
+			var x := side * (hw + shoulder_width_at(d))
+			var y := height_at(d) + top
+			used = true
+			_quad(tool_st, Vector3(side * hw, 0.0, -d), Vector3(side * hw, y, -d), Vector3(x, y, -d), Vector3(x, 0.0, -d))
+	if used:
+		_add_mesh(tool_st, "CrossingShoulders", cfg.shoulder_color)
 
 
 ## p: (x, z) в системе кривой
@@ -170,7 +220,10 @@ func _build_overlay(cfg: RoadCrossingConfig, runs: Array) -> void:
 		var half: float = cfg.groove_spacing * 0.5 + float(run.extra)
 		var inner := half - cfg.groove_width * 0.5
 		var outer := half + cfg.groove_width * 0.5
+		var along := 0.0
 		for i in pts.size() - 1:
+			var v0 := along
+			along += pts[i].distance_to(pts[i + 1])
 			var a := pts[i]
 			var b := pts[i + 1]
 			var mid_d := -(a.z + b.z) * 0.5
@@ -179,13 +232,13 @@ func _build_overlay(cfg: RoadCrossingConfig, runs: Array) -> void:
 			var na := _side(pts, i)
 			var nb := _side(pts, i + 1)
 			used = true
-			_strip(deck, a, b, na, nb, -inner, inner, y, hw)
+			_strip(deck, a, b, na, nb, -inner, inner, y, hw, Vector2(v0, along) / cfg.overlay_texture_size, cfg.overlay_texture_size)
 			if cfg.groove_width > 0.0:
 				_strip(grooves, a, b, na, nb, -outer, -inner, y, hw)
 				_strip(grooves, a, b, na, nb, inner, outer, y, hw)
 	if not used:
 		return
-	_add_mesh(deck, "CrossingOverlay", cfg.overlay_color)
+	_add_mesh(deck, "CrossingOverlay", cfg.overlay_color, cfg.overlay_texture)
 	if cfg.groove_width > 0.0:
 		_add_mesh(grooves, "CrossingGrooves", cfg.groove_color)
 
@@ -197,24 +250,32 @@ func _side(pts: PackedVector3Array, i: int) -> Vector3:
 
 
 ## Полоса между смещениями o0 и o1 от оси пути; за краем полотна вершины прижимаются к краю
-func _strip(tool_st: SurfaceTool, a: Vector3, b: Vector3, na: Vector3, nb: Vector3, o0: float, o1: float, y: float, hw: float) -> void:
+func _strip(tool_st: SurfaceTool, a: Vector3, b: Vector3, na: Vector3, nb: Vector3, o0: float, o1: float, y: float, hw: float, v_range := Vector2.ZERO, tile := 1.0) -> void:
 	var v: Array[Vector3] = [a + na * o0, a + na * o1, b + nb * o1, b + nb * o0]
 	for i in v.size():
 		v[i] = Vector3(clampf(v[i].x, -hw, hw), y, v[i].z)
-	_quad(tool_st, v[0], v[1], v[2], v[3])
+	var u0 := o0 / tile
+	var u1 := o1 / tile
+	_quad(tool_st, v[0], v[1], v[2], v[3], PackedVector2Array([
+		Vector2(u0, v_range.x), Vector2(u1, v_range.x), Vector2(u1, v_range.y), Vector2(u0, v_range.y)]))
 
 
-func _quad(tool_st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
+func _quad(tool_st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, uv := PackedVector2Array()) -> void:
 	var n := (c - a).cross(b - a).normalized()
-	for v: Vector3 in [a, b, c, a, c, d]:
+	if n.y < 0.0:
+		n = -n   # горизонтальные грани освещаются сверху при любом обходе вершин
+	var v: Array[Vector3] = [a, b, c, d]
+	for i: int in [0, 1, 2, 0, 2, 3]:
 		tool_st.set_normal(n)
-		tool_st.add_vertex(v)
+		tool_st.set_uv(uv[i] if not uv.is_empty() else Vector2.ZERO)
+		tool_st.add_vertex(v[i])
 
 
 ## Дочерний узел Path3D: та же система координат, что у кривой
-func _add_mesh(tool_st: SurfaceTool, node_name: String, color: Color) -> void:
+func _add_mesh(tool_st: SurfaceTool, node_name: String, color: Color, texture: Texture2D = null) -> void:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
+	mat.albedo_texture = texture
 	mat.roughness = 0.95
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var mi := MeshInstance3D.new()

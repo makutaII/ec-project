@@ -33,6 +33,8 @@ var _stops: Array[RoadDevice] = []
 var _refused := ""
 ## Накладка между рельсами: авто или нет
 var overlay := true
+## Обочины со скруглёнными углами
+var shoulders := false
 ## Рельсы выходят с плоского настила на пандусы (большой угол или крутая дуга)
 var off_deck := false
 
@@ -95,7 +97,7 @@ func refresh_tracks() -> void:
 	var near: Array[Entity] = []
 	if not _inactive():
 		near = _near_tracks()
-	var parts: Array = [entity.global_transform, overlay, _inactive()]
+	var parts: Array = [entity.global_transform, overlay, shoulders, _inactive()]
 	for e in near:
 		parts.append(e.get_instance_id())
 		parts.append(e.global_transform)
@@ -104,7 +106,7 @@ func refresh_tracks() -> void:
 		return
 	_sig = sig
 	_scan(path, cfg, near)
-	path.rebuild_extras(_runs, overlay)
+	path.rebuild_extras(_runs, overlay, shoulders)
 	_place_stops(path, cfg)
 
 
@@ -115,7 +117,7 @@ func _scan(path: C_RoadCrossingPath, cfg: RoadCrossingConfig, near: Array[Entity
 	var inv := path.path_node.global_transform.affine_inverse()
 	var hw := path.half_width()
 	var total := cfg.length()
-	var reach := hw + C_RoadCrossingPath.TRACK_CLEAR
+	var reach := hw + C_RoadCrossingPath.TRACK_CLEAR + (cfg.shoulder_width if shoulders else 0.0)
 	for e in near:
 		var track := e.get_comp(C_Path) as C_Path
 		if track.path_node == null:
@@ -342,6 +344,7 @@ func get_info_sections() -> Array[InfoSection]:
 		InfoSection.list("Режим", [Mode.AUTO, Mode.CLOSE, Mode.OPEN], ["Авто", "Закрыт", "Открыт"],
 				Callable(self, "_get_mode"), Callable(self, "_set_mode_row")),
 		InfoSection.list("Накладка", [true, false], ["Авто", "Нет"], Callable(self, "_get_overlay"), Callable(self, "set_overlay")),
+		InfoSection.list("Обочины", [false, true], ["Нет", "Скруглённые"], Callable(self, "_get_shoulders"), Callable(self, "set_shoulders")),
 		InfoSection.label("Состояние", Callable(self, "state_text")),
 	], &"settings")]
 
@@ -352,6 +355,15 @@ func _get_overlay() -> Variant:
 
 func set_overlay(v: Variant) -> void:
 	overlay = bool(v)
+	refresh_tracks()
+
+
+func _get_shoulders() -> Variant:
+	return shoulders
+
+
+func set_shoulders(v: Variant) -> void:
+	shoulders = bool(v)
 	refresh_tracks()
 
 
@@ -369,9 +381,11 @@ func save_data() -> Dictionary:
 		"comp_name": get_script().resource_path.get_file().get_basename(),
 		"mode": mode,
 		"overlay": overlay,
+		"shoulders": shoulders,
 	}
 
 
 func load_data(d: Dictionary) -> void:
 	mode = clampi(int(d.get("mode", Mode.AUTO)), Mode.AUTO, Mode.OPEN) as Mode
 	overlay = bool(d.get("overlay", true))
+	shoulders = bool(d.get("shoulders", false))

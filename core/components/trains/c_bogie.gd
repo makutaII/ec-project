@@ -333,9 +333,18 @@ func _assist_check_transition(bogie: BogieData) -> void:
 		var ray_up: Vector3 = path_comp.surface_up_at(bogie.track_distance, bogie.route)
 		bogie.raycast.global_position = look_ahead_pos + ray_up * lift
 		bogie.raycast.force_raycast_update()
+		# Дорога не рельсы. Выделенный, перетаскиваемый и призрачный кусок лежит на слое ghost, который луч видит
+		# (переезд поверх трака уводил тележку на настил): такие тела пропускаем и смотрим глубже
+		var skipped: Array = []
+		while bogie.raycast.is_colliding() and skipped.size() < 8 and _is_road(bogie.raycast.get_collider()):
+			skipped.append(bogie.raycast.get_collider())
+			bogie.raycast.add_exception(skipped.back())
+			bogie.raycast.force_raycast_update()
 		var ray_hit = bogie.raycast.is_colliding()
 		var ray_collider = bogie.raycast.get_collider() if ray_hit else null
 		bogie.raycast.position = bogie.ray_home   # возвращаем датчик на место
+		for body in skipped:
+			bogie.raycast.remove_exception(body)
 
 		if ray_hit:
 			var hit_entity = _find_entity_from_collider(ray_collider)
@@ -756,3 +765,10 @@ func tunable_bogie_config(i: int) -> BogieConfig:
 			_own_configs[i] = true
 		return b.config
 	return null
+
+
+func _is_road(collider: Object) -> bool:
+	if not collider is Node:
+		return false
+	var e: Entity = _find_entity_from_collider(collider)
+	return e != null and C_Path.network_family(C_Path.network_of(e)) == &"road"

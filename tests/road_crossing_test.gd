@@ -180,6 +180,11 @@ func _ready() -> void:
 		var mid := p5.curve.get_baked_length() * 0.5
 		check("угол %s: стоп-линии симметричны и не ближе 4.5 ю к середине" % spec[0],
 			absf((c5.stops()[0].s + c5.stops()[1].s) * 0.5 - mid) < 0.3 and c5.stops()[0].s <= mid - 4.4)
+		c5.set_shoulders(true)
+		check("угол %s: обочины построены, по краям куска скруглены" % spec[0], p5.path_node.has_node("CrossingShoulders")
+			and p5.shoulder_width_at(0.0) < p5.shoulder_width_at(10.0))
+		c5.set_shoulders(false)
+		check("угол %s: обочины убираются" % spec[0], not p5.path_node.has_node("CrossingShoulders"))
 		c5.set_overlay(false)
 		check("угол %s: накладка выключается" % spec[0], not p5.path_node.has_node("CrossingOverlay"))
 		await clear()
