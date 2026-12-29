@@ -1,7 +1,7 @@
-[gd_resource type="Resource" script_class="EntitySetting" format=3]
+[gd_resource type="Resource" script_class="EntitySetting" format=3 uid="uid://cqh3xh4qehepb"]
 
 [ext_resource type="Script" uid="uid://m4g5jbfwmaa0" path="res://core/component_setting.gd" id="1_cs"]
-[ext_resource type="Script" path="res://core/road/road_crossing_config.gd" id="2_rc"]
+[ext_resource type="Script" uid="uid://8u7yldlpywkg" path="res://core/road/road_crossing_config.gd" id="2_rc"]
 [ext_resource type="Script" uid="uid://mpakwrr6lum8" path="res://core/components/comp_settings/identity_setting.gd" id="3_id"]
 [ext_resource type="Script" uid="uid://1xmvhthiwc64" path="res://core/components/comp_settings/stylevisual_setting.gd" id="4_sv"]
 [ext_resource type="Resource" uid="uid://cp53xwadmenqt" path="res://data/roads/styles/asphalt.tres" id="5_st"]
@@ -14,14 +14,22 @@
 [ext_resource type="Script" uid="uid://xvcuju0tqha3" path="res://core/car/road_device_config.gd" id="13_l4i2e"]
 [ext_resource type="Texture2D" uid="uid://c8tndy1lksot8" path="res://ui/icons/transport/rail-road.svg" id="15_ic"]
 [ext_resource type="Script" uid="uid://do5hjkm3r2pdg" path="res://core/entity_setting.gd" id="16_es"]
+[ext_resource type="Script" uid="uid://bg6mx6s2fgbn1" path="res://core/car/road_crossing_setting.gd" id="30_cr"]
 [ext_resource type="Script" uid="uid://cad4xa3jh5apr" path="res://core/car/road_devices_setting.gd" id="40_dv"]
-
-[ext_resource type="Script" path="res://core/car/road_crossing_setting.gd" id="30_cr"]
 
 [sub_resource type="Resource" id="Resource_cfg"]
 script = ExtResource("2_rc")
+deck_height = 0.75
+ramp_length = 8.0
+overlay_color = Color(0.51588213, 0.51588905, 0.5295534, 1)
+shoulder_width = 1.0
+shoulder_radius = 1.0
+warn_time = 1.0
+lower_time = 1.0
+raise_time = 1.0
+release_delay = 0.5
+auto_distance = 20.0
 radius = 20.0
-track_count = 1
 
 [sub_resource type="Resource" id="Resource_id"]
 script = ExtResource("3_id")
@@ -64,6 +72,7 @@ description = "Переезд: полос 1, путей 1, длина 20 ю. Л�
 category = &"road"
 tag = &"crossing"
 icon = ExtResource("15_ic")
+build_behavior = 1
 components = Array[ExtResource("1_cs")]([SubResource("Resource_id"), SubResource("Resource_vis"), SubResource("Resource_drag"), SubResource("Resource_piv"), SubResource("Resource_hov"), SubResource("Resource_sel"), SubResource("Resource_blk"), SubResource("Resource_sock"), SubResource("Resource_dev"), SubResource("Resource_cr")])
 pick_layers = Array[StringName]([&"ground"])
 metadata/_custom_type_script = "uid://do5hjkm3r2pdg"
