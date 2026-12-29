@@ -7,11 +7,6 @@ class_name C_RoadCrossingPath extends C_RoadPath
 ## Полотно и разметку строит C_StyleVisual по этой кривой, это и есть настил (один меш). Здесь добавляются только
 ## боковины с торцами (до стола) и нарисованные желобки под реборды. Желобки только визуальные.
 
-## Середина головки рельса от оси пути, ю (как track_head_segment.offset_x)
-const RAIL_X := 0.875
-const GROOVE_WIDTH := 0.2
-## Сдвиг желобка от середины головки внутрь колеи, ю
-const GROOVE_INSET := 0.22
 ## Полуширина разрыва боковин под трак, ю (балласт 3.2)
 const TRACK_CLEAR := 1.7
 
@@ -150,11 +145,12 @@ func _build_extras(cfg: RoadCrossingConfig) -> void:
 	var gy := deck_rise + _surface() + 0.004
 	for a in track_axes():
 		for side: float in [-1.0, 1.0]:
-			var c := a + side * (RAIL_X - GROOVE_INSET)
-			var near_d := c - GROOVE_WIDTH * 0.5
-			var far_d := c + GROOVE_WIDTH * 0.5
+			var c := a + side * cfg.groove_spacing * 0.5
+			var near_d := c - cfg.groove_width * 0.5
+			var far_d := c + cfg.groove_width * 0.5
 			_quad(grooves, Vector3(-hw, gy, -near_d), Vector3(-hw, gy, -far_d), Vector3(hw, gy, -far_d), Vector3(hw, gy, -near_d))
-	_add_mesh(grooves, "CrossingGrooves", Color(0.06, 0.06, 0.06))
+	if cfg.groove_width > 0.0:
+		_add_mesh(grooves, "CrossingGrooves", Color(0.06, 0.06, 0.06))
 
 
 func _quad(tool_st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:

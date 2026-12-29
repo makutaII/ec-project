@@ -19,6 +19,11 @@ class_name RoadCrossingConfig extends RoadConfig
 ## Плоский настил от оси крайнего пути до пандуса, ю
 @export var flat_margin := 4.0
 
+## Расстояние между серединами двух желобков одного пути, ю (середины рельсов стоят на 1.75)
+@export_range(0.5, 3.0, 0.01) var groove_spacing := 1.5
+## Ширина желобка, ю. 0: желобков нет
+@export_range(0.0, 0.5, 0.01) var groove_width := 0.12
+
 
 func length() -> float:
 	return 2.0 * (ramp_length + flat_margin) + (maxi(track_count, 1) - 1) * track_spacing
