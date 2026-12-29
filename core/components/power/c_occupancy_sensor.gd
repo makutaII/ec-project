@@ -22,14 +22,37 @@ var passes := 0
 func on_added() -> void:
 	name = "C_OccupancySensor"
 	add_to_group(&"occupancy_sensor")
+	_add_terminal()
 	PGM.request_recalculate()   # корни участков нужны датчику сразу
 	_refresh_visual()
 
 
 func on_removed() -> void:
 	remove_from_group(&"occupancy_sensor")
+	if is_instance_valid(terminal):
+		terminal.remove_from_group(&"power_terminal")
+		terminal.collision_layer = 0
+		terminal.queue_free()
+		PGM.request_recalculate()
 	active = false
 	_refresh_visual()
+
+
+## Клемма выхода: уровень есть, пока участок занят. Провод от неё ведут на вход переезда или другого потребителя сигнала
+var terminal: PowerTerminal
+
+
+## Клемма сбоку от середины трака
+func _add_terminal() -> void:
+	if entity == null or entity.has_comp(C_Ghost) or is_instance_valid(terminal):
+		return
+	var at := Vector3(2.0, 0.6, 0.0)
+	var path := entity.get_comp(C_Path) as C_Path
+	if path != null and path.path_node != null and path.curve != null:
+		var mid := path.curve.sample_baked_with_rotation(path.curve.get_baked_length() * 0.5)
+		at = path.path_node.transform * (mid.origin + mid.basis.x * 2.0 + Vector3.UP * 0.6)
+	terminal = PowerTerminal.create(entity, entity, PowerTerminal.Kind.SIGNAL, PowerTerminal.Role.SRC, &"occupied", at)
+	terminal.level = occupied
 
 
 ## Возвращает true, если состояние сменилось
@@ -37,6 +60,8 @@ func set_occupied(v: bool) -> bool:
 	if v == occupied:
 		return false
 	occupied = v
+	if is_instance_valid(terminal):
+		terminal.level = v
 	if not v:
 		passes += 1
 	_refresh_visual()

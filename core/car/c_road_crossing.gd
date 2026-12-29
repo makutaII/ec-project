@@ -38,8 +38,8 @@ var shoulders := false
 ## Обочины не прерываются на путях
 var solid_shoulders := false
 ## Оборудование: RoadCrossingGear.Barrier, светофоры, андреевские кресты
-var barrier: int = RoadCrossingGear.Barrier.NONE
-var lights := false
+var barrier: int = RoadCrossingGear.Barrier.HALF
+var lights := true
 var signs := false
 
 var _gear: RoadCrossingGear
@@ -232,7 +232,8 @@ func stops() -> Array[RoadDevice]:
 
 func powered() -> bool:
 	var host := entity.get_comp(C_RoadDevices) as C_RoadDevices
-	return host != null and host.bus_powered()
+	# Шина аксессуаров: где проводка обязательна, нужен и провод к клемме переезда
+	return host != null and host.bus_powered() and (CSM.rules.virtual_controller or PGM.bus_powered_for(entity))
 
 
 func _inactive() -> bool:
@@ -248,10 +249,20 @@ func sensor_needed() -> bool:
 	return CSM.rules.sensors_required
 
 
-## Есть ли поезд. С обязательными датчиками пока всегда false: провода от датчика ещё нет
+## Нужен ли провод от датчика. Если датчики обязательны, а проводки в правилах нет, переезд видит поезд сам
+func wire_needed() -> bool:
+	return sensor_needed() and PGM.wiring_enabled
+
+
+func signal_input() -> C_SignalTerminal:
+	return entity.get_comp(C_SignalTerminal) as C_SignalTerminal
+
+
+## Есть ли поезд: по проводу от датчика занятости (несколько проводов работают как ИЛИ) или, где провод не нужен, по тележкам
 func train_present() -> bool:
-	if sensor_needed():
-		return false
+	if wire_needed():
+		var input := signal_input()
+		return input != null and input.signal_level()
 	var cfg := _cfg()
 	if cfg == null or _tracks.is_empty():
 		return false
@@ -378,8 +389,10 @@ func state_text() -> String:
 		return "нет питания шины, переезд открыт" + warn
 	if not _refused.is_empty():
 		return "%s; %s" % [STATE_TEXT[state], _refused] + warn
-	if mode == Mode.AUTO and sensor_needed():
-		return "%s; нет датчика, работает только ручное управление" % STATE_TEXT[state] + warn
+	if mode == Mode.AUTO and wire_needed():
+		var input := signal_input()
+		if input == null or not input.is_fed():
+			return "%s; нет провода от датчика" % STATE_TEXT[state] + warn
 	return STATE_TEXT[state] + warn
 
 
@@ -478,6 +491,6 @@ func load_data(d: Dictionary) -> void:
 	overlay = bool(d.get("overlay", true))
 	shoulders = bool(d.get("shoulders", false))
 	solid_shoulders = bool(d.get("solid_shoulders", false))
-	barrier = clampi(int(d.get("barrier", 0)), RoadCrossingGear.Barrier.NONE, RoadCrossingGear.Barrier.FULL)
-	lights = bool(d.get("lights", false))
+	barrier = clampi(int(d.get("barrier", RoadCrossingGear.Barrier.HALF)), RoadCrossingGear.Barrier.NONE, RoadCrossingGear.Barrier.FULL)
+	lights = bool(d.get("lights", true))
 	signs = bool(d.get("signs", false))

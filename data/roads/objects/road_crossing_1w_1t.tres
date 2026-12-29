@@ -17,6 +17,14 @@
 [ext_resource type="Script" uid="uid://bg6mx6s2fgbn1" path="res://core/car/road_crossing_setting.gd" id="30_cr"]
 [ext_resource type="Script" uid="uid://cad4xa3jh5apr" path="res://core/car/road_devices_setting.gd" id="40_dv"]
 
+<<<<<<< HEAD
+=======
+[ext_resource type="Script" path="res://core/car/road_crossing_setting.gd" id="30_cr"]
+
+[ext_resource type="Script" path="res://core/components/comp_settings/power_input_setting.gd" id="31_pi"]
+[ext_resource type="Script" path="res://core/components/comp_settings/bus_terminal_setting.gd" id="32_bt"]
+
+>>>>>>> car: crossing wired to occupancy sensor, barriers and lights on by default
 [sub_resource type="Resource" id="Resource_cfg"]
 script = ExtResource("2_rc")
 deck_height = 0.75
@@ -63,6 +71,15 @@ script = ExtResource("40_dv")
 [sub_resource type="Resource" id="Resource_cr"]
 script = ExtResource("30_cr")
 
+[sub_resource type="Resource" id="Resource_sig"]
+script = ExtResource("31_pi")
+kind = 3
+offset = Vector3(3.5, 0.6, 8)
+
+[sub_resource type="Resource" id="Resource_bus"]
+script = ExtResource("32_bt")
+offset = Vector3(-3.5, 0.6, 8)
+
 [resource]
 script = ExtResource("16_es")
 key = &"road.crossing.road_crossing_1w_1t"
@@ -72,7 +89,11 @@ description = "Переезд: полос 1, путей 1, длина 20 ю. Л�
 category = &"road"
 tag = &"crossing"
 icon = ExtResource("15_ic")
+<<<<<<< HEAD
 build_behavior = 1
 components = Array[ExtResource("1_cs")]([SubResource("Resource_id"), SubResource("Resource_vis"), SubResource("Resource_drag"), SubResource("Resource_piv"), SubResource("Resource_hov"), SubResource("Resource_sel"), SubResource("Resource_blk"), SubResource("Resource_sock"), SubResource("Resource_dev"), SubResource("Resource_cr")])
+=======
+components = Array[ExtResource("1_cs")]([SubResource("Resource_id"), SubResource("Resource_vis"), SubResource("Resource_drag"), SubResource("Resource_piv"), SubResource("Resource_hov"), SubResource("Resource_sel"), SubResource("Resource_blk"), SubResource("Resource_sock"), SubResource("Resource_dev"), SubResource("Resource_cr"), SubResource("Resource_sig"), SubResource("Resource_bus")])
+>>>>>>> car: crossing wired to occupancy sensor, barriers and lights on by default
 pick_layers = Array[StringName]([&"ground"])
 metadata/_custom_type_script = "uid://do5hjkm3r2pdg"

@@ -159,7 +159,7 @@ func _ready() -> void:
 	var x3 := piece(load(ROAD_DIR + "road_crossing_2w_1t.tres"), Vector3(0, 0, -20))
 	await frames(5)
 	var c3 := x3.get_comp(C_RoadCrossing) as C_RoadCrossing
-	check("по умолчанию оборудования нет", c3.gear() == null)
+	check("по умолчанию полушлагбаум и светофор", c3.gear() != null and c3.gear().booms.size() == 2 and c3.gear().lamps_l.size() == 2)
 	c3.set_barrier(RoadCrossingGear.Barrier.HALF)
 	c3.set_lights(true)
 	c3.set_signs(true)
@@ -195,6 +195,27 @@ func _ready() -> void:
 	c3.set_lights(false)
 	c3.set_signs(false)
 	check("всё выключено: оборудование убрано", c3.gear() == null)
+	await clear()
+
+	print("== 3б. провод от датчика")
+	var x6 := piece(load(ROAD_DIR + "road_crossing_1w_1t.tres"), Vector3(0, 0, -20))
+	var t6 := piece_turned(s_rail, Vector3(0, 0, -20), PI * 0.5)
+	await frames(60)
+	var c6 := x6.get_comp(C_RoadCrossing) as C_RoadCrossing
+	var sensor := C_OccupancySensor.new()
+	t6.add_component(sensor)
+	await frames(30)
+	check("у датчика есть клемма выхода, у переезда вход и шина", is_instance_valid(sensor.terminal) and c6.signal_input() != null and x6.has_comp(C_BusTerminal))
+	check("без провода: «нет провода от датчика»", c6.wire_needed() and c6.state_text().contains("нет провода"))
+	C_Wire.create_wire(self, sensor.terminal, c6.signal_input().terminal)
+	await frames(30)
+	check("провод подключён, участок свободен: открыт", c6.signal_input().is_fed() and c6.state == C_RoadCrossing.State.OPEN)
+	sensor.terminal.level = true   # уровень ставит датчик по тележкам; заглушке задаём напрямую
+	await wait_state(c6, C_RoadCrossing.State.CLOSED)
+	check("сигнал по проводу закрывает", c6.state == C_RoadCrossing.State.CLOSED)
+	sensor.terminal.level = false
+	await wait_state(c6, C_RoadCrossing.State.OPEN)
+	check("сигнал снят: открыт", c6.state == C_RoadCrossing.State.OPEN)
 	await clear()
 
 	print("== 4. поезд в «Простом»")
