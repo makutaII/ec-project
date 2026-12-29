@@ -4,11 +4,12 @@ class_name C_RoadCrossingPath extends C_RoadPath
 ## Путь переезда (ATTN_28): пандус, плоский настил, пандус
 ###########################
 ## Кривая ломаная в вертикальной плоскости, концы на уровне обычной дороги, поэтому сокеты стыкуются с любым куском.
-## Полотно и разметку строит C_StyleVisual по этой кривой, это и есть настил (один меш). Здесь добавляются только
-## боковины с торцами (до стола) и нарисованные желобки под реборды. Желобки только визуальные.
+## Полотно и разметку строит C_StyleVisual по этой кривой, это и есть настил (один меш). Здесь добавляются боковины
+## (до стола) и накладка между рельсами с желобками. Пути находит C_RoadCrossing, накладка только визуальная.
 
 ## Полуширина разрыва боковин под трак, ю (балласт 3.2)
 const TRACK_CLEAR := 1.7
+const WALL_STEP := 0.25
 
 ## Подъём кривой на настиле, ю
 var deck_rise := 0.53
@@ -37,7 +38,7 @@ func on_entity_ready() -> void:
 	radius = cfg.length()
 	deck_rise = maxf(cfg.deck_height - _surface(), 0.0)
 	super.on_entity_ready()
-	_build_extras(cfg)
+	rebuild_extras([], false)
 
 
 ## Профиль: x это расстояние по горизонтали от начала, y высота кривой
@@ -104,53 +105,103 @@ func is_flat() -> bool:
 	return false
 
 
-func _build_extras(cfg: RoadCrossingConfig) -> void:
-	if path_node == null:
+## Боковины и накладка по найденным путям. runs: [{"pts": PackedVector3Array в системе кривой, "extra": float, надбавка к колее}].
+## Пустой список: боковины сплошные, накладки нет
+func rebuild_extras(runs: Array, overlay: bool) -> void:
+	var cfg := _cfg()
+	if path_node == null or cfg == null:
 		return
+	for child_name in ["CrossingFill", "CrossingOverlay", "CrossingGrooves"]:
+		var old := path_node.get_node_or_null(NodePath(child_name))
+		if old != null:
+			path_node.remove_child(old)
+			old.queue_free()
+	_build_walls(cfg, runs)
+	if overlay and not runs.is_empty():
+		_build_overlay(cfg, runs)
+
+
+func half_width() -> float:
 	var st := _style()
-	var hw := st.ballast_half_width() if st != null else 2.5
+	return st.ballast_half_width() if st != null else 2.5
+
+
+## Боковины до стола вдоль краёв полотна, с разрывами там, где под край заходит путь
+func _build_walls(cfg: RoadCrossingConfig, runs: Array) -> void:
+	var hw := half_width()
 	var top := _surface() - 0.01
 	var total := cfg.length()
 	var fill := SurfaceTool.new()
 	fill.begin(Mesh.PRIMITIVE_TRIANGLES)
-	# Участки без траков
-	var spans: Array[Vector2] = []
-	var from := 0.0
-	for a in track_axes():
-		spans.append(Vector2(from, a - TRACK_CLEAR))
-		from = a + TRACK_CLEAR
-	spans.append(Vector2(from, total))
-	for span in spans:
-		if span.y - span.x < 0.01:
-			continue
-		var cuts: Array[float] = [span.x]
-		for p in profile():
-			if p.x > span.x and p.x < span.y:
-				cuts.append(p.x)
-		cuts.append(span.y)
-		for i in cuts.size() - 1:
-			var d0 := cuts[i]
-			var d1 := cuts[i + 1]
-			for x: float in [-hw, hw]:
-				_quad(fill, Vector3(x, 0.0, -d0), Vector3(x, height_at(d0) + top, -d0),
-					Vector3(x, height_at(d1) + top, -d1), Vector3(x, 0.0, -d1))
-		for d: float in [span.x, span.y]:
-			if d > 0.01 and d < total - 0.01:
-				var y := height_at(d) + top
-				_quad(fill, Vector3(-hw, 0.0, -d), Vector3(-hw, y, -d), Vector3(hw, y, -d), Vector3(hw, 0.0, -d))
+	var steps := ceili(total / WALL_STEP)
+	for x: float in [-hw, hw]:
+		for i in steps:
+			var d0 := total * i / steps
+			var d1 := total * (i + 1) / steps
+			if _blocked(runs, Vector2(x, -(d0 + d1) * 0.5)):
+				continue
+			_quad(fill, Vector3(x, 0.0, -d0), Vector3(x, height_at(d0) + top, -d0),
+				Vector3(x, height_at(d1) + top, -d1), Vector3(x, 0.0, -d1))
 	_add_mesh(fill, "CrossingFill", Color(0.32, 0.32, 0.33))
 
+
+## p: (x, z) в системе кривой
+func _blocked(runs: Array, p: Vector2) -> bool:
+	for run: Dictionary in runs:
+		for q: Vector3 in run.pts:
+			if p.distance_squared_to(Vector2(q.x, q.z)) < TRACK_CLEAR * TRACK_CLEAR:
+				return true
+	return false
+
+
+## Накладка на плоском настиле: лента между рельсами и тёмные желобки по краям. Ниже головки рельса, поэтому рельсы видны
+func _build_overlay(cfg: RoadCrossingConfig, runs: Array) -> void:
+	var deck := SurfaceTool.new()
+	deck.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var grooves := SurfaceTool.new()
 	grooves.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var gy := deck_rise + _surface() + 0.004
-	for a in track_axes():
-		for side: float in [-1.0, 1.0]:
-			var c := a + side * cfg.groove_spacing * 0.5
-			var near_d := c - cfg.groove_width * 0.5
-			var far_d := c + cfg.groove_width * 0.5
-			_quad(grooves, Vector3(-hw, gy, -near_d), Vector3(-hw, gy, -far_d), Vector3(hw, gy, -far_d), Vector3(hw, gy, -near_d))
+	var hw := half_width()
+	var y := deck_rise + _surface() + 0.01
+	var lo := cfg.ramp_length
+	var hi := cfg.length() - cfg.ramp_length
+	var used := false
+	for run: Dictionary in runs:
+		var pts: PackedVector3Array = run.pts
+		var half: float = cfg.groove_spacing * 0.5 + float(run.extra)
+		var inner := half - cfg.groove_width * 0.5
+		var outer := half + cfg.groove_width * 0.5
+		for i in pts.size() - 1:
+			var a := pts[i]
+			var b := pts[i + 1]
+			var mid_d := -(a.z + b.z) * 0.5
+			if mid_d < lo or mid_d > hi or absf((a.x + b.x) * 0.5) > hw + outer:
+				continue
+			var na := _side(pts, i)
+			var nb := _side(pts, i + 1)
+			used = true
+			_strip(deck, a, b, na, nb, -inner, inner, y, hw)
+			if cfg.groove_width > 0.0:
+				_strip(grooves, a, b, na, nb, -outer, -inner, y, hw)
+				_strip(grooves, a, b, na, nb, inner, outer, y, hw)
+	if not used:
+		return
+	_add_mesh(deck, "CrossingOverlay", cfg.overlay_color)
 	if cfg.groove_width > 0.0:
-		_add_mesh(grooves, "CrossingGrooves", Color(0.06, 0.06, 0.06))
+		_add_mesh(grooves, "CrossingGrooves", cfg.groove_color)
+
+
+## Горизонтальная нормаль к пути в точке i
+func _side(pts: PackedVector3Array, i: int) -> Vector3:
+	var t := pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]
+	return Vector3(-t.z, 0.0, t.x).normalized()
+
+
+## Полоса между смещениями o0 и o1 от оси пути; за краем полотна вершины прижимаются к краю
+func _strip(tool_st: SurfaceTool, a: Vector3, b: Vector3, na: Vector3, nb: Vector3, o0: float, o1: float, y: float, hw: float) -> void:
+	var v: Array[Vector3] = [a + na * o0, a + na * o1, b + nb * o1, b + nb * o0]
+	for i in v.size():
+		v[i] = Vector3(clampf(v[i].x, -hw, hw), y, v[i].z)
+	_quad(tool_st, v[0], v[1], v[2], v[3])
 
 
 func _quad(tool_st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:

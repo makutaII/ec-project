@@ -5,14 +5,21 @@ class_name C_RoadCrossing extends Component
 ###########################
 ## OPEN -> WARNING (свет и стопы) -> LOWERING -> CLOSED -> RAISING -> OPEN. Стопы держат во всех состояниях, кроме OPEN.
 ## Без питания переезд открыт: шлагбаум поднят, стопы не держат (как в модели).
-## Поезд в «Простом» переезд видит сам (тележки в зоне вдоль рельсов, локальная ось X). Где датчики обязательны, автоматика
+## Пути под собой переезд находит сам (только читает геометрию): по ним накладка, боковины, стоп-линии и поиск поезда.
+## Поезд в «Простом» переезд видит сам. Где датчики обязательны, автоматика
 ## ждёт провод от датчика (следующий этап), пока работает только ручное управление.
 
 enum State { OPEN, WARNING, LOWERING, CLOSED, RAISING }
 enum Mode { AUTO, CLOSE, OPEN }
 
 const STATE_TEXT := ["открыт", "предупреждение", "шлагбаум опускается", "закрыт", "шлагбаум поднимается"]
-## Запас поперёк рельсов вокруг крайних осей, ю
+## Как часто смотреть, не изменились ли траки под переездом, с
+const SCAN_PERIOD := 0.5
+const SCAN_STEP := 0.25
+const RAIL_X := 0.875
+## Дальше этого от переезда траки не проверяются, ю
+const SCAN_RADIUS := 100.0
+## Запас поперёк пути при поиске поезда по прямой, ю
 const ZONE_HALF_WIDTH := 2.5
 
 var state := State.OPEN
@@ -24,6 +31,15 @@ var _t := 0.0
 var _clear_t := 0.0
 var _stops: Array[RoadDevice] = []
 var _refused := ""
+## Накладка между рельсами: авто или нет
+var overlay := true
+## Рельсы выходят с плоского настила на пандусы (большой угол или крутая дуга)
+var off_deck := false
+
+var _runs: Array = []        # участки путей под переездом (система кривой)
+var _tracks: Array[Entity] = []
+var _sig := 0
+var _scan_t := SCAN_PERIOD
 
 
 func _cfg() -> RoadCrossingConfig:
@@ -42,17 +58,128 @@ func _build_stops() -> void:
 	var path := entity.get_comp(C_Path) as C_RoadCrossingPath
 	if cfg == null or host == null or path == null or path.curve == null or not _stops.is_empty():
 		return
-	var axes := path.track_axes()
-	# Пандусы удлиняют кривую относительно горизонтали, поровну с двух сторон
-	var extra := (path.curve.get_baked_length() - cfg.length()) * 0.5
-	for spec: Array in [[axes[0] - cfg.stop_offset + extra, 1], [axes[axes.size() - 1] + cfg.stop_offset + extra, -1]]:
+	for heading: int in [1, -1]:
 		var dev := RoadDevice.make(RoadDevice.KIND_STOP)
 		dev.host = host
-		dev.s = spec[0]
-		dev.heading = spec[1]
+		dev.heading = heading
 		dev.enabled = false
 		_stops.append(dev)
 		host.builtin.append(dev)
+	_place_stops(path, cfg)
+
+
+# ==========================================
+# Пути под переездом
+# ==========================================
+
+func found_tracks() -> Array[Entity]:
+	return _tracks
+
+
+func _near_tracks() -> Array[Entity]:
+	var res: Array[Entity] = []
+	for e in TGM.get_tracks():
+		if C_Path.network_family(C_Path.network_of(e)) != &"rail":
+			continue
+		if e.global_position.distance_to(entity.global_position) <= SCAN_RADIUS:
+			res.append(e)
+	return res
+
+
+## Перечитать пути, если рядом что-то поставили, убрали или подвинули (или сдвинули сам переезд)
+func refresh_tracks() -> void:
+	var path := entity.get_comp(C_Path) as C_RoadCrossingPath
+	var cfg := _cfg()
+	if path == null or path.path_node == null or cfg == null:
+		return
+	var near: Array[Entity] = []
+	if not _inactive():
+		near = _near_tracks()
+	var parts: Array = [entity.global_transform, overlay, _inactive()]
+	for e in near:
+		parts.append(e.get_instance_id())
+		parts.append(e.global_transform)
+	var sig := hash(parts)
+	if sig == _sig:
+		return
+	_sig = sig
+	_scan(path, cfg, near)
+	path.rebuild_extras(_runs, overlay)
+	_place_stops(path, cfg)
+
+
+func _scan(path: C_RoadCrossingPath, cfg: RoadCrossingConfig, near: Array[Entity]) -> void:
+	_runs = []
+	_tracks = []
+	off_deck = false
+	var inv := path.path_node.global_transform.affine_inverse()
+	var hw := path.half_width()
+	var total := cfg.length()
+	var reach := hw + C_RoadCrossingPath.TRACK_CLEAR
+	for e in near:
+		var track := e.get_comp(C_Path) as C_Path
+		if track.path_node == null:
+			continue
+		var vis := e.get_comp(C_StyleVisual) as C_StyleVisual
+		var rail_x := vis.style.rail_x if vis != null and vis.style != null else RAIL_X
+		var xf := inv * track.path_node.global_transform
+		var curves: Array = track.routes if not track.routes.is_empty() else [track.curve]
+		for curve: Curve3D in curves:
+			if curve == null or curve.get_baked_length() <= 0.0:
+				continue
+			var length := curve.get_baked_length()
+			var n := ceili(length / SCAN_STEP)
+			var run := PackedVector3Array()
+			for i in n + 1:
+				var q := xf * curve.sample_baked(length * i / n)
+				if absf(q.x) <= reach and -q.z >= 0.0 and -q.z <= total and q.y > -1.0 and q.y < 1.0:
+					run.append(q)
+				elif not run.is_empty():
+					_add_run(e, run, rail_x - RAIL_X)
+					run = PackedVector3Array()
+			_add_run(e, run, rail_x - RAIL_X)
+	for r: Dictionary in _runs:
+		var pts: PackedVector3Array = r.pts
+		for i in pts.size() - 1:
+			var t := pts[i + 1] - pts[i]
+			var side := Vector3(-t.z, 0.0, t.x).normalized() * (RAIL_X + float(r.extra))
+			for q: Vector3 in [pts[i] + side, pts[i] - side]:
+				if absf(q.x) <= hw and (-q.z < cfg.ramp_length or -q.z > total - cfg.ramp_length):
+					off_deck = true
+
+
+## Участок считается путём под переездом, только если заходит под полотно
+func _add_run(track: Entity, run: PackedVector3Array, extra: float) -> void:
+	if run.size() < 2:
+		return
+	var path := entity.get_comp(C_Path) as C_RoadCrossingPath
+	for q in run:
+		if absf(q.x) <= path.half_width():
+			_runs.append({"pts": run, "extra": extra})
+			if not _tracks.has(track):
+				_tracks.append(track)
+			return
+
+
+## Стоп-линии: stop_offset от крайних пересечений путей с полотном; без траков от осей из паспорта
+func _place_stops(path: C_RoadCrossingPath, cfg: RoadCrossingConfig) -> void:
+	if _stops.size() != 2:
+		return
+	var lo := INF
+	var hi := -INF
+	for r: Dictionary in _runs:
+		for q: Vector3 in r.pts:
+			if absf(q.x) <= path.half_width():
+				lo = minf(lo, -q.z)
+				hi = maxf(hi, -q.z)
+	if lo > hi:
+		var axes := path.track_axes()
+		lo = axes[0]
+		hi = axes[axes.size() - 1]
+	var total := cfg.length()
+	var extra := (path.curve.get_baked_length() - total) * 0.5   # пандусы удлиняют кривую поровну с двух сторон
+	_stops[0].s = clampf(lo - cfg.stop_offset, 0.2, total - 0.2) + extra
+	_stops[1].s = clampf(hi + cfg.stop_offset, 0.2, total - 0.2) + extra
 
 
 func stops() -> Array[RoadDevice]:
@@ -82,17 +209,36 @@ func train_present() -> bool:
 	if sensor_needed():
 		return false
 	var cfg := _cfg()
-	if cfg == null:
+	if cfg == null or _tracks.is_empty():
 		return false
-	var half_z := (maxi(cfg.track_count, 1) - 1) * cfg.track_spacing * 0.5 + ZONE_HALF_WIDTH
-	var inv := entity.global_transform.affine_inverse()
+	var roots := {}
+	for e in _tracks:
+		if PGM._track_roots.has(e):
+			roots[PGM._track_roots[e]] = true
+	var path := entity.get_comp(C_Path) as C_RoadCrossingPath
+	var here := entity.global_position
 	for node in get_tree().get_nodes_in_group(C_Bogie.GROUP):
-		var train := node as Node3D
+		var train := node as Entity
 		if train == null or train.is_queued_for_deletion():
 			continue
-		var p := inv * train.global_position
-		if absf(p.x) <= cfg.auto_distance and absf(p.z) <= half_z and absf(p.y) <= 5.0:
-			return true
+		var at := train.global_position
+		if Vector2(at.x - here.x, at.z - here.z).length() > cfg.auto_distance or absf(at.y - here.y) > 5.0:
+			continue
+		# Тележка на том же участке рельсов (в том числе за поворотом)
+		var bc := train.get_comp(C_Bogie) as C_Bogie
+		if bc != null:
+			for b in bc.bogies_data:
+				if b.current_track != null and (_tracks.has(b.current_track) or (PGM._track_roots.has(b.current_track) and roots.has(PGM._track_roots[b.current_track]))):
+					return true
+		# Иначе по прямой вдоль пути под переездом
+		var local := path.path_node.global_transform.affine_inverse() * at
+		for r: Dictionary in _runs:
+			var pts: PackedVector3Array = r.pts
+			var along := (pts[pts.size() - 1] - pts[0]).normalized()
+			var rel := local - pts[pts.size() / 2]
+			rel.y = 0.0
+			if (rel - along * rel.dot(along)).length() <= ZONE_HALF_WIDTH:
+				return true
 	return false
 
 
@@ -118,6 +264,10 @@ func wants_closed() -> bool:
 func _physics_process(delta: float) -> void:
 	if entity == null or _stops.is_empty():
 		return
+	_scan_t += delta
+	if _scan_t >= SCAN_PERIOD:
+		_scan_t = 0.0
+		refresh_tracks()
 	step(delta)
 
 
@@ -177,21 +327,32 @@ func _enter(s: State) -> void:
 # ==========================================
 
 func state_text() -> String:
+	var warn := "; рельсы выходят за плоский настил" if off_deck else ""
 	if not powered():
-		return "нет питания шины, переезд открыт"
+		return "нет питания шины, переезд открыт" + warn
 	if not _refused.is_empty():
-		return "%s; %s" % [STATE_TEXT[state], _refused]
+		return "%s; %s" % [STATE_TEXT[state], _refused] + warn
 	if mode == Mode.AUTO and sensor_needed():
-		return "%s; нет датчика, работает только ручное управление" % STATE_TEXT[state]
-	return STATE_TEXT[state]
+		return "%s; нет датчика, работает только ручное управление" % STATE_TEXT[state] + warn
+	return STATE_TEXT[state] + warn
 
 
 func get_info_sections() -> Array[InfoSection]:
 	return [InfoSection.make("Переезд", [
 		InfoSection.list("Режим", [Mode.AUTO, Mode.CLOSE, Mode.OPEN], ["Авто", "Закрыт", "Открыт"],
 				Callable(self, "_get_mode"), Callable(self, "_set_mode_row")),
+		InfoSection.list("Накладка", [true, false], ["Авто", "Нет"], Callable(self, "_get_overlay"), Callable(self, "set_overlay")),
 		InfoSection.label("Состояние", Callable(self, "state_text")),
 	], &"settings")]
+
+
+func _get_overlay() -> Variant:
+	return overlay
+
+
+func set_overlay(v: Variant) -> void:
+	overlay = bool(v)
+	refresh_tracks()
 
 
 func _get_mode() -> Variant:
@@ -207,8 +368,10 @@ func save_data() -> Dictionary:
 		"comp_path": get_script().resource_path,
 		"comp_name": get_script().resource_path.get_file().get_basename(),
 		"mode": mode,
+		"overlay": overlay,
 	}
 
 
 func load_data(d: Dictionary) -> void:
 	mode = clampi(int(d.get("mode", Mode.AUTO)), Mode.AUTO, Mode.OPEN) as Mode
+	overlay = bool(d.get("overlay", true))

@@ -6,6 +6,7 @@ extends Node
 const ROAD_DIR := "res://data/roads/objects/"
 const CAR_PATH := "res://data/cars/objects/car_red.tres"
 const MAX_FRAMES := 3600
+const RAIL_PATH := "res://data/tracks/objects/g239.tres"
 
 var _fails := 0
 
@@ -20,6 +21,12 @@ func piece(s: EntitySetting, pos: Vector3) -> Entity:
 func frames(n: int) -> void:
 	for i in n:
 		await get_tree().physics_frame
+
+
+func piece_turned(s: EntitySetting, pos: Vector3, angle: float) -> Entity:
+	var e := piece(s, pos)
+	e.global_transform = Transform3D(Basis(Vector3.UP, angle), pos)
+	return e
 
 
 func wait_state(cr: C_RoadCrossing, s: int) -> void:
@@ -43,6 +50,7 @@ func check(title: String, ok: bool) -> void:
 
 func _ready() -> void:
 	await frames(2)
+	var s_rail: EntitySetting = load(RAIL_PATH)
 	print("== 1. геометрия")
 	for spec: Array in [["road_crossing_1w_1t", 20.0, 0], ["road_crossing_1w_2t", 26.0, 0], ["road_crossing_2w_1t", 20.0, 2], ["road_crossing_2w_2t", 26.0, 2]]:
 		var n: String = spec[0]
@@ -61,7 +69,7 @@ func _ready() -> void:
 		var vis := x.get_comp(C_StyleVisual) as C_StyleVisual
 		check("%s: настил на 0.83, середина в origin" % n, absf(mid.y + vis.style.head_height() - 0.83) < 0.01 and absf(mid.z) < 0.05)
 		check("%s: пять коробок основания" % n, vis.ballast.get_child_count() == 5)
-		check("%s: боковины и желобки есть" % n, p.path_node.has_node("CrossingFill") and p.path_node.has_node("CrossingGrooves"))
+		check("%s: боковины есть, накладки без трака нет" % n, p.path_node.has_node("CrossingFill") and not p.path_node.has_node("CrossingOverlay"))
 		check("%s: ложа рельефа нет" % n, not p.has_bed() and not x.has_comp(C_TrackSupport))
 		if int(spec[2]) == 2:
 			check("%s: две полосы, поднимаются вместе с настилом" % n, p.lanes.size() == 2
@@ -145,6 +153,8 @@ func _ready() -> void:
 	await frames(5)
 	var c4 := x4.get_comp(C_RoadCrossing) as C_RoadCrossing
 	check("без поезда открыт", c4.state == C_RoadCrossing.State.OPEN)
+	piece_turned(s_rail, Vector3(0, 0, -20), PI * 0.5)
+	await frames(60)
 	var train := Entity.new()   # заглушка: переезду нужна только позиция участника группы тележек
 	add_child(train)
 	train.global_position = Vector3(30, 0.85, -20)
@@ -155,6 +165,24 @@ func _ready() -> void:
 	train.global_position = Vector3(200, 0.85, -20)
 	await wait_state(c4, C_RoadCrossing.State.OPEN)
 	check("поезд уехал: открылся", c4.state == C_RoadCrossing.State.OPEN and is_equal_approx(c4.progress, 0.0))
+	await clear()
+
+	print("== 5. пути под разными углами")
+	for spec: Array in [[90.0, false], [50.0, false], [15.0, true]]:
+		var x5 := piece(load(ROAD_DIR + "road_crossing_1w_1t.tres"), Vector3(0, 0, -20))
+		piece_turned(s_rail, Vector3(0, 0, -20), deg_to_rad(spec[0]))
+		await frames(60)
+		var c5 := x5.get_comp(C_RoadCrossing) as C_RoadCrossing
+		var p5 := x5.get_comp(C_Path) as C_RoadCrossingPath
+		check("угол %s: трак найден, накладка и желобки есть" % spec[0], c5.found_tracks().size() == 1
+			and p5.path_node.has_node("CrossingOverlay") and p5.path_node.has_node("CrossingGrooves"))
+		check("угол %s: предупреждение о настиле %s" % spec, c5.off_deck == bool(spec[1]))
+		var mid := p5.curve.get_baked_length() * 0.5
+		check("угол %s: стоп-линии симметричны и не ближе 4.5 ю к середине" % spec[0],
+			absf((c5.stops()[0].s + c5.stops()[1].s) * 0.5 - mid) < 0.3 and c5.stops()[0].s <= mid - 4.4)
+		c5.set_overlay(false)
+		check("угол %s: накладка выключается" % spec[0], not p5.path_node.has_node("CrossingOverlay"))
+		await clear()
 	CSM.rules.sensors_required = sensors
 	CSM.rules.distance_assist = assist
 
