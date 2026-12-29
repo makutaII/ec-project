@@ -68,7 +68,7 @@ func _ready() -> void:
 		var mid := p.path_node.to_global(p.curve.sample_baked(p.curve.get_baked_length() * 0.5))
 		var vis := x.get_comp(C_StyleVisual) as C_StyleVisual
 		check("%s: настил на 0.83, середина в origin" % n, absf(mid.y + vis.style.head_height() - 0.83) < 0.01 and absf(mid.z) < 0.05)
-		check("%s: пять коробок основания" % n, vis.ballast.get_child_count() == 5)
+		check("%s: коробки основания по участкам профиля" % n, vis.ballast.get_child_count() == 11)
 		check("%s: боковины есть, накладки без трака нет" % n, p.path_node.has_node("CrossingFill") and not p.path_node.has_node("CrossingOverlay"))
 		check("%s: ложа рельефа нет" % n, not p.has_bed() and not x.has_comp(C_TrackSupport))
 		if int(spec[2]) == 2:
@@ -90,13 +90,21 @@ func _ready() -> void:
 	var y0 := car.global_position.y
 	var top := 0.0
 	var done := false
+	var last_pitch := 0.0
+	var jump := 0.0
+	var steep := 0.0
 	for i in MAX_FRAMES:
 		await get_tree().physics_frame
 		top = maxf(top, car.global_position.y - y0)
+		var pitch := rad_to_deg(asin(clampf(-car.global_basis.z.y, -1.0, 1.0)))
+		jump = maxf(jump, absf(pitch - last_pitch))
+		steep = maxf(steep, absf(pitch))
+		last_pitch = pitch
 		if v.state.has("track") and v.state.track == r2:
 			done = true
 			break
 	check("машина проехала переезд", done)
+	check("наклон меняется без скачков (за кадр %.2f°, наибольший %.1f°)" % [jump, steep], jump < 1.5 and steep > 4.0)
 	check("на настиле машина выше дороги на 0.53 (получено %.2f)" % top, absf(top - 0.53) < 0.06)
 
 	await clear()
@@ -183,6 +191,11 @@ func _ready() -> void:
 		c5.set_shoulders(true)
 		check("угол %s: обочины построены, по краям куска скруглены" % spec[0], p5.path_node.has_node("CrossingShoulders")
 			and p5.shoulder_width_at(0.0) < p5.shoulder_width_at(10.0))
+		var broken: int = (p5.path_node.get_node("CrossingShoulders") as MeshInstance3D).mesh.surface_get_array_len(0)
+		c5.set_solid_shoulders(true)
+		check("угол %s: сплошная обочина без разрывов" % spec[0], (p5.path_node.get_node("CrossingShoulders") as MeshInstance3D).mesh.surface_get_array_len(0) > broken)
+		check("угол %s: высота обочины из паспорта" % spec[0], is_equal_approx(p5.shoulder_top_at(10.0), 0.81))
+		c5.set_solid_shoulders(false)
 		c5.set_shoulders(false)
 		check("угол %s: обочины убираются" % spec[0], not p5.path_node.has_node("CrossingShoulders"))
 		c5.set_overlay(false)

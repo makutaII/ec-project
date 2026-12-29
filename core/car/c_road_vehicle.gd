@@ -1360,10 +1360,33 @@ func _apply_pose() -> void:
 	_apply_pose_fast()
 
 
+## Доля длины кузова от центра до оси
+const AXLE_SHARE := 0.35
+
+
+## Мировая высота кривой на расстоянии d; за концом куска продолжается по его крайнему уклону
+func _height_on_curve(d: float) -> float:
+	var length := _crv.get_baked_length()
+	var inside := clampf(d, 0.0, length)
+	var xf := _node.global_transform
+	var y := (xf * _crv.sample_baked(inside)).y
+	if not is_equal_approx(d, inside):
+		var back := clampf(inside + (0.3 if d < inside else -0.3), 0.0, length)
+		if absf(back - inside) > 0.001:
+			y += (y - (xf * _crv.sample_baked(back)).y) / absf(back - inside) * absf(d - inside)
+	return y
+
+
 ## Центр кузова над точкой сплайна (точка плюс высота головки), смотрит вдоль хода. Один замер сплайна и одна запись transform
 func _apply_pose_fast() -> void:
 	var gt := _node.global_transform * _crv.sample_baked_with_rotation(_dist)
 	var heading := (-gt.basis.z * _dir).normalized()
+	# Наклон по базе машины, а не по одной точке под центром: на перегибах профиля кузов поворачивается постепенно
+	var half := body_length() * AXLE_SHARE
+	var slope := (_height_on_curve(_dist + half * _dir) - _height_on_curve(_dist - half * _dir)) / maxf(2.0 * half, 0.01)
+	var flat := Vector3(heading.x, 0.0, heading.z)
+	if flat.length_squared() > 0.0001:
+		heading = (flat.normalized() + Vector3.UP * slope).normalized()
 	var basis := entity.global_basis
 	if absf(heading.y) < 0.99:
 		basis = Basis.looking_at(heading, Vector3.UP)

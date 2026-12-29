@@ -35,6 +35,8 @@ var _refused := ""
 var overlay := true
 ## Обочины со скруглёнными углами
 var shoulders := false
+## Обочины не прерываются на путях
+var solid_shoulders := false
 ## Рельсы выходят с плоского настила на пандусы (большой угол или крутая дуга)
 var off_deck := false
 
@@ -97,7 +99,7 @@ func refresh_tracks() -> void:
 	var near: Array[Entity] = []
 	if not _inactive():
 		near = _near_tracks()
-	var parts: Array = [entity.global_transform, overlay, shoulders, _inactive()]
+	var parts: Array = [entity.global_transform, overlay, shoulders, solid_shoulders, _inactive()]
 	for e in near:
 		parts.append(e.get_instance_id())
 		parts.append(e.global_transform)
@@ -106,7 +108,7 @@ func refresh_tracks() -> void:
 		return
 	_sig = sig
 	_scan(path, cfg, near)
-	path.rebuild_extras(_runs, overlay, shoulders)
+	path.rebuild_extras(_runs, overlay, shoulders, solid_shoulders)
 	_place_stops(path, cfg)
 
 
@@ -345,6 +347,7 @@ func get_info_sections() -> Array[InfoSection]:
 				Callable(self, "_get_mode"), Callable(self, "_set_mode_row")),
 		InfoSection.list("Накладка", [true, false], ["Авто", "Нет"], Callable(self, "_get_overlay"), Callable(self, "set_overlay")),
 		InfoSection.list("Обочины", [false, true], ["Нет", "Скруглённые"], Callable(self, "_get_shoulders"), Callable(self, "set_shoulders")),
+		InfoSection.list("Обочина на путях", [false, true], ["С разрывом", "Сплошная"], Callable(self, "_get_solid"), Callable(self, "set_solid_shoulders")),
 		InfoSection.label("Состояние", Callable(self, "state_text")),
 	], &"settings")]
 
@@ -367,6 +370,15 @@ func set_shoulders(v: Variant) -> void:
 	refresh_tracks()
 
 
+func _get_solid() -> Variant:
+	return solid_shoulders
+
+
+func set_solid_shoulders(v: Variant) -> void:
+	solid_shoulders = bool(v)
+	refresh_tracks()
+
+
 func _get_mode() -> Variant:
 	return mode
 
@@ -382,6 +394,7 @@ func save_data() -> Dictionary:
 		"mode": mode,
 		"overlay": overlay,
 		"shoulders": shoulders,
+		"solid_shoulders": solid_shoulders,
 	}
 
 
@@ -389,3 +402,4 @@ func load_data(d: Dictionary) -> void:
 	mode = clampi(int(d.get("mode", Mode.AUTO)), Mode.AUTO, Mode.OPEN) as Mode
 	overlay = bool(d.get("overlay", true))
 	shoulders = bool(d.get("shoulders", false))
+	solid_shoulders = bool(d.get("solid_shoulders", false))
