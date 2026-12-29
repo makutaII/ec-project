@@ -37,6 +37,15 @@ var overlay := true
 var shoulders := false
 ## Обочины не прерываются на путях
 var solid_shoulders := false
+## Оборудование: RoadCrossingGear.Barrier, светофоры, андреевские кресты
+var barrier: int = RoadCrossingGear.Barrier.NONE
+var lights := false
+var signs := false
+
+var _gear: RoadCrossingGear
+var _blink := 0.0
+var _lo := 0.0               # крайние пересечения путей с полотном, расстояния от начала куска
+var _hi := 0.0
 ## Рельсы выходят с плоского настила на пандусы (большой угол или крутая дуга)
 var off_deck := false
 
@@ -99,7 +108,7 @@ func refresh_tracks() -> void:
 	var near: Array[Entity] = []
 	if not _inactive():
 		near = _near_tracks()
-	var parts: Array = [entity.global_transform, overlay, shoulders, solid_shoulders, _inactive()]
+	var parts: Array = [entity.global_transform, overlay, shoulders, solid_shoulders, _inactive(), barrier, lights, signs, CSM.left_hand]
 	for e in near:
 		parts.append(e.get_instance_id())
 		parts.append(e.global_transform)
@@ -110,6 +119,35 @@ func refresh_tracks() -> void:
 	_scan(path, cfg, near)
 	path.rebuild_extras(_runs, overlay, shoulders, solid_shoulders)
 	_place_stops(path, cfg)
+	_build_gear(path, cfg)
+
+
+func gear() -> RoadCrossingGear:
+	return _gear
+
+
+func _build_gear(path: C_RoadCrossingPath, cfg: RoadCrossingConfig) -> void:
+	if is_instance_valid(_gear):
+		_gear.get_parent().remove_child(_gear)
+		_gear.queue_free()
+	_gear = null
+	if _inactive() or (barrier == RoadCrossingGear.Barrier.NONE and not lights and not signs):
+		return
+	var total := cfg.length()
+	var vis := entity.get_comp(C_StyleVisual) as C_StyleVisual
+	var surface := vis.style.head_height() if vis != null and vis.style != null else 0.3
+	var d: Array[float] = [clampf(_lo - cfg.barrier_offset, 0.5, total - 0.5), clampf(_hi + cfg.barrier_offset, 0.5, total - 0.5)]
+	var road_y: Array[float] = [path.height_at(d[0]) + surface, path.height_at(d[1]) + surface]
+	_gear = RoadCrossingGear.new()
+	_gear.name = "CrossingGear"
+	path.path_node.add_child(_gear)
+	_gear.build(cfg, d, road_y, path.half_width(), path.lanes.size() > 1, barrier, lights, signs, CSM.left_hand)
+	_animate_gear()
+
+
+func _animate_gear() -> void:
+	if is_instance_valid(_gear):
+		_gear.animate(progress, state != State.OPEN, _blink)
 
 
 func _scan(path: C_RoadCrossingPath, cfg: RoadCrossingConfig, near: Array[Entity]) -> void:
@@ -180,6 +218,8 @@ func _place_stops(path: C_RoadCrossingPath, cfg: RoadCrossingConfig) -> void:
 		var axes := path.track_axes()
 		lo = axes[0]
 		hi = axes[axes.size() - 1]
+	_lo = lo
+	_hi = hi
 	var total := cfg.length()
 	var extra := (path.curve.get_baked_length() - total) * 0.5   # пандусы удлиняют кривую поровну с двух сторон
 	_stops[0].s = clampf(lo - cfg.stop_offset, 0.2, total - 0.2) + extra
@@ -286,6 +326,8 @@ func step(delta: float) -> void:
 		_advance(cfg, delta, wants_closed())
 	for dev in _stops:
 		dev.enabled = state != State.OPEN
+	_blink = fmod(_blink + delta * cfg.blink_hz, 1.0)
+	_animate_gear()
 
 
 func _advance(cfg: RoadCrossingConfig, delta: float, want: bool) -> void:
@@ -348,6 +390,9 @@ func get_info_sections() -> Array[InfoSection]:
 		InfoSection.list("Накладка", [true, false], ["Авто", "Нет"], Callable(self, "_get_overlay"), Callable(self, "set_overlay")),
 		InfoSection.list("Обочины", [false, true], ["Нет", "Скруглённые"], Callable(self, "_get_shoulders"), Callable(self, "set_shoulders")),
 		InfoSection.list("Обочина на путях", [false, true], ["С разрывом", "Сплошная"], Callable(self, "_get_solid"), Callable(self, "set_solid_shoulders")),
+		InfoSection.list("Шлагбаум", [0, 1, 2], ["Нет", "Полушлагбаум", "Полный"], Callable(self, "_get_barrier"), Callable(self, "set_barrier")),
+		InfoSection.list("Светофоры", [false, true], ["Нет", "Есть"], Callable(self, "_get_lights"), Callable(self, "set_lights")),
+		InfoSection.list("Знаки", [false, true], ["Нет", "Есть"], Callable(self, "_get_signs"), Callable(self, "set_signs")),
 		InfoSection.label("Состояние", Callable(self, "state_text")),
 	], &"settings")]
 
@@ -379,6 +424,33 @@ func set_solid_shoulders(v: Variant) -> void:
 	refresh_tracks()
 
 
+func _get_barrier() -> Variant:
+	return barrier
+
+
+func set_barrier(v: Variant) -> void:
+	barrier = clampi(int(v), RoadCrossingGear.Barrier.NONE, RoadCrossingGear.Barrier.FULL)
+	refresh_tracks()
+
+
+func _get_lights() -> Variant:
+	return lights
+
+
+func set_lights(v: Variant) -> void:
+	lights = bool(v)
+	refresh_tracks()
+
+
+func _get_signs() -> Variant:
+	return signs
+
+
+func set_signs(v: Variant) -> void:
+	signs = bool(v)
+	refresh_tracks()
+
+
 func _get_mode() -> Variant:
 	return mode
 
@@ -395,6 +467,9 @@ func save_data() -> Dictionary:
 		"overlay": overlay,
 		"shoulders": shoulders,
 		"solid_shoulders": solid_shoulders,
+		"barrier": barrier,
+		"lights": lights,
+		"signs": signs,
 	}
 
 
@@ -403,3 +478,6 @@ func load_data(d: Dictionary) -> void:
 	overlay = bool(d.get("overlay", true))
 	shoulders = bool(d.get("shoulders", false))
 	solid_shoulders = bool(d.get("solid_shoulders", false))
+	barrier = clampi(int(d.get("barrier", 0)), RoadCrossingGear.Barrier.NONE, RoadCrossingGear.Barrier.FULL)
+	lights = bool(d.get("lights", false))
+	signs = bool(d.get("signs", false))

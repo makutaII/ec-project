@@ -70,6 +70,21 @@ class_name RoadCrossingConfig extends RoadConfig
 ## «Простой»: на каком расстоянии от переезда он сам замечает поезд, ю
 @export var auto_distance := 60.0
 
+@export_group("Оборудование")
+## Шлагбаум от рельсов крайнего пути по середине полотна, ю. Меньше stop_offset, чтобы машина вставала перед стрелой
+@export var barrier_offset := 3.5
+## Высота оси стрелы над дорогой, ю (для своей модели не нужна)
+@export var barrier_height := 1.1
+## Миганий в секунду
+@export var blink_hz := 1.5
+## Своя модель шлагбаума. Пусто: из примитивов. Origin на уровне дороги у стойки; узел boom с origin на оси поворота,
+## закрытая стрела смотрит в -X. Модель не растягивается по ширине дороги
+@export var barrier_scene: PackedScene
+## Своя модель светофора: лицом в +Z, узлы lamp_l и lamp_r видны, когда лампа горит
+@export var light_scene: PackedScene
+## Своя модель знака: лицом в +Z
+@export var sign_scene: PackedScene
+
 
 func length() -> float:
 	return 2.0 * (ramp_length + flat_margin) + (maxi(track_count, 1) - 1) * track_spacing

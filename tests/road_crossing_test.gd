@@ -155,6 +155,48 @@ func _ready() -> void:
 		copy.free()
 		await clear()
 
+	print("== 3а. оборудование")
+	var x3 := piece(load(ROAD_DIR + "road_crossing_2w_1t.tres"), Vector3(0, 0, -20))
+	await frames(5)
+	var c3 := x3.get_comp(C_RoadCrossing) as C_RoadCrossing
+	check("по умолчанию оборудования нет", c3.gear() == null)
+	c3.set_barrier(RoadCrossingGear.Barrier.HALF)
+	c3.set_lights(true)
+	c3.set_signs(true)
+	check("полушлагбаумы: две стрелы, по две лампы на сторону", c3.gear().booms.size() == 2 and c3.gear().lamps_l.size() == 2 and c3.gear().lamps_r.size() == 2)
+	var tip: Node3D = (c3.gear().booms[0].node as Node3D).get_child(2)
+	var up := tip.global_position.y
+	check("открыт: стрела поднята, лампы не горят", up > 2.0 and not c3.gear().lamps_l[0].visible and not c3.gear().lamps_r[0].visible)
+	c3.set_mode(C_RoadCrossing.Mode.CLOSE)
+	await wait_state(c3, C_RoadCrossing.State.CLOSED)
+	await frames(2)
+	check("закрыт: стрела опущена, горит одна лампа из двух", tip.global_position.y < up - 0.5
+		and c3.gear().lamps_l[0].visible != c3.gear().lamps_r[0].visible)
+	c3.set_barrier(RoadCrossingGear.Barrier.FULL)
+	check("полный: четыре стрелы", c3.gear().booms.size() == 4)
+	var saved := C_RoadCrossing.new()
+	saved.load_data(c3.save_data())
+	check("оборудование сохраняется", saved.barrier == RoadCrossingGear.Barrier.FULL and saved.lights and saved.signs)
+	saved.free()
+	var model := Node3D.new()
+	var arm := Node3D.new()
+	arm.name = "boom"
+	model.add_child(arm)
+	arm.owner = model
+	var packed := PackedScene.new()
+	packed.pack(model)
+	model.free()
+	var cfg3 := (x3.get_comp(C_Identity) as C_Identity).object_config as RoadCrossingConfig
+	cfg3.barrier_scene = packed
+	c3.set_barrier(RoadCrossingGear.Barrier.HALF)
+	check("своя модель: стрела это узел boom", c3.gear().booms.size() == 2 and (c3.gear().booms[0].node as Node3D).name == &"boom")
+	cfg3.barrier_scene = null
+	c3.set_barrier(RoadCrossingGear.Barrier.NONE)
+	c3.set_lights(false)
+	c3.set_signs(false)
+	check("всё выключено: оборудование убрано", c3.gear() == null)
+	await clear()
+
 	print("== 4. поезд в «Простом»")
 	CSM.rules.sensors_required = false
 	var x4 := piece(load(ROAD_DIR + "road_crossing_1w_1t.tres"), Vector3(0, 0, -20))
