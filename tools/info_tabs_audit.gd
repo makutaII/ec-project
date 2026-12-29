@@ -181,7 +181,12 @@ func _edits(node: Node, out: Array) -> void:
 			out.append("список «%s»" % caption)
 		elif child is Button:
 			var button := child as Button
-			var shown := button.text if button.text != "" else (button.tooltip_text if button.tooltip_text != "" else String(button.name))
+			# у переключателя из шаблона строки текста нет: берём подпись слева
+			var shown := button.text
+			if shown == "":
+				shown = caption
+			if shown == "":
+				shown = button.tooltip_text if button.tooltip_text != "" else String(button.name)
 			out.append("«%s»" % shown)
 		elif child is SpinBox:
 			out.append("число «%s»" % caption)
