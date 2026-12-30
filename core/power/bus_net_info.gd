@@ -19,7 +19,7 @@ static func of(e: Entity) -> Dictionary:
 	if ctl != null:
 		return _controller_bus(ctl, 0.0)
 	var host := e.get_comp(C_RoadDevices) as C_RoadDevices
-	if host != null and host.devices.is_empty():
+	if host != null and host.holders().is_empty():
 		return {}   # голый сегмент: на шине не стоит (хозяин навесов в списке потребителей PGM.bus есть всегда)
 	if host != null:
 		var id := host.effective_controller_id()
@@ -28,7 +28,11 @@ static func of(e: Entity) -> Dictionary:
 			if c == null:
 				return {"name": "контроллер %d" % id, "state": "контроллер не найден", "powered": false, "load_a": 0.0, "limit_a": 0.0, "count": 0, "own_w": 0.0, "counted": PGM.load_for_lights}
 			return _controller_bus(c, host.device_watts())
-		return _common_bus(host.device_watts())
+		var info := _common_bus(host.device_watts())
+		if info["powered"] and not PGM.bus_powered_for(e):
+			info["state"] = "нет провода от шины"
+			info["powered"] = false
+		return info
 	var own := 0.0
 	var member := e.has_comp(C_BusSource)
 	for c in PGM.bus.consumers:
@@ -55,7 +59,7 @@ static func _common_bus(own_w: float) -> Dictionary:
 			continue
 		if c is C_RoadDevices and (c as C_RoadDevices).effective_controller_id() > 0:
 			continue
-		if c is C_RoadDevices and (c as C_RoadDevices).devices.is_empty():
+		if c is C_RoadDevices and (c as C_RoadDevices).holders().is_empty():
 			continue
 		count += 1
 	return {"name": "общая", "state": _bus_state(PGM.bus), "powered": PGM.bus_powered(), "load_a": PGM.bus_total_a(), "limit_a": PGM.bus.i_max,

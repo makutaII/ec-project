@@ -23,7 +23,10 @@ var booms: Array[Dictionary] = []
 var lamps_l: Array[Node3D] = []
 var lamps_r: Array[Node3D] = []
 
-var _materials := {}
+var _batches := {}   # узел -> SurfaceTool: все его коробки одним мешем (один вызов отрисовки вместо десятков)
+var _lit_mesh: BoxMesh
+var _lit_material: StandardMaterial3D
+var _paint: StandardMaterial3D
 
 
 ## d: расстояния шлагбаумов двух подъездов; road_y: высота дороги там; hw: полуширина полотна
@@ -47,6 +50,7 @@ func build(cfg: RoadCrossingConfig, d: Array[float], road_y: Array[float], hw: f
 			_light(cfg, root, post)
 		if signs:
 			_sign(cfg, root, post, lights)
+	_commit_batches()
 	animate(0.0, false, 0.0)
 
 
@@ -105,8 +109,7 @@ func _light(cfg: RoadCrossingConfig, root: Node3D, at: Vector3) -> void:
 	for spec: Array in [[-0.24, lamps_l], [0.24, lamps_r]]:
 		var pos := Vector3(at.x + float(spec[0]), at.y + h, at.z + 0.14)
 		_box(root, Vector3(0.28, 0.28, 0.04), pos, Color(0.25, 0.04, 0.04))
-		var lit := _box(root, Vector3(0.3, 0.3, 0.06), pos + Vector3(0.0, 0.0, 0.015), Color(1.0, 0.15, 0.1), true)
-		(spec[1] as Array).append(lit)
+		(spec[1] as Array).append(_lamp(root, pos + Vector3(0.0, 0.0, 0.015)))
 
 
 ## Андреевский крест: над светофором или на своей стойке
@@ -120,28 +123,57 @@ func _sign(cfg: RoadCrossingConfig, root: Node3D, at: Vector3, above_light: bool
 	var h := 2.7
 	_box(root, Vector3(0.12, at.y + h, 0.12), Vector3(at.x, (at.y + h) * 0.5, at.z - (0.05 if above_light else 0.0)), GREY)
 	for angle: float in [PI * 0.22, -PI * 0.22]:
-		var arm := Node3D.new()
-		arm.position = Vector3(at.x, at.y + h, at.z + 0.08 + angle * 0.02)
-		arm.rotation.z = angle
-		root.add_child(arm)
-		_box(arm, Vector3(1.0, 0.18, 0.04), Vector3.ZERO, WHITE)
+		var centre := Vector3(at.x, at.y + h, at.z + 0.08 + angle * 0.02)
+		var turn := Basis(Vector3.BACK, angle)
+		_box(root, Vector3(1.0, 0.18, 0.04), centre, WHITE, turn)
 		for end: float in [-0.59, 0.59]:
-			_box(arm, Vector3(0.18, 0.18, 0.04), Vector3(end, 0.0, 0.0), RED)
+			_box(root, Vector3(0.18, 0.18, 0.04), centre + turn * Vector3(end, 0.0, 0.0), RED, turn)
 
 
-func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color, lit := false) -> MeshInstance3D:
-	var key := [color, lit]
-	if not _materials.has(key):
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = color
-		if lit:
-			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_materials[key] = mat
-	var mesh := BoxMesh.new()
-	mesh.size = size
+## Добавляет коробку в общий меш узла parent (цвет в вершинах)
+func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color, turn := Basis.IDENTITY) -> void:
+	if not _batches.has(parent):
+		var fresh := SurfaceTool.new()
+		fresh.begin(Mesh.PRIMITIVE_TRIANGLES)
+		_batches[parent] = fresh
+	var tool_st: SurfaceTool = _batches[parent]
+	var box := BoxMesh.new()
+	box.size = size
+	var arrays := box.get_mesh_arrays()
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	for i in indices:
+		tool_st.set_color(color)
+		tool_st.set_normal(turn * normals[i])
+		tool_st.add_vertex(turn * vertices[i] + pos)
+
+
+func _commit_batches() -> void:
+	if _paint == null:
+		_paint = StandardMaterial3D.new()
+		_paint.vertex_color_use_as_albedo = true
+		_paint.vertex_color_is_srgb = true
+	for parent: Node3D in _batches:
+		var mi := MeshInstance3D.new()
+		mi.mesh = (_batches[parent] as SurfaceTool).commit()
+		mi.material_override = _paint
+		parent.add_child(mi)
+	_batches.clear()
+
+
+## Горящая лампа: отдельный меш (её включают и выключают), общий на все лампы, без тени
+func _lamp(parent: Node3D, pos: Vector3) -> MeshInstance3D:
+	if _lit_mesh == null:
+		_lit_mesh = BoxMesh.new()
+		_lit_mesh.size = Vector3(0.3, 0.3, 0.06)
+		_lit_material = StandardMaterial3D.new()
+		_lit_material.albedo_color = Color(1.0, 0.15, 0.1)
+		_lit_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = _materials[key]
+	mi.mesh = _lit_mesh
+	mi.material_override = _lit_material
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.position = pos
 	parent.add_child(mi)
 	return mi

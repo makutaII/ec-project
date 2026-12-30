@@ -320,4 +320,6 @@ func _add_mesh(tool_st: SurfaceTool, node_name: String, color: Color, texture: T
 	mi.name = node_name
 	mi.mesh = tool_st.commit()
 	mi.material_override = mat
+	# Накладка, желобки и боковины тени не отбрасывают: её не видно, а проход теней стоит столько же, сколько сам меш
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	path_node.add_child(mi)

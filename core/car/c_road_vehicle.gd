@@ -1362,6 +1362,9 @@ func _apply_pose() -> void:
 
 ## Доля длины кузова от центра до оси
 const AXLE_SHARE := 0.35
+const SLOPE_RATE := 0.05
+var _slope := 0.0
+var _slope_at := Vector3.INF
 
 
 ## Мировая высота кривой на расстоянии d; за концом куска продолжается по его крайнему уклону
@@ -1384,6 +1387,12 @@ func _apply_pose_fast() -> void:
 	# Наклон по базе машины, а не по одной точке под центром: на перегибах профиля кузов поворачивается постепенно
 	var half := body_length() * AXLE_SHARE
 	var slope := (_height_on_curve(_dist + half * _dir) - _height_on_curve(_dist - half * _dir)) / maxf(2.0 * half, 0.01)
+	# Наклон меняется не быстрее SLOPE_RATE на ю пути: на стыке кусков кривая соседа ещё не видна и наклон появлялся бы разом
+	var pos := gt.origin
+	var moved := pos.distance_to(_slope_at)
+	slope = move_toward(_slope, slope, SLOPE_RATE * moved) if moved < 2.0 else slope
+	_slope = slope
+	_slope_at = pos
 	var flat := Vector3(heading.x, 0.0, heading.z)
 	if flat.length_squared() > 0.0001:
 		heading = (flat.normalized() + Vector3.UP * slope).normalized()

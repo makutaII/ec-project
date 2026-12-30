@@ -23,6 +23,19 @@ func frames(n: int) -> void:
 		await get_tree().physics_frame
 
 
+## Пресет переезда с заводскими числами: значения в .tres игрок меняет под себя, тест от них не зависит
+func crossing(preset: String) -> EntitySetting:
+	var s := (load(ROAD_DIR + preset + ".tres") as EntitySetting).duplicate_deep(Resource.DEEP_DUPLICATE_INTERNAL) as EntitySetting
+	for part in s.components:
+		var old: Variant = part.get("object_config")
+		if old is RoadCrossingConfig:
+			var cfg := RoadCrossingConfig.new()
+			cfg.track_count = old.track_count
+			cfg.radius = cfg.length()
+			part.set("object_config", cfg)
+	return s
+
+
 func piece_turned(s: EntitySetting, pos: Vector3, angle: float) -> Entity:
 	var e := piece(s, pos)
 	e.global_transform = Transform3D(Basis(Vector3.UP, angle), pos)
@@ -54,7 +67,7 @@ func _ready() -> void:
 	print("== 1. геометрия")
 	for spec: Array in [["road_crossing_1w_1t", 20.0, 0], ["road_crossing_1w_2t", 26.0, 0], ["road_crossing_2w_1t", 20.0, 2], ["road_crossing_2w_2t", 26.0, 2]]:
 		var n: String = spec[0]
-		var x := piece(load(ROAD_DIR + n + ".tres"), Vector3.ZERO)
+		var x := piece(crossing(n), Vector3.ZERO)
 		await frames(5)
 		var p := x.get_comp(C_Path) as C_RoadCrossingPath
 		check("%s: путь переезда" % n, p != null)
@@ -79,7 +92,7 @@ func _ready() -> void:
 	print("== 2. проезд")
 	var s20: EntitySetting = load(ROAD_DIR + "road_s20.tres")
 	var r0 := piece(s20, Vector3(0, 0, 0))
-	piece(load(ROAD_DIR + "road_crossing_1w_1t.tres"), Vector3(0, 0, -20))
+	piece(crossing("road_crossing_1w_1t"), Vector3(0, 0, -20))
 	var r2 := piece(s20, Vector3(0, 0, -40))
 	await frames(5)
 	var car := piece(load(CAR_PATH), Vector3.ZERO)
@@ -116,7 +129,7 @@ func _ready() -> void:
 	print("== 3. стопы и ручное управление")
 	for dir_z: float in [-1.0, 1.0]:
 		r0 = piece(s20, Vector3(0, 0, 0))
-		var x := piece(load(ROAD_DIR + "road_crossing_1w_1t.tres"), Vector3(0, 0, -20))
+		var x := piece(crossing("road_crossing_1w_1t"), Vector3(0, 0, -20))
 		r2 = piece(s20, Vector3(0, 0, -40))
 		await frames(5)
 		var cr := x.get_comp(C_RoadCrossing) as C_RoadCrossing
@@ -156,7 +169,7 @@ func _ready() -> void:
 		await clear()
 
 	print("== 3а. оборудование")
-	var x3 := piece(load(ROAD_DIR + "road_crossing_2w_1t.tres"), Vector3(0, 0, -20))
+	var x3 := piece(crossing("road_crossing_2w_1t"), Vector3(0, 0, -20))
 	await frames(5)
 	var c3 := x3.get_comp(C_RoadCrossing) as C_RoadCrossing
 	check("по умолчанию полушлагбаум и светофор", c3.gear() != null and c3.gear().booms.size() == 2 and c3.gear().lamps_l.size() == 2)
@@ -164,13 +177,15 @@ func _ready() -> void:
 	c3.set_lights(true)
 	c3.set_signs(true)
 	check("полушлагбаумы: две стрелы, по две лампы на сторону", c3.gear().booms.size() == 2 and c3.gear().lamps_l.size() == 2 and c3.gear().lamps_r.size() == 2)
-	var tip: Node3D = (c3.gear().booms[0].node as Node3D).get_child(2)
-	var up := tip.global_position.y
+	var tip := func() -> float:   # высота точки стрелы в 2 ю от оси
+		var b: Dictionary = c3.gear().booms[0]
+		return ((b.node as Node3D).global_transform * Vector3(float(b.sign) * 2.0, 0.0, 0.0)).y
+	var up: float = tip.call()
 	check("открыт: стрела поднята, лампы не горят", up > 2.0 and not c3.gear().lamps_l[0].visible and not c3.gear().lamps_r[0].visible)
 	c3.set_mode(C_RoadCrossing.Mode.CLOSE)
 	await wait_state(c3, C_RoadCrossing.State.CLOSED)
 	await frames(2)
-	check("закрыт: стрела опущена, горит одна лампа из двух", tip.global_position.y < up - 0.5
+	check("закрыт: стрела опущена, горит одна лампа из двух", tip.call() < up - 0.5
 		and c3.gear().lamps_l[0].visible != c3.gear().lamps_r[0].visible)
 	c3.set_barrier(RoadCrossingGear.Barrier.FULL)
 	check("полный: четыре стрелы", c3.gear().booms.size() == 4)
@@ -198,7 +213,7 @@ func _ready() -> void:
 	await clear()
 
 	print("== 3б. провод от датчика")
-	var x6 := piece(load(ROAD_DIR + "road_crossing_1w_1t.tres"), Vector3(0, 0, -20))
+	var x6 := piece(crossing("road_crossing_1w_1t"), Vector3(0, 0, -20))
 	var t6 := piece_turned(s_rail, Vector3(0, 0, -20), PI * 0.5)
 	await frames(60)
 	var c6 := x6.get_comp(C_RoadCrossing) as C_RoadCrossing
@@ -220,7 +235,7 @@ func _ready() -> void:
 
 	print("== 4. поезд в «Простом»")
 	CSM.rules.sensors_required = false
-	var x4 := piece(load(ROAD_DIR + "road_crossing_1w_1t.tres"), Vector3(0, 0, -20))
+	var x4 := piece(crossing("road_crossing_1w_1t"), Vector3(0, 0, -20))
 	await frames(5)
 	var c4 := x4.get_comp(C_RoadCrossing) as C_RoadCrossing
 	check("без поезда открыт", c4.state == C_RoadCrossing.State.OPEN)
@@ -240,7 +255,7 @@ func _ready() -> void:
 
 	print("== 5. пути под разными углами")
 	for spec: Array in [[90.0, false], [50.0, false], [15.0, true]]:
-		var x5 := piece(load(ROAD_DIR + "road_crossing_1w_1t.tres"), Vector3(0, 0, -20))
+		var x5 := piece(crossing("road_crossing_1w_1t"), Vector3(0, 0, -20))
 		piece_turned(s_rail, Vector3(0, 0, -20), deg_to_rad(spec[0]))
 		await frames(60)
 		var c5 := x5.get_comp(C_RoadCrossing) as C_RoadCrossing

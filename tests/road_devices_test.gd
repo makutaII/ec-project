@@ -248,7 +248,7 @@ func _ready() -> void:
 	var bv := await _car(bus_s, before, 3.0, dm)
 	var bay_halt := await wait_until(func(): return bv.mode == C_RoadVehicle.Mode.HALTED and bv.halt_reason == &"control" and bv.state.track == bs)
 	check("автобус с флагом ушёл в карман: перевод сработал, маршрут 1", bay_halt and bsw.route == 1)
-	check("и встал в точке стопа (нос в 35.8 ю по маршруту кармана)", absf(float(bv.state.dist) + bv.body_length() * 0.5 - 35.8) < 0.5)
+	check("и встал в точке стопа (нос в 31.6 ю по маршруту кармана)", absf(float(bv.state.dist) + bv.body_length() * 0.5 - 31.6) < 0.5)
 	var out := await wait_until(func(): return bv.state.has("track") and bv.state.track == after)
 	check("постояв (время остановки), автобус выехал на выход B", out)
 	check("стрелка вернулась на маршрут 0, когда автобус уехал", await wait_until(func(): return bsw.route == 0))

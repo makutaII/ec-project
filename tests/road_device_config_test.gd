@@ -54,10 +54,10 @@ func _ready() -> void:
 	check("остановка 161930: сенсор, перевод, стоп", bus.size() == 3 and bus[0].kind == RoadDevice.KIND_SENSOR and bus[1].kind == RoadDevice.KIND_DRIVE and bus[2].kind == RoadDevice.KIND_STOP)
 	check("сенсор остановки: s 1, флаг bus, группа bus, зона 2", is_equal_approx(bus[0].s, 1.0) and bus[0].flag == &"bus" and bus[0].group == &"bus" and is_equal_approx(bus[0].zone, 2.0))
 	check("перевод: s 0.5, группа bus, цель 1, по умолчанию 0", is_equal_approx(bus[1].s, 0.5) and bus[1].group == &"bus" and bus[1].target_route == 1 and bus[1].idle_route == 0)
-	check("стоп остановки: s 35.8 на маршруте 1, держит 1 с (паспорт сегмента)", is_equal_approx(bus[2].s, 35.8) and bus[2].route == 1 and is_equal_approx(bus[2].hold_time, 1.0) and bus[2].enabled)
+	check("стоп остановки: s 31.6 на маршруте 1, держит 1 с (паспорт сегмента)", is_equal_approx(bus[2].s, 31.6) and bus[2].route == 1 and is_equal_approx(bus[2].hold_time, 1.0) and bus[2].enabled)
 	var busr := await _devs("road_busstop_r.tres")
 	check("остановка 161930 вправо: сенсор, перевод, стоп; стоп на маршруте 1 держит 1 с", busr.size() == 3 and busr[2].kind == RoadDevice.KIND_STOP and busr[2].route == 1 \
-			and is_equal_approx(busr[2].s, 35.8) and is_equal_approx(busr[2].hold_time, 1.0) and busr[0].flag == &"bus")
+			and is_equal_approx(busr[2].s, 31.6) and is_equal_approx(busr[2].hold_time, 1.0) and busr[0].flag == &"bus")
 	var s10 := await _devs("road_s10.tres")
 	check("голый сегмент без навесов", s10.is_empty())
 

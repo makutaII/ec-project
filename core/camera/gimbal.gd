@@ -129,6 +129,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_begin_grab()
 	elif event.is_action_pressed("mmb"):
 		_begin_rotate()
+	elif (event.is_action_pressed("mouse_wheel_up") or event.is_action_pressed("mouse_wheel_down")) and UIPointer.is_over_ui(get_viewport()):
+		pass   # окно докручено до конца и пропустило колесо дальше: камеру не трогаем
 	elif event.is_action_pressed("mouse_wheel_up"):
 		_zoom_tick(-1)
 	elif event.is_action_pressed("mouse_wheel_down"):
