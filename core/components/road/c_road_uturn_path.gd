@@ -55,3 +55,7 @@ func lane_dir(_r: int) -> int:
 
 func get_length() -> float:
 	return snapped(curve.get_baked_length(), 0.1) if curve != null else 0.0
+
+
+func radius_is_constant() -> bool:
+	return false

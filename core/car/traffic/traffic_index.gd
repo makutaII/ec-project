@@ -24,6 +24,8 @@ class Entry extends RefCounted:
 var _lanes: Dictionary = {}
 ## Сколько машин в индексе
 var count := 0
+## Самый длинный «хвост» (от центра машины до конца состава) среди машин индекса: на столько дальше надо искать ведущих
+var max_rear := 0.0
 ## Сколько мкс ушло на последнее построение (для отладки и замеров)
 var build_usec := 0
 ## Номер построения (растёт с каждым rebuild): по нему кэши понимают, что индекс обновился
@@ -35,6 +37,7 @@ func rebuild(vehicles: Array) -> void:
 	var t0 := Time.get_ticks_usec()
 	_lanes.clear()
 	count = 0
+	max_rear = 0.0
 	for v in vehicles:
 		if not is_instance_valid(v) or v.mode == C_RoadVehicle.Mode.OFF_ROAD or not v.state.has("track"):
 			continue
@@ -50,6 +53,7 @@ func rebuild(vehicles: Array) -> void:
 		e.speed = float(v.speed) if e.moving else 0.0
 		e.half_len = v.body_length() * 0.5
 		e.rear_len = e.half_len + v.tail_length()
+		max_rear = maxf(max_rear, e.rear_len)
 		var tid := track.get_instance_id()
 		if not _lanes.has(tid):
 			_lanes[tid] = {}

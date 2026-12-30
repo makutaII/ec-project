@@ -30,7 +30,7 @@ const LOOK_STEP := 1.0
 const LOOK_MARGIN := 2.0
 const LOOK_MAX := 40.0
 ## Контроль дистанции (CS4g, CSM.keep_distance): зазор между кузовами, ю, и выдержка по времени, с
-const FOLLOW_GAP := 0.8
+const FOLLOW_GAP := 1.5
 ## Уступка на слиянии (CS4h, C3): линия ожидания перед зоной конфликта: остановка за MERGE_STOP_BEFORE до входа в зону
 const MERGE_STOP_BEFORE := 1.5
 const FOLLOW_HEADWAY := 0.25
@@ -778,29 +778,40 @@ func plan_constraints(use_snapshot := false) -> ConstraintSet:
 	_hold_s = -1.0
 	hold_device = null
 	var cd := _control_dist(state, 0.0, committed)
-	if cd >= 0.0:
+	# Нашли стоп: обход не обрываем, впереди него по пути может стоять машина или длинный прицеп той, что уехала дальше.
+	# За стопом ищем только машины: повороты и конец дороги там, как и раньше, не учитываются
+	var stop_found := cd >= 0.0
+	if stop_found:
 		_aim_stop(cs, cd, br)
-		return cs
 	# Вперёд по плану пути: шаг LOOK_STEP внутри куска, на стыке вход на следующий кусок. Запас LOOK_STEP + JOINT к дальности нужен, чтобы в плане был кусок,
 	# на который прежний просмотр успевал перейти, пока пройденное меньше дальности
 	var look := look_distance() + body_length() * 0.5   # линия в начале дальнего куска может быть ближе к центру, чем сам стык
-	var pa := _plan_cached(look + LOOK_STEP + PathAhead.JOINT)
+	# Ведущих ищем дальше: центр длинного состава может быть далеко за тормозным путём, а его задний конец уже рядом
+	var reach := look
+	if dmode != &"none":
+		reach += CSM.traffic.max_rear + FOLLOW_GAP + speed * FOLLOW_HEADWAY
+	var pa := _plan_cached(reach + LOOK_STEP + PathAhead.JOINT)
 	var n := pa.size()
 	var d := 0.0
 	var si := 0
 	var local := 0.0   # пройдено по текущему отрезку плана
-	while d < look and si < n:
+	while d < reach and si < n:
 		var seg: PathAhead.Seg = pa.segments[si]
-		if seg.length - local > LOOK_STEP:
+		# Внутри куска с постоянным радиусом ограничение то же, что на входе, а дальнее всегда слабее ближнего: не шагаем
+		var pc := seg.track.get_comp(C_Path) as C_Path
+		if seg.length - local > LOOK_STEP and (pc == null or not pc.radius_is_constant()):
+			var near_step := d < look and not stop_found
 			local += LOOK_STEP
 			d += LOOK_STEP
 			var st: Dictionary = seg.state.duplicate()
 			st.dist = float(seg.from_dist) + seg.dir * local
-			cs.add(Constraint.ceiling(_limit_at(st), d, br, &"ahead"))
+			if near_step:
+				cs.add(Constraint.ceiling(_limit_at(st), d, br, &"ahead"))
 			continue
 		d += seg.length - local
+		var near := d - LOOK_STEP < look and not stop_found   # навесы, повороты и конец дороги нужны только на тормозном пути
 		if si + 1 >= n:
-			if pa.ends and CSM.rules.end_of_road != CarRules.EndOfRoad.COAST:   # при уходе по инерции у края не тормозим
+			if near and pa.ends and CSM.rules.end_of_road != CarRules.EndOfRoad.COAST:   # при уходе по инерции у края не тормозим
 				cs.add(Constraint.stop(d, br, &"end"))   # конец дороги: остановиться у самого края
 			break
 		si += 1
@@ -811,11 +822,13 @@ func plan_constraints(use_snapshot := false) -> ConstraintSet:
 		if dmode != &"none":
 			_add_leaders(cs, entry, d, br)
 		# Элемент управления на следующем куске: остановка у его точки
-		var cd_next := _control_dist(entry, d, committed)
-		if cd_next >= 0.0:
-			_aim_stop(cs, cd_next, br)
-			return cs
-		cs.add(Constraint.ceiling(_limit_at(entry), d, br, &"ahead"))
+		if near:
+			var cd_next := _control_dist(entry, d, committed)
+			if cd_next >= 0.0:
+				stop_found = true
+				_aim_stop(cs, cd_next, br)
+				continue
+			cs.add(Constraint.ceiling(_limit_at(entry), d, br, &"ahead"))
 	return cs
 
 

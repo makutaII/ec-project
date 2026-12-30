@@ -431,6 +431,11 @@ func radius_at(s: float) -> float:
 	return _radii[clampi(roundi(s / _radii_step), 0, _radii.size() - 1)]
 
 
+## Радиус один на весь кусок (жёсткая прямая или дуга): тогда `radius_at` достаточно спросить один раз
+func radius_is_constant() -> bool:
+	return _radii.is_empty()
+
+
 # XX claude-terra
 ## Единственная точка, через которую flex меняет форму пути
 func set_curve(c: Curve3D) -> void:
