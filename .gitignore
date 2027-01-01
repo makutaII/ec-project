@@ -10,7 +10,7 @@
 *.blend1
 *.blend@
 
-*.webp
+# *.webp
 
 *.wav
 *.mp3
