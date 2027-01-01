@@ -112,9 +112,12 @@ func _ready() -> void:
 		for c in s.components:
 			if c is IdentitySetting:
 				idc = c
-		var cfg := idc.object_config as RoadConfig if idc else null
-		check("%s: категория road, паспорт RoadConfig, сеть road" % s.get_key(),
-			s.category == &"road" and cfg != null and cfg.network == &"road")
+		# Паспорта переводов и развилок это SwitchConfig, сеть бывает road и road2: смотрим на готовую сущность
+		var probe: Entity = EntityFactory.new().create_from_setting(s)
+		add_child(probe)
+		check("%s: категория road, паспорт есть, семейство сети road" % s.get_key(),
+			s.category == &"road" and idc != null and idc.object_config != null and C_Path.network_family(C_Path.network_of(probe)) == &"road")
+		probe.free()
 
 	print("== 3. сущность дороги")
 	var road_s: EntitySetting = load(ROAD_DIR + "road_s10.tres")

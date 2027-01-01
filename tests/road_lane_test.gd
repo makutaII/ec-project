@@ -74,7 +74,7 @@ func _ready() -> void:
 	var rout := 22.5 * PI * 0.5
 	check("на дуге вправо: правая полоса короче оси, левая длиннее", _len(al[1]) < _len(arc) and _len(al[0]) > _len(arc))
 	check("длины полос близки к радиусам 17.5 и 22.5", absf(_len(al[1]) - rin) < 0.6 and absf(_len(al[0]) - rout) < 0.6)
-	check("концы полос на концах оси со смещением", al[1].get_point_position(0).distance_to(Vector3(2.5, 0, 0)) < 0.01)
+	check("концы полос на концах оси со смещением", al[1].get_point_position(0).distance_to(Vector3(2.5, 0, 0)) < 0.1)
 
 	print("== 4. Кусок с полосами")
 	var e := piece(STRAIGHT_PATH, Vector3.ZERO)

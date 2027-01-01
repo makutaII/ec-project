@@ -25,6 +25,24 @@ func spawn(path: String, xf: Transform3D) -> Entity:
 	return e
 
 
+## Пресет с расчётными размерами: значения в .tres игрок меняет под себя, форму куска тест проверяет на своих
+func designed() -> EntitySetting:
+	var s := (load(ROAD_DIR + "road2_uturn.tres") as EntitySetting).duplicate_deep(Resource.DEEP_DUPLICATE_INTERNAL) as EntitySetting
+	for part in s.components:
+		var cfg: Variant = part.get("object_config")
+		if cfg != null:
+			cfg.set("radius", 12.0)
+			cfg.set("bulb", 18.0)
+	return s
+
+
+func spawn_setting(s: EntitySetting, at: Variant) -> Entity:
+	var e: Entity = EntityFactory.new().create_from_setting(s)
+	add_child(e)
+	e.global_transform = at if at is Transform3D else Transform3D(Basis.IDENTITY, at)
+	return e
+
+
 func frames(n: int) -> void:
 	for i in n:
 		await get_tree().physics_frame
@@ -44,7 +62,7 @@ func _ready() -> void:
 	print("== 2. Кусок")
 	var road := spawn(ROAD_DIR + "road2_s20.tres", Transform3D.IDENTITY)
 	# стык прямой в z = -10, начало кривой разворота в локальной точке (0, 0, 30) от origin
-	var turn := spawn(ROAD_DIR + "road2_uturn.tres", Transform3D(Basis.IDENTITY, Vector3(0, 0, -40)))
+	var turn := spawn_setting(designed(), Transform3D(Basis.IDENTITY, Vector3(0, 0, -40)))
 	await frames(8)
 	var pc := turn.get_comp(C_Path) as C_Path
 	check("путь C_RoadUturnPath, сеть road2", pc is C_RoadUturnPath and C_Path.network_of(turn) == &"road2")

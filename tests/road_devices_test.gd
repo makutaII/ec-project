@@ -154,9 +154,9 @@ func _ready() -> void:
 	var v3 := await _car(car_s, b0, 1.0)
 	var parked := await wait_until(func(): return v3.mode == C_RoadVehicle.Mode.HALTED and v3.halt_reason == &"control")
 	check("стоп на обычном сегменте остановил машину в точке навеса (нос в 10 ю от начала)", parked and absf(float(v3.state.dist) + v3.body_length() * 0.5 - 10.0) < 0.3)
-	var t0 := Time.get_ticks_msec()
+	var t0 := Engine.get_physics_frames()   # время игры, а не часы: прогон может быть ускоренным
 	var left := await wait_until(func(): return v3.mode == C_RoadVehicle.Mode.DRIVING)
-	var waited := float(Time.get_ticks_msec() - t0) / 1000.0
+	var waited := float(Engine.get_physics_frames() - t0) / Engine.physics_ticks_per_second
 	check("через время остановки отпустил сам (около 1.5 с)", left and waited > 1.0 and waited < 3.5)
 	await frames(60)
 	check("и машина не встала снова на том же месте", v3.mode == C_RoadVehicle.Mode.DRIVING and float(v3.state.dist) > 8.5 or v3.state.track != b1)

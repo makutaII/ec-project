@@ -51,7 +51,10 @@ static func tail_of(tree: SceneTree, car: Entity) -> float:
 	var vis := t.entity.get_comp(C_CarVisual) as C_CarVisual
 	if mine == null or vis == null:
 		return 0.0
-	var reach := hitch_point(car).z + vis.body_size.z * 0.5 - t.coupler_point().z
+	# Кузов прицепа стоит вокруг центра масс, а не вокруг origin: без этой добавки задний конец считался короче настоящего
+	var body := t.entity.get_comp(C_KinematicsCar) as C_KinematicsCar
+	var offset := body.rb.center_of_mass.z if body != null and body.rb != null else 0.0
+	var reach := hitch_point(car).z + offset + vis.body_size.z * 0.5 - t.coupler_point().z
 	return maxf(reach - mine.body_size.z * 0.5, 0.0)
 
 

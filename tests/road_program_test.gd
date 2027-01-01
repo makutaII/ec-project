@@ -68,10 +68,11 @@ func _ready() -> void:
 	print("== 2. Остановки по времени")
 	hs.set_controller(c.ctrl_id)
 	var stop_dev := hs.devices[0]
+	var own_hold := stop_dev.hold_time   # своё время навеса из пресета
 	c.set_program(&"stops")
 	c.program().time_a = 3.0
 	_step(c, 2)
-	check("стоп держит программное время", is_equal_approx(stop_dev.program_hold, 3.0) and is_equal_approx(stop_dev.hold_time_eff(), 3.0) and stop_dev.hold_time == 0.0)
+	check("стоп держит программное время", is_equal_approx(stop_dev.program_hold, 3.0) and is_equal_approx(stop_dev.hold_time_eff(), 3.0) and is_equal_approx(stop_dev.hold_time, own_hold))
 	c.program().time_a = 6.5
 	_step(c, 1)
 	check("регулятор времени действует сразу", is_equal_approx(stop_dev.hold_time_eff(), 6.5))

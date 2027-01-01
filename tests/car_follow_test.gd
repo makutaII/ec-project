@@ -39,14 +39,29 @@ func _crossing() -> EntitySetting:
 	return s
 
 
+## Крайние точки видимых моделей по ходу колонны (она едет в -Z): [перед, зад]. Не зависит от формул длины в игре
+func _extent(e: Entity) -> Vector2:
+	var front := INF
+	var back := -INF
+	for m: MeshInstance3D in e.find_children("*", "MeshInstance3D", true, false):
+		if m.is_visible_in_tree():
+			var box: AABB = m.global_transform * m.get_aabb()
+			front = minf(front, box.position.z)
+			back = maxf(back, box.end.z)
+	return Vector2(front, back)
+
+
 ## Наименьший зазор между кузовами соседей колонны (задний бампер переднего, передний бампер заднего)
 func _gap(cols: Array) -> float:
 	var res := INF
 	for i in range(1, cols.size()):
 		var a: C_RoadVehicle = cols[i - 1]
 		var b: C_RoadVehicle = cols[i]
-		var rear := a.entity.global_position.z + a.body_length() * 0.5 + a.tail_length()
-		var nose := b.entity.global_position.z - b.body_length() * 0.5
+		var rear := _extent(a.entity).y
+		var towed := C_Trailer.towed_by(get_tree(), a.entity)
+		if towed != null:
+			rear = maxf(rear, _extent(towed.entity).y)
+		var nose := _extent(b.entity).x
 		res = minf(res, nose - rear)
 	return res
 

@@ -28,6 +28,24 @@ func spawn(path: String, pos: Vector3) -> Entity:
 	return e
 
 
+## Пресет с расчётными размерами: значения в .tres игрок меняет под себя, форму куска тест проверяет на своих
+func designed() -> EntitySetting:
+	var s := (load(ROAD_DIR + "road_trousers_30.tres") as EntitySetting).duplicate_deep(Resource.DEEP_DUPLICATE_INTERNAL) as EntitySetting
+	for part in s.components:
+		var cfg: Variant = part.get("object_config")
+		if cfg != null:
+			cfg.set("radius", 30.0)
+			cfg.set("leg_spread", 15.0)
+	return s
+
+
+func spawn_setting(s: EntitySetting, at: Variant) -> Entity:
+	var e: Entity = EntityFactory.new().create_from_setting(s)
+	add_child(e)
+	e.global_transform = at if at is Transform3D else Transform3D(Basis.IDENTITY, at)
+	return e
+
+
 func frames(n: int) -> void:
 	for i in n:
 		await get_tree().physics_frame
@@ -69,7 +87,7 @@ func _ready() -> void:
 	CSM.set_left_hand(false, false)
 	CSM.apply_preset(CarPresets.STANDARD)
 
-	var legs := spawn(ROAD_DIR + "road_trousers_30.tres", Vector3.ZERO)
+	var legs := spawn_setting(designed(), Vector3.ZERO)
 	var one_r := spawn(ROAD_DIR + "road_s20.tres", Vector3(SPREAD * 0.5, 0, 25))
 	var one_l := spawn(ROAD_DIR + "road_s20.tres", Vector3(-SPREAD * 0.5, 0, 25))
 	var two := spawn(ROAD_DIR + "road2_s20.tres", Vector3(0, 0, -25))
@@ -79,11 +97,11 @@ func _ready() -> void:
 	var pc := legs.get_comp(C_Path) as C_Path
 	var sk := legs.get_comp(C_Socket) as C_Socket
 	check("путь C_RoadTrousersPath, сущность в сети road2", pc is C_RoadTrousersPath and C_Path.network_of(legs) == &"road2")
-	var nets: Array[StringName] = []
+	var nets: Array[String] = []   # StringName сортируются не по алфавиту
 	for s in sk.sockets:
-		nets.append(sk.socket_net(s))
+		nets.append(String(sk.socket_net(s)))
 	nets.sort()
-	check("три сокета: две штанины road и талия road2", nets == [&"road", &"road", &"road2"])
+	check("три сокета: две штанины road и талия road2", nets == ["road", "road", "road2"])
 	var two_sk := two.get_comp(C_Socket) as C_Socket
 	var one_sk := one_r.get_comp(C_Socket) as C_Socket
 	var waist: Dictionary = sk.sockets.filter(func(s): return sk.socket_net(s) == &"road2")[0]

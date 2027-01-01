@@ -3,10 +3,9 @@ extends Node
 # XX claude-car R1 (новый файл)
 ## Тест зон профиля дороги (ATTN_28, R1). Запуск: tests/road_zone_test.tscn, F6, смотреть Output. Красных строк FAIL быть не должно.
 ## Сценарии: 1) границы зон и высоты; 2) меш по зонам (поверхности, высоты, ширина); 3) UV поперёк зоны; 4) пустой список как раньше;
-## 5) пример стиля asphalt_zones и перенесённый asphalt_t; 6) список стилей Studio из обеих папок; 7) шейдер с кромочными линиями.
+## 5) пример стиля asphalt_zones и обычный asphalt; 6) список стилей Studio из обеих папок; 7) шейдер с кромочными линиями.
 
 const ZONES_PATH := "res://data/roads/styles/asphalt_zones.tres"
-const ASPHALT_T_PATH := "res://data/roads/styles/asphalt_t.tres"
 const ASPHALT_PATH := "res://data/roads/styles/asphalt.tres"
 
 var _fails := 0
@@ -117,14 +116,12 @@ func _ready() -> void:
 	check("asphalt_zones: тротуар справа, кромочные линии в шейдере полосы", sz.road_zones[3].kind == RoadZone.Kind.SIDEWALK and (sz.road_zones[1].material as ShaderMaterial).get_shader_parameter("edge_line_enabled") == true)
 	var szm := TrackMeshBuilder.build_mesh(sz, _curve(10.0), 10.0, false)
 	check("asphalt_zones строит меш из четырёх поверхностей", szm.get_surface_count() == 4)
-	var at := load(ASPHALT_T_PATH) as TrackStyle
-	check("asphalt_t перенесён в data/roads/styles и загружается", at != null and at.id == &"asphalt")
 	var ap := load(ASPHALT_PATH) as TrackStyle
-	check("обычный asphalt не затронут: высота 0.3, зон нет", ap != null and not ap.has_road_zones() and is_equal_approx(ap.head_height(), 0.3))
+	check("обычный asphalt: высота 0.3", ap != null and is_equal_approx(ap.head_height(), 0.3))
 
 	print("== 6. Список стилей Studio")
 	var paths := TrackStyleIO.list_paths()
-	check("в списке стили из data/roads/styles", paths.has(ZONES_PATH) and paths.has(ASPHALT_T_PATH) and paths.has(ASPHALT_PATH))
+	check("в списке стили из data/roads/styles", paths.has(ZONES_PATH) and paths.has(ASPHALT_PATH))
 	check("и стили траков", paths.has("res://data/tracks/styles/concrete.tres"))
 	check("перенесённого asphalt_t нет в старой папке", not FileAccess.file_exists("res://data/tracks/styles/asphalt_t.tres"))
 

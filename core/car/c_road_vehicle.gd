@@ -24,7 +24,8 @@ const DEFAULT_ACCEL := 6.0
 const DEFAULT_BRAKE := 12.0
 const DEFAULT_LAT_ACCEL := 3.0
 ## Насколько вперёд заглядываем из остановки, ю: есть ли дальше дорога
-const RESUME_PROBE := 0.5
+## Насколько дальше края куска вставшая машина ищет продолжение, ю. С прибавкой _cross точка не должна уйти дальше допуска въезда (1 ю)
+const RESUME_PROBE := 0.05
 ## Шаг просмотра пути вперёд при выборе скорости, ю, и запас к тормозному пути, ю
 const LOOK_STEP := 1.0
 const LOOK_MARGIN := 2.0
@@ -733,7 +734,7 @@ func decide(_dt: float) -> void:
 			elif halt_reason == &"control":
 				if hold_device == null or hold_device.host == null or not hold_device.holds_for(self) or not hold_device.faces(_dir):
 					_resume()   # катушку выключили, вышло время стопа, на парковке дали «поехали» или пропало питание
-			elif not PathWalker.advance(state, RESUME_PROBE, ROAD_LAYER, _cross).is_empty():
+			elif not PathWalker.advance(state, PathWalker.dist_to_end(state) + RESUME_PROBE, ROAD_LAYER, _cross).is_empty():
 				_resume()   # дорогу достроили
 		Mode.CRASHED:
 			if not _road_valid():

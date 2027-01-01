@@ -66,6 +66,7 @@ func _ready() -> void:
 	print("== 4. Вкладка")
 	var fs := FakeStudio.new()
 	fs.style = TrackStyleIO.working_copy(load(ASPHALT_PATH) as TrackStyle)
+	fs.style.road_zones.clear()   # у самого asphalt зоны теперь есть, а проверяется пустой список
 	add_child(fs)
 	var panel := RoadPanel.new()
 	add_child(panel)

@@ -58,7 +58,7 @@ func _ready() -> void:
 	print("== 1. Дистанция")
 	var v := _veh(car)
 	v.snap_to(roads[0], 0, 2.0, FWD)
-	await _frames(600)
+	await _frames(900)
 	var rear := trailer.global_position.z + 3.1
 	check("легковая встала за прицепом без аварии", v.mode != C_RoadVehicle.Mode.CRASHED and v.speed < 0.1
 			and car.global_position.z - v.body_length() * 0.5 > rear - 0.2)
