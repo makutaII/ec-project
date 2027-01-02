@@ -1,9 +1,7 @@
-# ATTN 10. DCS — DC [power] System **[решено]**
+# ATTN 10. DCS — DC [power] System
 
 Продолжение [ATTN_TDD.md](../ATTN_TDD.md), раздел 10 (DC Power System).
 Связанные разделы: [ATTN_12_switches.md](ATTN_12_switches.md) (стрелки, кросс, E0–E3), [ATTN_16_mechanisms.md](ATTN_16_mechanisms.md) (механизмы и свет, §16.11), [ATTN_17_ui.md](../ATTN_17_ui.md) (панели, подсказки), [ATTN_19_game_flow.md](../ATTN_19_game_flow.md) (`sandbox_setup`), [ATTN_22_library.md](../ATTN_22_library.md) (правила режимов), [0_ATTN_21_dcc.md](../0_ATTN_21_dcc.md) (цифровое управление DCC и переход DC → DCC), [ATTN_GDD.md](../ATTN_GDD.md) (§4 цикл, §7 Operate, §9 Progression).
-
-Замечания разработчика в тексте помечены **[=атн=]** и выполняются сразу после чего помечаются **[<mark>сделано</mark>]**.
 
 ## Оглавление
 
